@@ -20,5 +20,8 @@
   "devDependencies": {
     "typescript": "^5.8.2",
     "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "sucrase": "^3.35.1"
   }
 }

@@ -4,6 +4,7 @@ import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { SqliteStore } from './storage/sqliteStore.js';
 import { MarketService } from './market/marketService.js';
+import { AlertEngine } from './alerts/alertEngine.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerMarketsRoutes } from './routes/markets.js';
 import { registerStorageRoutes } from './routes/storage.js';
@@ -13,11 +14,14 @@ export interface BuildServerOptions {
   logger?: boolean;
   seedDefaults?: boolean;
   marketService?: MarketService;
+  startAlertEngine?: boolean;
+  alertPollIntervalMs?: number;
 }
 
 export type AriesServerInstance = FastifyInstance & {
   store: SqliteStore;
   marketService: MarketService;
+  alertEngine: AlertEngine;
 };
 
 export async function buildServer(
@@ -32,9 +36,16 @@ export async function buildServer(
     seedDefaults: options.seedDefaults,
   });
   const marketService = options.marketService ?? new MarketService();
+  const alertEngine = new AlertEngine({
+    store,
+    marketService,
+    pollIntervalMs: options.alertPollIntervalMs,
+    logger: app.log,
+  });
 
   app.store = store;
   app.marketService = marketService;
+  app.alertEngine = alertEngine;
 
   await app.register(cors, {
     origin: true,
@@ -46,7 +57,12 @@ export async function buildServer(
   registerStorageRoutes(app, store);
   registerMarketsRoutes(app, marketService);
 
+  if (options.startAlertEngine === true) {
+    alertEngine.start();
+  }
+
   app.addHook('onClose', async () => {
+    alertEngine.stop();
     marketService.close();
     store.close();
   });
@@ -62,7 +78,7 @@ if (isMainModule) {
   const port = Number(process.env.PORT ?? 3001);
   const host = process.env.HOST ?? '0.0.0.0';
 
-  const app = await buildServer({ logger: true });
+  const app = await buildServer({ logger: true, startAlertEngine: true });
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, 'Shutting down Aries backend');
