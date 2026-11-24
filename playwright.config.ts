@@ -1,0 +1,81 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from '@playwright/test';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const backendPort = process.env.ARIES_E2E_BACKEND_PORT ?? '3101';
+const frontendPort = process.env.ARIES_E2E_FRONTEND_PORT ?? '5174';
+
+const e2eDbDir =
+  process.env.ARIES_E2E_DB_DIR ??
+  fs.mkdtempSync(path.join(os.tmpdir(), 'aries-e2e-'));
+process.env.ARIES_E2E_DB_DIR = e2eDbDir;
+const e2eDbPath = path.join(e2eDbDir, 'aries-e2e.sqlite');
+
+export default defineConfig({
+  testDir: './e2e',
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 60_000,
+  expect: {
+    timeout: 15_000,
+  },
+  reporter: [['list']],
+  globalTeardown: './e2e/global-teardown.ts',
+  use: {
+    baseURL: `http://127.0.0.1:${frontendPort}`,
+    headless: true,
+    launchOptions: {
+      executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || '/usr/bin/chromium',
+    },
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+  },
+  projects: [
+    {
+      name: 'desktop',
+      use: {
+        viewport: { width: 1440, height: 900 },
+        hasTouch: false,
+        isMobile: false,
+      },
+    },
+    {
+      name: 'mobile',
+      use: {
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      },
+    },
+  ],
+  webServer: [
+    {
+      command: 'node backend/dist/server.js',
+      url: `http://127.0.0.1:${backendPort}/api/health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: {
+        ...process.env,
+        PORT: backendPort,
+        HOST: '127.0.0.1',
+        ARIES_DB_PATH: e2eDbPath,
+      },
+    },
+    {
+      command: `node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+      cwd: path.resolve(__dirname, 'frontend'),
+      url: `http://127.0.0.1:${frontendPort}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: {
+        ...process.env,
+        ARIES_API_PROXY_TARGET: `http://127.0.0.1:${backendPort}`,
+      },
+    },
+  ],
+});

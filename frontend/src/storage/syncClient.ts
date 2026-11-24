@@ -30,6 +30,7 @@ export class SyncClient implements StorageAdapter {
   private readonly fetchImpl: typeof fetch;
   private readonly autoSync: boolean;
   private syncInFlight: Promise<SyncResponse> | null = null;
+  private resyncPending = false;
 
   constructor(options: SyncClientOptions = {}) {
     this.baseUrl = options.baseUrl ?? '';
@@ -158,7 +159,18 @@ export class SyncClient implements StorageAdapter {
 
   public async syncWithServer(): Promise<SyncResponse> {
     if (this.syncInFlight) {
-      return this.syncInFlight;
+      this.resyncPending = true;
+      try {
+        const firstResult = await this.syncInFlight;
+        if (this.resyncPending) {
+          this.resyncPending = false;
+          return await this.syncWithServer();
+        }
+        return this.syncInFlight ?? firstResult;
+      } catch (err) {
+        this.resyncPending = false;
+        throw err;
+      }
     }
 
     const task = (async (): Promise<SyncResponse> => {

@@ -95,4 +95,61 @@ describe('IndexedDbStore & SyncClient (memory fallback in test runtime)', () => 
     expect(synced.serverTime).toBe(9000);
     expect(await client.getDrawings('SP500')).toHaveLength(1);
   });
+
+  it('queues a follow-up sync when a write triggers while another sync is in flight', async () => {
+    const store = new IndexedDbStore('test-coalesce-db');
+    let serverCount = 0;
+    let releaseFirstSync!: () => void;
+    const firstSyncGate = new Promise<void>((resolve) => {
+      releaseFirstSync = resolve;
+    });
+
+    const mockFetch: typeof fetch = async (_input, init) => {
+      serverCount += 1;
+      const callIdx = serverCount;
+      if (callIdx === 1) {
+        await firstSyncGate;
+      }
+      const reqBody = JSON.parse(String(init?.body ?? '{}'));
+      const responsePayload: SyncResponse = {
+        serverTime: callIdx * 1000,
+        snapshot: {
+          version: 1,
+          exportedAt: callIdx * 1000,
+          drawings: reqBody.drawings ?? [],
+          watchlist: reqBody.watchlist ?? [],
+          alerts: reqBody.alerts ?? [],
+          alertEvents: reqBody.alertEvents ?? [],
+          userScripts: reqBody.userScripts ?? [],
+          preferences: reqBody.preferences ?? null,
+        },
+      };
+      return new Response(JSON.stringify(responsePayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    };
+
+    const client = new SyncClient({ store, fetchImpl: mockFetch, autoSync: true });
+    const firstSync = client.syncWithServer();
+    await new Promise((r) => setTimeout(r, 10));
+
+    await client.saveDrawing({
+      id: 'coalesced-draw-1',
+      symbol: 'BTCUSDT',
+      tool: 'hline',
+      anchors: [{ time: 1700000000, price: 60000 }],
+      style: { color: '#2962FF', lineWidth: 2, lineStyle: 'solid' },
+      locked: false,
+      createdAt: 1000,
+      updatedAt: 5000,
+      deletedAt: null,
+    });
+
+    releaseFirstSync();
+    await firstSync;
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(serverCount).toBe(2);
+  });
 });

@@ -1,0 +1,849 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+const DEFAULT_SYMBOLS = new Set(['BTCUSDT', 'GOLD', 'USOIL', 'SP500']);
+
+interface AttachedErrorMonitor {
+  assertZeroErrors: () => void;
+}
+
+function attachErrorMonitor(page: Page): AttachedErrorMonitor {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  const serverErrors: string[] = [];
+
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      consoleErrors.push(msg.text());
+    }
+  });
+
+  page.on('pageerror', (err) => {
+    pageErrors.push(err.message);
+  });
+
+  page.on('response', (res) => {
+    if (res.status() >= 500) {
+      serverErrors.push(`${res.status()} ${res.url()}`);
+    }
+  });
+
+  return {
+    assertZeroErrors: () => {
+      expect(consoleErrors, `Console errors: ${consoleErrors.join(' | ')}`).toEqual([]);
+      expect(pageErrors, `Page errors: ${pageErrors.join(' | ')}`).toEqual([]);
+      expect(serverErrors, `HTTP >=500 errors: ${serverErrors.join(' | ')}`).toEqual([]);
+    },
+  };
+}
+
+async function resetWorkspaceViaApi(request: APIRequestContext): Promise<void> {
+  const [drawingsRes, alertsRes, scriptsRes, watchlistRes] = await Promise.all([
+    request.get('/api/storage/drawings'),
+    request.get('/api/storage/alerts'),
+    request.get('/api/storage/user-scripts'),
+    request.get('/api/storage/watchlist'),
+  ]);
+
+  expect(drawingsRes.ok()).toBe(true);
+  expect(alertsRes.ok()).toBe(true);
+  expect(scriptsRes.ok()).toBe(true);
+  expect(watchlistRes.ok()).toBe(true);
+
+  const drawings = (await drawingsRes.json()) as Array<{ id: string }>;
+  const alerts = (await alertsRes.json()) as Array<{ id: string }>;
+  const scripts = (await scriptsRes.json()) as Array<{ id: string }>;
+  const watchlist = (await watchlistRes.json()) as Array<{ id: string; symbol: string }>;
+
+  await Promise.all([
+    ...drawings.map((d) => request.delete(`/api/storage/drawings/${encodeURIComponent(d.id)}`)),
+    ...alerts.map((a) => request.delete(`/api/storage/alerts/${encodeURIComponent(a.id)}`)),
+    ...scripts.map((s) => request.delete(`/api/storage/user-scripts/${encodeURIComponent(s.id)}`)),
+    ...watchlist
+      .filter((w) => !DEFAULT_SYMBOLS.has(w.symbol.toUpperCase()))
+      .map((w) => request.delete(`/api/storage/watchlist/${encodeURIComponent(w.id)}`)),
+  ]);
+
+  const prefRes = await request.put('/api/storage/preferences', {
+    data: {
+      id: 'default',
+      activeSymbol: 'BTCUSDT',
+      timeframe: '4h',
+      seriesMode: 'candles',
+      priceScaleMode: 'normal',
+      magnetEnabled: false,
+      drawingsVisible: true,
+      watchlistOpen: true,
+      soundAlertsEnabled: true,
+      activeIndicators: [],
+      updatedAt: Date.now() + 1000,
+      deletedAt: null,
+    },
+  });
+  expect(prefRes.ok()).toBe(true);
+}
+
+async function waitForChartDataLoaded(
+  page: Page,
+  expectedSymbol: string,
+  minPrice = 0.0001,
+  maxPrice = 10_000_000
+): Promise<number> {
+  const legend = page.getByTestId('pane-0-legend');
+  await expect(legend).toBeVisible();
+  await expect(legend).toContainText(expectedSymbol);
+
+  let parsedClose = Number.NaN;
+  await expect
+    .poll(
+      async () => {
+        const text = (await legend.textContent()) ?? '';
+        const match = text.match(/C\s+([\d,]+\.\d+|[\d,]+)/);
+        if (!match) return Number.NaN;
+        const val = Number(match[1]!.replace(/,/g, ''));
+        parsedClose = val;
+        return val;
+      },
+      {
+        message: `Waiting for finite close price in [${minPrice}, ${maxPrice}] for ${expectedSymbol}`,
+        timeout: 20_000,
+      }
+    )
+    .toBeGreaterThanOrEqual(minPrice);
+
+  expect(parsedClose).toBeLessThanOrEqual(maxPrice);
+
+  // Confirm Lightweight Charts canvas is mounted with real non-empty pixels
+  const canvasStats = await page.evaluate(() => {
+    const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
+    if (!host) return { count: 0, width: 0, height: 0, nonBgPixels: 0 };
+    const canvases = Array.from(host.querySelectorAll('canvas'));
+    const primary = canvases[0];
+    if (!primary) return { count: canvases.length, width: 0, height: 0, nonBgPixels: 0 };
+    const rect = primary.getBoundingClientRect();
+    const ctx = primary.getContext('2d');
+    let nonBgPixels = 0;
+    if (ctx && primary.width > 0 && primary.height > 0) {
+      const sampleW = Math.min(primary.width, 400);
+      const sampleH = Math.min(primary.height, 300);
+      const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
+      for (let i = 0; i < data.length; i += 16) {
+        const r = data[i]!;
+        const g = data[i + 1]!;
+        const b = data[i + 2]!;
+        const a = data[i + 3]!;
+        if (a > 0 && (Math.abs(r - 11) > 4 || Math.abs(g - 14) > 4 || Math.abs(b - 20) > 4)) {
+          nonBgPixels += 1;
+        }
+      }
+    }
+    return {
+      count: canvases.length,
+      width: rect.width,
+      height: rect.height,
+      nonBgPixels,
+    };
+  });
+
+  expect(canvasStats.count).toBeGreaterThanOrEqual(1);
+  expect(canvasStats.width).toBeGreaterThan(200);
+  expect(canvasStats.height).toBeGreaterThan(150);
+  expect(canvasStats.nonBgPixels).toBeGreaterThan(0);
+
+  return parsedClose;
+}
+
+async function switchSymbolFromWatchlist(
+  page: Page,
+  isMobile: boolean,
+  symbol: string
+): Promise<void> {
+  const container = isMobile
+    ? page.getByTestId('mobile-drawer')
+    : page.getByTestId('watchlist-sidebar');
+
+  if (isMobile) {
+    await page.getByTestId('mobile-tab-watchlist').click();
+    await expect(container).toBeVisible();
+  }
+  const responsePromise = page.waitForResponse(
+    (res) =>
+      res.url().includes('/api/markets/candles') &&
+      res.url().includes(`symbol=${symbol}`) &&
+      res.status() === 200
+  );
+  await container.getByTestId(`watchlist-item-${symbol}`).click();
+  await responsePromise;
+}
+
+function parseNumericAfterLabel(text: string, label: string): number {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = text.match(new RegExp(`${escaped}:\\s*(-?[\\d,]+(?:\\.\\d+)?)`));
+  if (!match) {
+    throw new Error(`Could not parse number for label "${label}" in text: "${text}"`);
+  }
+  return Number(match[1]!.replace(/,/g, ''));
+}
+
+async function captureChartScreenshot(page: Page): Promise<Buffer> {
+  return page.getByTestId('aries-chart-canvas-host').screenshot();
+}
+
+test.describe('Aries End-to-End Verification Suite', () => {
+  test.beforeEach(async ({ request }) => {
+    await resetWorkspaceViaApi(request);
+  });
+
+  test('1. Carga BTCUSDT, GOLD, USOIL, SP500 y buscador dinámico de tickers', async ({
+    page,
+    isMobile,
+  }) => {
+    const monitor = attachErrorMonitor(page);
+
+    await page.goto('/');
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+
+    // Watchlist assets with real OHLCV prices
+    await switchSymbolFromWatchlist(page, isMobile, 'GOLD');
+    await waitForChartDataLoaded(page, 'GOLD', 500, 20_000);
+
+    await switchSymbolFromWatchlist(page, isMobile, 'USOIL');
+    await waitForChartDataLoaded(page, 'USOIL', 10, 500);
+
+    await switchSymbolFromWatchlist(page, isMobile, 'SP500');
+    await waitForChartDataLoaded(page, 'SP500', 1000, 50_000);
+
+    // Dynamic ticker search: ETHUSDT (Binance) + SILVER (Yahoo)
+    await page.getByTestId('open-symbol-search-btn').click();
+    await expect(page.getByTestId('symbol-search-modal')).toBeVisible();
+
+    const searchInput = page.getByTestId('symbol-search-input');
+    await searchInput.fill('ETHUSDT');
+    const ethResult = page.getByTestId('symbol-result-ETHUSDT');
+    await expect(ethResult).toBeVisible();
+
+    const ethCandlesPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/markets/candles') &&
+        res.url().includes('symbol=ETHUSDT') &&
+        res.status() === 200
+    );
+    await ethResult.click();
+    await ethCandlesPromise;
+    await waitForChartDataLoaded(page, 'ETHUSDT', 100, 100_000);
+
+    // Also verify traditional search result (SILVER -> SI=F or Silver ETF/stock from Yahoo)
+    await page.getByTestId('open-symbol-search-btn').click();
+    await expect(page.getByTestId('symbol-search-modal')).toBeVisible();
+    await page.getByTestId('symbol-search-input').fill('SILVER');
+    const silverResult = page
+      .locator('[data-testid^="symbol-result-"]')
+      .filter({ hasText: /yahoo/i })
+      .first();
+    await expect(silverResult).toBeVisible();
+    const silverTestId = await silverResult.getAttribute('data-testid');
+    const silverSymbol = silverTestId!.replace('symbol-result-', '');
+    const silverCandlesPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes('/api/markets/candles') &&
+        res.status() === 200
+    );
+    await silverResult.click();
+    await silverCandlesPromise;
+    await waitForChartDataLoaded(page, silverSymbol, 1, 5_000);
+
+    monitor.assertZeroErrors();
+  });
+
+  test('2. Alterna escala Normal <-> Logarítmica y modos Velas / Heikin Ashi / Línea', async ({
+    page,
+    isMobile,
+  }) => {
+    const monitor = attachErrorMonitor(page);
+
+    await page.goto('/');
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+
+    const scaleBtn = page.getByTestId('scale-toggle-btn');
+    const legend = page.getByTestId('pane-0-legend');
+
+    // Scale toggle: Normal -> Log -> Normal
+    await expect(scaleBtn).toHaveText('Normal');
+    await expect(scaleBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await scaleBtn.click();
+    await expect(scaleBtn).toHaveText('Log');
+    await expect(scaleBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(legend).toContainText('LOG');
+
+    await scaleBtn.click();
+    await expect(scaleBtn).toHaveText('Normal');
+    await expect(scaleBtn).toHaveAttribute('aria-pressed', 'false');
+    await expect(legend).not.toContainText('LOG');
+
+    // Series modes: Candles -> Heikin Ashi -> Line -> Candles
+    const candlesImg = await captureChartScreenshot(page);
+
+    if (isMobile) {
+      const select = page.getByTestId('series-mode-select');
+      await select.selectOption('heikin-ashi');
+      await expect(legend).toContainText('HA');
+
+      await select.selectOption('line');
+      await expect(legend).not.toContainText('HA');
+      await page.waitForTimeout(150);
+      const lineImg = await captureChartScreenshot(page);
+      expect(lineImg.equals(candlesImg)).toBe(false);
+
+      await select.selectOption('candles');
+      await expect(select).toHaveValue('candles');
+    } else {
+      await page.getByTestId('series-mode-heikin-ashi').click();
+      await expect(page.getByTestId('series-mode-heikin-ashi')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      await expect(legend).toContainText('HA');
+
+      await page.getByTestId('series-mode-line').click();
+      await expect(page.getByTestId('series-mode-line')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+      await expect(legend).not.toContainText('HA');
+      await page.waitForTimeout(150);
+      const lineImg = await captureChartScreenshot(page);
+      expect(lineImg.equals(candlesImg)).toBe(false);
+
+      await page.getByTestId('series-mode-candles').click();
+      await expect(page.getByTestId('series-mode-candles')).toHaveAttribute(
+        'aria-pressed',
+        'true'
+      );
+    }
+
+    monitor.assertZeroErrors();
+  });
+
+  test('3. Activación simultánea de AO_Norm+ADX y ML RSI + Div [BackQuant] con leyenda ADX Real/Visual y edición en vivo', async ({
+    page,
+    isMobile,
+  }) => {
+    const monitor = attachErrorMonitor(page);
+
+    await page.goto('/');
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+
+    // Open Indicators Manager
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-indicators').click();
+    } else {
+      await page.getByTestId('open-indicators-btn').click();
+    }
+    await expect(page.getByTestId('indicators-modal')).toBeVisible();
+
+    // Activate both indicators simultaneously
+    await page.getByTestId('add-indicator-ao-norm-adx').click();
+    await page.getByTestId('add-indicator-ml-rsi-backquant').click();
+    await page.getByTestId('indicators-modal-close').click();
+    if (!isMobile) {
+      // Ensure pointer is off chart canvas so legend consistently shows the latest bar
+      await page.mouse.move(10, 10);
+      await page.waitForTimeout(100);
+    }
+
+    // Verify both separate panes are mounted and rendered
+    const aoPaneLegend = page.locator('[data-indicator-id="ao-norm-adx"]');
+    const mlRsiPaneLegend = page.locator('[data-indicator-id="ml-rsi-backquant"]');
+    await expect(aoPaneLegend).toBeVisible();
+    await expect(mlRsiPaneLegend).toBeVisible();
+
+    // Verify DOM/canvas contains multiple panes (Price + AO_Norm+ADX + ML RSI)
+    const paneCanvasCount = await page.evaluate(() => {
+      const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
+      return host ? host.querySelectorAll('canvas').length : 0;
+    });
+    expect(paneCanvasCount).toBeGreaterThanOrEqual(3);
+
+    // Verify AO_Norm+ADX legend shows explicit ADX (Real) and ADX (Visual) with coherent 2x scaling
+    const adxRealEl = page.getByTestId('legend-item-ao-norm-adx-adx_real');
+    const adxVisualEl = page.getByTestId('legend-item-ao-norm-adx-adx_visual');
+    await expect(adxRealEl).toBeVisible();
+    await expect(adxVisualEl).toBeVisible();
+
+    let adxRealInitial = Number.NaN;
+    let adxVisualInitial = Number.NaN;
+    await expect
+      .poll(async () => {
+        const realText = (await adxRealEl.textContent()) ?? '';
+        const visText = (await adxVisualEl.textContent()) ?? '';
+        if (realText.includes('—') || visText.includes('—')) return false;
+        adxRealInitial = parseNumericAfterLabel(realText, 'ADX (Real)');
+        adxVisualInitial = parseNumericAfterLabel(visText, 'ADX (Visual)');
+        return Number.isFinite(adxRealInitial) && Number.isFinite(adxVisualInitial);
+      })
+      .toBe(true);
+
+    expect(adxRealInitial).toBeGreaterThan(0);
+    expect(Math.abs(adxVisualInitial - adxRealInitial * 2.0)).toBeLessThanOrEqual(0.05);
+
+    // Verify ML RSI + Div [BackQuant] legend also renders computed values
+    const mlRsiPlotEl = page.getByTestId('legend-item-ml-rsi-backquant-rsi');
+    await expect(mlRsiPlotEl).toBeVisible();
+    await expect
+      .poll(async () => {
+        const text = (await mlRsiPlotEl.textContent()) ?? '';
+        return !text.includes('—') && /ML RSI:\s*\d/.test(text);
+      })
+      .toBe(true);
+
+    // Edit parameter live: adx_multi 2 -> 3
+    await aoPaneLegend.locator('[data-testid^="pane-settings-"]').click();
+    await expect(page.getByTestId('indicators-modal')).toBeVisible();
+    const adxMultiInput = page.getByTestId('param-input-adx_multi');
+    await expect(adxMultiInput).toBeVisible();
+    await adxMultiInput.fill('3');
+    await page.getByTestId('indicator-params-done-btn').click();
+    if (!isMobile) {
+      // Move pointer out of chart canvas onto header so legend reads the latest bar consistently
+      await page.mouse.move(10, 10);
+      await page.waitForTimeout(100);
+    }
+
+    // Verify ADX (Real) remains consistent while ADX (Visual) updates to ~3x ADX (Real)
+    let adxRealAfter = Number.NaN;
+    let adxVisualAfter = Number.NaN;
+    await expect
+      .poll(async () => {
+        const realText = (await adxRealEl.textContent()) ?? '';
+        const visText = (await adxVisualEl.textContent()) ?? '';
+        adxRealAfter = parseNumericAfterLabel(realText, 'ADX (Real)');
+        adxVisualAfter = parseNumericAfterLabel(visText, 'ADX (Visual)');
+        return (
+          Math.abs(adxRealAfter - adxRealInitial) <= 0.02 &&
+          Math.abs(adxVisualAfter - adxRealAfter * 3.0) <= 0.06
+        );
+      })
+      .toBe(true);
+
+    expect(Math.abs(adxRealAfter - adxRealInitial)).toBeLessThanOrEqual(0.02);
+    expect(adxVisualAfter).toBeGreaterThan(adxVisualInitial * 1.3);
+
+    monitor.assertZeroErrors();
+  });
+
+  test('4. Dibujo de línea de tendencia, escala logarítmica y persistencia exacta tras page.reload()', async ({
+    page,
+    request,
+    isMobile,
+  }) => {
+    const monitor = attachErrorMonitor(page);
+
+    await page.goto('/');
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+
+    // Select Trendline tool
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-drawings').click();
+      await page.getByTestId('tool-trendline-mobile').click();
+    } else {
+      await page.getByTestId('tool-trendline').click();
+    }
+    await expect(page.getByTestId('active-drawing-hint')).toContainText('trendline', {
+      ignoreCase: true,
+    });
+
+    // Draw trendline on Pane 0 canvas with real pointer/touch clicks near vertical middle
+    const canvasHost = page.getByTestId('aries-chart-canvas-host');
+    const box = await canvasHost.boundingBox();
+    expect(box).not.toBeNull();
+
+    const p1 = {
+      x: Math.round(box!.x + box!.width * 0.3),
+      y: Math.round(box!.y + box!.height * 0.45),
+    };
+    const p2 = {
+      x: Math.round(box!.x + box!.width * 0.62),
+      y: Math.round(box!.y + box!.height * 0.55),
+    };
+
+    const syncAfterDrawingPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
+    );
+
+    if (isMobile) {
+      await page.touchscreen.tap(p1.x, p1.y);
+      await page.touchscreen.tap(p2.x, p2.y);
+    } else {
+      await page.mouse.click(p1.x, p1.y);
+      await page.mouse.move(p2.x, p2.y);
+      await page.mouse.click(p2.x, p2.y);
+    }
+
+    await expect(page.getByTestId('drawing-context-bar')).toBeVisible();
+    await expect(page.getByTestId('drawing-context-bar')).toContainText('trendline', {
+      ignoreCase: true,
+    });
+    await syncAfterDrawingPromise;
+
+    // Also draw a horizontal line (hline) and verify both persist across reload
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-drawings').click();
+      await page.getByTestId('tool-hline-mobile').click();
+    } else {
+      await page.getByTestId('tool-hline').click();
+    }
+    await expect(page.getByTestId('active-drawing-hint')).toContainText('hline', {
+      ignoreCase: true,
+    });
+
+    const p3 = {
+      x: Math.round(box!.x + box!.width * 0.45),
+      y: Math.round(box!.y + box!.height * 0.35),
+    };
+    const syncAfterHlinePromise = page.waitForResponse(
+      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
+    );
+    if (isMobile) {
+      await page.touchscreen.tap(p3.x, p3.y);
+    } else {
+      await page.mouse.click(p3.x, p3.y);
+    }
+    await expect(page.getByTestId('drawing-context-bar')).toContainText('hline', {
+      ignoreCase: true,
+    });
+    await syncAfterHlinePromise;
+
+    // Verify both drawings persisted in backend SQLite
+    const drawingsBeforeRes = await request.get('/api/storage/drawings?symbol=BTCUSDT');
+    expect(drawingsBeforeRes.ok()).toBe(true);
+    const drawingsBefore = (await drawingsBeforeRes.json()) as Array<{
+      id: string;
+      symbol: string;
+      tool: string;
+      anchors: Array<{ time: number; price: number }>;
+    }>;
+    expect(drawingsBefore).toHaveLength(2);
+    const createdDrawing = drawingsBefore.find((d) => d.tool === 'trendline')!;
+    const createdHline = drawingsBefore.find((d) => d.tool === 'hline')!;
+    expect(createdDrawing).toBeDefined();
+    expect(createdHline).toBeDefined();
+    expect(createdDrawing.symbol).toBe('BTCUSDT');
+    expect(createdDrawing.anchors).toHaveLength(2);
+    expect(createdHline.anchors).toHaveLength(1);
+
+    // Toggle Logarithmic scale and wait for sync to persist
+    const syncAfterLogPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
+    );
+    await page.getByTestId('scale-toggle-btn').click();
+    await expect(page.getByTestId('scale-toggle-btn')).toHaveText('Log');
+    await expect(page.getByTestId('pane-0-legend')).toContainText('LOG');
+    await syncAfterLogPromise;
+
+    // Full page reload
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+
+    // Confirm Log scale persisted
+    await expect(page.getByTestId('scale-toggle-btn')).toHaveText('Log');
+    await expect(page.getByTestId('scale-toggle-btn')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('pane-0-legend')).toContainText('LOG');
+
+    // Confirm exact drawings persisted in SQLite & IndexedDB
+    const drawingsAfterRes = await request.get('/api/storage/drawings?symbol=BTCUSDT');
+    expect(drawingsAfterRes.ok()).toBe(true);
+    const drawingsAfter = (await drawingsAfterRes.json()) as typeof drawingsBefore;
+    expect(drawingsAfter).toHaveLength(2);
+    const reloadedTrend = drawingsAfter.find((d) => d.id === createdDrawing.id);
+    const reloadedHline = drawingsAfter.find((d) => d.id === createdHline.id);
+    expect(reloadedTrend?.anchors).toEqual(createdDrawing.anchors);
+    expect(reloadedHline?.anchors).toEqual(createdHline.anchors);
+
+    const idbCount = await page.evaluate(async (expectedIds: string[]) => {
+      return new Promise<number>((resolve, reject) => {
+        const req = indexedDB.open('aries-terminal-db', 1);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction('drawings', 'readonly');
+          const store = tx.objectStore('drawings');
+          const allReq = store.getAll();
+          allReq.onsuccess = () => {
+            const rows = (allReq.result ?? []) as Array<{ id: string; deletedAt: number | null }>;
+            resolve(
+              rows.filter((r) => expectedIds.includes(r.id) && r.deletedAt === null).length
+            );
+          };
+          allReq.onerror = () => reject(allReq.error);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    }, [createdDrawing.id, createdHline.id]);
+    expect(idbCount).toBe(2);
+
+    // Confirm the drawings are visibly rendered on the canvas after reload (hide vs show changes bitmap)
+    await page.waitForTimeout(150);
+    const withDrawingImg = await captureChartScreenshot(page);
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-drawings').click();
+      await page.getByTestId('tool-toggle-drawings-mobile').click();
+      await page.getByTestId('mobile-drawer-close').click();
+    } else {
+      await page.getByTestId('tool-toggle-drawings').click();
+    }
+    await page.waitForTimeout(150);
+    const hiddenDrawingImg = await captureChartScreenshot(page);
+    expect(hiddenDrawingImg.equals(withDrawingImg)).toBe(false);
+
+    // Restore visibility & verify trendline is selectable on canvas in Log scale after reload
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-drawings').click();
+      await page.getByTestId('tool-toggle-drawings-mobile').click();
+      await page.getByTestId('mobile-drawer-close').click();
+    } else {
+      await page.getByTestId('tool-toggle-drawings').click();
+    }
+    await page.waitForTimeout(150);
+
+    // Locate the rendered blue trendline pixel along midX across pane 0 canvas layers (zOrder='top' uses top canvas)
+    const midX = Math.round((p1.x + p2.x) / 2);
+    const approxMidY = Math.round((p1.y + p2.y) / 2);
+    const detectedMidY = await page.evaluate(
+      ({ targetClientX, targetApproxY }: { targetClientX: number; targetApproxY: number }) => {
+        const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
+        if (!host) return null;
+        const canvases = Array.from(host.querySelectorAll('canvas'));
+        const candidateCenters: number[] = [];
+        for (let ci = canvases.length - 1; ci >= 0; ci -= 1) {
+          const canvas = canvases[ci]!;
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width < 200 || rect.height < 150) continue;
+          const dpr = canvas.width / rect.width;
+          const localX = Math.round((targetClientX - rect.left) * dpr);
+          const ctx = canvas.getContext('2d');
+          if (!ctx || localX < 0 || localX >= canvas.width) continue;
+          const colData = ctx.getImageData(localX, 0, 1, canvas.height).data;
+          // Trendline default stroke color is #2962FF (rgb(41, 98, 255))
+          let runSum = 0;
+          let runCount = 0;
+          for (let py = 0; py < canvas.height; py += 1) {
+            const idx = py * 4;
+            const r = colData[idx]!;
+            const g = colData[idx + 1]!;
+            const b = colData[idx + 2]!;
+            const a = colData[idx + 3]!;
+            const isBlue = a > 128 && b >= 220 && r <= 75 && g >= 70 && g <= 135;
+            if (isBlue) {
+              runSum += py;
+              runCount += 1;
+            } else if (runCount > 0) {
+              candidateCenters.push(Math.round(rect.top + runSum / runCount / dpr));
+              runSum = 0;
+              runCount = 0;
+            }
+          }
+          if (runCount > 0) {
+            candidateCenters.push(Math.round(rect.top + runSum / runCount / dpr));
+          }
+          if (candidateCenters.length > 0) break;
+        }
+        if (candidateCenters.length === 0) return null;
+        candidateCenters.sort(
+          (a, b) => Math.abs(a - targetApproxY) - Math.abs(b - targetApproxY)
+        );
+        return candidateCenters[0] ?? null;
+      },
+      { targetClientX: midX, targetApproxY: approxMidY }
+    );
+
+    expect(detectedMidY, 'Rendered #2962FF trendline pixels must exist at midX in Log scale').not.toBeNull();
+
+    if (isMobile) {
+      await page.touchscreen.tap(midX, detectedMidY!);
+    } else {
+      await page.mouse.click(midX, detectedMidY!);
+    }
+    await expect(page.getByTestId('drawing-context-bar')).toBeVisible();
+    await expect(page.getByTestId('drawing-context-bar')).toContainText('trendline', {
+      ignoreCase: true,
+    });
+
+    monitor.assertZeroErrors();
+  });
+
+  test('5. Branding Aries, PWA, responsividad móvil, flujo de alertas y scripts propios TypeScript', async ({
+    page,
+    request,
+    isMobile,
+  }) => {
+    const monitor = attachErrorMonitor(page);
+
+    await page.goto('/');
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+
+    // 5a. Branding Aries & PWA assets
+    await expect(page).toHaveTitle(/Aries/);
+    await expect(page.locator('svg[aria-label="Aries Logo"]')).toBeVisible();
+
+    const manifestRes = await request.get('/manifest.json');
+    expect(manifestRes.status()).toBe(200);
+    const manifest = (await manifestRes.json()) as {
+      name: string;
+      short_name: string;
+      icons: Array<{ src: string }>;
+    };
+    expect(manifest.name).toBe('Aries');
+    expect(manifest.short_name).toBe('Aries');
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
+
+    const faviconRes = await request.get('/favicon.svg');
+    expect(faviconRes.status()).toBe(200);
+    expect(await faviconRes.text()).toContain('<svg');
+
+    for (const icon of manifest.icons) {
+      const iconRes = await request.get(icon.src);
+      expect(iconRes.status(), `PWA icon ${icon.src} failed`).toBe(200);
+    }
+    const appleIconRes = await request.get('/icons/apple-touch-icon.png');
+    expect(appleIconRes.status()).toBe(200);
+
+    // 5b. Mobile horizontal overflow & drawers check
+    if (isMobile) {
+      const checkNoOverflow = async (label: string) => {
+        const metrics = await page.evaluate(() => ({
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+        }));
+        expect(
+          metrics.scrollWidth,
+          `Horizontal overflow in state "${label}": ${metrics.scrollWidth} > ${metrics.innerWidth}`
+        ).toBeLessThanOrEqual(metrics.innerWidth);
+      };
+
+      await checkNoOverflow('default');
+      await expect(page.getByTestId('mobile-bottom-bar')).toBeVisible();
+
+      await page.getByTestId('mobile-tab-watchlist').click();
+      await expect(page.getByTestId('mobile-drawer')).toBeVisible();
+      await checkNoOverflow('watchlist-drawer');
+      await page.getByTestId('mobile-drawer-close').click();
+
+      await page.getByTestId('mobile-tab-drawings').click();
+      await expect(page.getByTestId('mobile-drawer')).toBeVisible();
+      await expect(page.getByTestId('tool-trendline-mobile')).toBeVisible();
+      await expect(page.getByTestId('tool-hline-mobile')).toBeVisible();
+      await checkNoOverflow('drawings-drawer');
+      await page.getByTestId('mobile-drawer-close').click();
+    }
+
+    // 5c. Alert creation, management, and reload persistence
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-alerts').click();
+    } else {
+      await page.getByTestId('open-alerts-btn').click();
+    }
+    await expect(page.getByTestId('alerts-modal')).toBeVisible();
+
+    await page.getByTestId('alert-name-input').fill('E2E BTC Alerta');
+    await page.getByTestId('alert-price-input').fill('150000');
+
+    const alertSyncPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
+    );
+    await page.getByTestId('alert-create-btn').click();
+    await alertSyncPromise;
+
+    const createdRuleRow = page
+      .locator('[data-testid^="alert-rule-"]')
+      .filter({ hasText: 'E2E BTC Alerta' });
+    await expect(createdRuleRow).toBeVisible();
+
+    const toggleBtn = createdRuleRow.locator('[data-testid^="alert-toggle-"]');
+    await expect(toggleBtn).toHaveText('Activa');
+    await toggleBtn.click();
+    await expect(toggleBtn).toHaveText('Pausada');
+    await toggleBtn.click();
+    await expect(toggleBtn).toHaveText('Activa');
+    await page.getByTestId('alerts-modal-close').click();
+
+    // 5d. Custom UserScript editor: validate, save, apply to chart, persist on reload
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-scripts').click();
+    } else {
+      await page.getByTestId('open-scripts-btn').click();
+    }
+    await expect(page.getByTestId('user-script-modal')).toBeVisible();
+
+    await page.getByTestId('script-new-btn').click();
+    await page.getByTestId('script-name-input').fill('E2E Momentum EMA');
+    await page.getByTestId('script-pane-select').selectOption('separate');
+    await page.getByTestId('script-code-textarea').fill(`export function compute(ctx: UserScriptContext, params: Record<string, number | boolean | string>) {
+  const fastLen = Number(params.fastLen ?? 9);
+  const slowLen = Number(params.slowLen ?? 21);
+  const fast = ema(ctx.close, fastLen);
+  const slow = ema(ctx.close, slowLen);
+  return {
+    pane: 'separate' as const,
+    plots: [
+      {
+        id: 'fast',
+        title: \`EMA \${fastLen}\`,
+        style: 'line' as const,
+        color: '#2962FF',
+        lineWidth: 2,
+        data: ctx.toChartPoints(fast),
+      },
+      {
+        id: 'slow',
+        title: \`EMA \${slowLen}\`,
+        style: 'line' as const,
+        color: '#FF9800',
+        lineWidth: 2,
+        data: ctx.toChartPoints(slow),
+      },
+    ],
+  };
+}`);
+
+    await page.getByTestId('script-validate-btn').click();
+    const scriptConsole = page.getByTestId('script-console');
+    await expect(scriptConsole).toBeVisible();
+    await expect(scriptConsole).toContainText('OK:');
+
+    const scriptSyncPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
+    );
+    await page.getByTestId('script-save-apply-btn').click();
+    await scriptSyncPromise;
+    await page.getByTestId('script-modal-close').click();
+
+    // Verify custom script panel/legend appears on the chart
+    const customPaneLegend = page
+      .locator('[data-testid^="indicator-pane-legend-"]')
+      .filter({ hasText: 'E2E Momentum EMA' });
+    await expect(customPaneLegend).toBeVisible();
+    await expect(customPaneLegend).toContainText('EMA 9:');
+    await expect(customPaneLegend).toContainText('EMA 21:');
+
+    // Reload and verify both alert rule and custom script persist cleanly
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+    await expect(
+      page
+        .locator('[data-testid^="indicator-pane-legend-"]')
+        .filter({ hasText: 'E2E Momentum EMA' })
+    ).toBeVisible();
+
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-alerts').click();
+    } else {
+      await page.getByTestId('open-alerts-btn').click();
+    }
+    await expect(
+      page
+        .locator('[data-testid^="alert-rule-"]')
+        .filter({ hasText: 'E2E BTC Alerta' })
+    ).toBeVisible();
+
+    monitor.assertZeroErrors();
+  });
+});
