@@ -254,6 +254,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
       {/* Panel 0 Legend (Symbol, OHLCV & Overlay Indicators) */}
       <div
         data-testid="pane-0-legend"
+        data-pane-scale={pane0Rect?.scaleMode ?? priceScaleMode}
         style={{ left: `${pane0Left}px`, top: '6px', maxWidth: 'calc(100% - 88px)' }}
         className="absolute z-10 pointer-events-none flex flex-col gap-1"
       >
@@ -354,6 +355,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
             key={legend.instanceId}
             data-testid={`indicator-pane-legend-${legend.instanceId}`}
             data-indicator-id={legend.indicatorId}
+            data-pane-scale={rect.scaleMode}
             style={{
               left: `${rect.leftOffset + 8}px`,
               top: `${rect.top + 4}px`,

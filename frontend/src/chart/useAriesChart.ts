@@ -60,6 +60,7 @@ export interface PaneOverlayRect {
   height: number;
   leftOffset: number;
   width: number;
+  scaleMode: PriceScaleModeType;
 }
 
 export interface PriceLegendReadout {
@@ -287,6 +288,24 @@ function createId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function syncPanePriceScales(chart: IChartApi, isLog: boolean): void {
+  const panes = chart.panes();
+  if (panes.length === 0) return;
+
+  chart.priceScale('right', 0).applyOptions({
+    mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+  });
+
+  // LWC v5 stores rightPriceScale options on the chart when pane 0 is updated;
+  // explicitly pin every indicator sub-pane (1..N) to linear Normal mode so
+  // oscillators crossing zero (like AO and AO_Norm+ADX) are never log-compressed.
+  for (let i = 1; i < panes.length; i += 1) {
+    chart.priceScale('right', i).applyOptions({
+      mode: PriceScaleMode.Normal,
+    });
+  }
+}
+
 export function useAriesChart(options: UseAriesChartOptions) {
   const {
     containerRef,
@@ -394,12 +413,18 @@ export function useAriesChart(options: UseAriesChartOptions) {
         top = prev.top + prev.height + 1;
       }
 
+      const scaleMode: PriceScaleModeType =
+        chart.priceScale('right', i).options().mode === PriceScaleMode.Logarithmic
+          ? 'logarithmic'
+          : 'normal';
+
       nextRects.push({
         paneIndex: i,
         top,
         height: size.height,
         leftOffset: leftWidth,
         width: size.width,
+        scaleMode,
       });
     }
 
@@ -410,7 +435,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
           (p, idx) =>
             Math.abs(p.top - nextRects[idx]!.top) < 1 &&
             Math.abs(p.height - nextRects[idx]!.height) < 1 &&
-            Math.abs(p.width - nextRects[idx]!.width) < 1
+            Math.abs(p.width - nextRects[idx]!.width) < 1 &&
+            p.scaleMode === nextRects[idx]!.scaleMode
         )
       ) {
         return prev;
@@ -669,11 +695,9 @@ export function useAriesChart(options: UseAriesChartOptions) {
 
     const priceSeries = priceSeriesRef.current;
 
-    // Apply Normal / Logarithmic ONLY to Pane 0 priceScale
+    // Apply Normal / Logarithmic ONLY to Pane 0 priceScale and keep indicator panes Normal
     const isLog = priceScaleMode === 'logarithmic';
-    priceSeries.priceScale().applyOptions({
-      mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
-    });
+    syncPanePriceScales(chart, isLog);
     primitive.setIsLogarithmic(isLog);
 
     // Resolve optional candleColors from visible indicators (e.g., ML RSI paintCandles)
@@ -725,6 +749,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
 
     primitive.requestUpdate();
     computeLegendSnapshot(hoveredTimeRef.current);
+    requestAnimationFrame(() => measurePaneRects());
   }, [
     symbol,
     timeframe,
@@ -735,6 +760,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     indicators,
     indicatorResults,
     computeLegendSnapshot,
+    measurePaneRects,
   ]);
 
   // Synchronize Drawings Primitive state
@@ -1111,6 +1137,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
       mounted.visible = inst.visible;
       mounted.layoutSignature = layoutSignature;
     }
+
+    syncPanePriceScales(chart, latestRef.current.priceScaleMode === 'logarithmic');
 
     requestAnimationFrame(() => {
       measurePaneRects();

@@ -428,6 +428,16 @@ test.describe('Aries End-to-End Verification Suite', () => {
     expect(Math.abs(adxRealAfter - adxRealInitial)).toBeLessThanOrEqual(0.02);
     expect(adxVisualAfter).toBeGreaterThan(adxVisualInitial * 1.3);
 
+    // Regression: switching Pane 0 to Logarithmic must NEVER bleed into oscillator sub-panes
+    // (AO / AO_Norm+ADX / ML RSI must remain in Normal linear scale)
+    await page.getByTestId('scale-toggle-btn').click();
+    await expect(page.getByTestId('pane-0-legend')).toHaveAttribute(
+      'data-pane-scale',
+      'logarithmic'
+    );
+    await expect(aoPaneLegend).toHaveAttribute('data-pane-scale', 'normal');
+    await expect(mlRsiPaneLegend).toHaveAttribute('data-pane-scale', 'normal');
+
     monitor.assertZeroErrors();
   });
 
