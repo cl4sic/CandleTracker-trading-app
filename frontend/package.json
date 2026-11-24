@@ -1,0 +1,31 @@
+{
+  "name": "@aries/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Aries — Market & Quant Terminal Frontend PWA",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.typecheck.json --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.typecheck.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aries/shared": "workspace:*",
+    "lightweight-charts": "^5.0.7",
+    "lucide-react": "^0.487.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.15",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.15",
+    "typescript": "^5.8.2",
+    "vite": "^7.3.8",
+    "vitest": "^3.0.7"
+  }
+}

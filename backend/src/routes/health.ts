@@ -1,0 +1,23 @@
+import type { FastifyInstance } from 'fastify';
+import type { HealthResponse } from '@aries/shared';
+import type { SqliteStore } from '../storage/sqliteStore.js';
+
+export function registerHealthRoutes(
+  app: FastifyInstance,
+  store: SqliteStore
+): void {
+  app.get('/api/health', async (_request, reply) => {
+    const body: HealthResponse = {
+      status: 'ok',
+      service: 'aries-backend',
+      version: '0.1.0',
+      timestamp: Date.now(),
+      uptimeSeconds: Math.round(process.uptime() * 100) / 100,
+      storage: {
+        driver: 'sqlite',
+        ready: store.isReady(),
+      },
+    };
+    return reply.code(200).send(body);
+  });
+}

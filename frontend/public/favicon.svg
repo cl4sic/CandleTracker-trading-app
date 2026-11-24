@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="112" fill="#0B0E14" />
+  <rect x="16" y="16" width="480" height="480" rx="98" stroke="#2A2E39" stroke-width="8" />
+  <!-- Minimalist geometric Aries horns -->
+  <path
+    d="M256 392V238C256 174 208 128 152 128C108 128 84 162 96 202C105 232 136 246 164 234"
+    stroke="#E6EDF3"
+    stroke-width="32"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M256 392V238C256 174 304 128 360 128C404 128 428 162 416 202C407 232 376 246 348 234"
+    stroke="#E6EDF3"
+    stroke-width="32"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Quant apex accent -->
+  <path
+    d="M228 346L256 392L284 346"
+    stroke="#2962FF"
+    stroke-width="24"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="256" cy="146" r="18" fill="#2962FF" />
+</svg>

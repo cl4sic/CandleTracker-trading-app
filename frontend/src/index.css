@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --aries-bg-primary: #0b0e14;
+  --aries-bg-surface: #131722;
+  --aries-bg-elevated: #1e222d;
+  --aries-border: #2a2e39;
+  --aries-text-primary: #e6edf3;
+  --aries-text-secondary: #8b949e;
+  --aries-accent: #2962ff;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--aries-bg-primary);
+  color: var(--aries-text-primary);
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
