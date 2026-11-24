@@ -95,7 +95,7 @@ export const ML_RSI_BACKQUANT_DEFINITION: IndicatorDefinition = {
       key: 'src',
       label: 'Calculation Source',
       type: 'source',
-      defaultValue: 'close',
+      defaultValue: 'low',
       group: 'Relative Strength Index',
       options: ['close', 'open', 'high', 'low', 'hl2', 'hlc3', 'ohlc4'],
     },
@@ -103,7 +103,7 @@ export const ML_RSI_BACKQUANT_DEFINITION: IndicatorDefinition = {
       key: 'rsiLength',
       label: 'RSI Length',
       type: 'number',
-      defaultValue: 27,
+      defaultValue: 28,
       min: 2,
       max: 200,
       step: 1,
@@ -144,6 +144,15 @@ export const ML_RSI_BACKQUANT_DEFINITION: IndicatorDefinition = {
       step: 1,
       group: 'Relative Strength Index',
       tooltip: 'Parámetro Sigma para ALMA',
+    },
+    {
+      key: 'thresholdMode',
+      label: 'Threshold Mode',
+      type: 'select',
+      defaultValue: 'Percentiles (p25/p75)',
+      options: ['Percentiles (p25/p75)', 'K-Means'],
+      group: 'Machine Learning Thresholds',
+      tooltip: 'Percentiles (p25/p75) o clustering K-Means iterativo.',
     },
     {
       key: 'minThresh',
@@ -619,8 +628,9 @@ export function computeMlRsiBackquant(
 ): IndicatorResult {
   const startedAt = nowMs();
 
-  const srcField = strParam(params, 'src', 'close') as IndicatorSourceField;
-  const rsiLength = Math.max(2, Math.floor(numParam(params, 'rsiLength', 27)));
+  const srcField = strParam(params, 'src', 'low') as IndicatorSourceField;
+  const rsiLength = Math.max(2, Math.floor(numParam(params, 'rsiLength', 28)));
+  const thresholdMode = strParam(params, 'thresholdMode', 'Percentiles (p25/p75)');
   const smooth = boolParam(params, 'smooth', true);
   const rawMaType = strParam(params, 'maType', 'ALMA');
   const maType: MlRsiMaType = (ML_RSI_MA_TYPES as readonly string[]).includes(rawMaType)
@@ -711,9 +721,14 @@ export function computeMlRsiBackquant(
     }
 
     if (winSize > 3) {
-      const [c0, , c2] = runKMeans1DSorted(sorted, prefix, winSize, maxIter, 1e-9);
-      shortS[i] = c0;
-      longS[i] = c2;
+      if (thresholdMode === 'K-Means') {
+        const [c0, , c2] = runKMeans1DSorted(sorted, prefix, winSize, maxIter, 1e-9);
+        shortS[i] = c0;
+        longS[i] = c2;
+      } else {
+        shortS[i] = percentileLinearSorted(sorted, winSize, 25);
+        longS[i] = percentileLinearSorted(sorted, winSize, 75);
+      }
     }
   }
 

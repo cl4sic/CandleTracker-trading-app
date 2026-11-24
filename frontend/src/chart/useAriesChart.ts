@@ -402,16 +402,23 @@ export function useAriesChart(options: UseAriesChartOptions) {
     for (let i = 0; i < panes.length; i += 1) {
       const pane = panes[i]!;
       const el = pane.getHTMLElement();
-      const size = chart.paneSize(i);
-      const leftWidth = chart.priceScale('left', i).width();
-      let top = 0;
-      if (el) {
-        const paneRect = el.getBoundingClientRect();
-        top = paneRect.top - containerRect.top;
-      } else if (i > 0) {
-        const prev = nextRects[i - 1]!;
-        top = prev.top + prev.height + 1;
+      if (!el) {
+        // Newly added pane hasn't flushed its DOM widget yet; retry on next frame.
+        requestAnimationFrame(() => measurePaneRects());
+        return;
       }
+
+      let size: { width: number; height: number };
+      try {
+        size = chart.paneSize(i);
+      } catch {
+        requestAnimationFrame(() => measurePaneRects());
+        return;
+      }
+
+      const leftWidth = chart.priceScale('left', i).width();
+      const paneRect = el.getBoundingClientRect();
+      const top = paneRect.top - containerRect.top;
 
       const scaleMode: PriceScaleModeType =
         chart.priceScale('right', i).options().mode === PriceScaleMode.Logarithmic

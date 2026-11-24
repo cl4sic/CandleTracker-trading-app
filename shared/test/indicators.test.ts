@@ -161,6 +161,7 @@ describe('shared/quant/indicators Quality Gate 3 verification', () => {
       rsiLength: 14,
       maxData: 40,
       maxIter: 1000,
+      thresholdMode: 'K-Means',
     });
 
     const rsiPlot = res.plots.find((p) => p.id === 'rsi')!;
@@ -281,13 +282,38 @@ describe('shared/quant/indicators Quality Gate 3 verification', () => {
     }
   });
 
+  it('supports default Percentiles (p25/p75) threshold mode without lookahead', () => {
+    const candles = generateSyntheticMarket(120, 77);
+    const res = computeMlRsiBackquant(candles);
+    const rsiPlot = res.plots.find((p) => p.id === 'rsi')!;
+    const longPlot = res.plots.find((p) => p.id === 'long_threshold')!;
+    const shortPlot = res.plots.find((p) => p.id === 'short_threshold')!;
+
+    const valid: number[] = [];
+    for (let i = 0; i < candles.length; i += 1) {
+      const r = rsiPlot.data[i]!.value;
+      if (r !== null) valid.push(r);
+      if (valid.length > 3 && r !== null) {
+        const sorted = Float64Array.from(valid).sort();
+        expect(shortPlot.data[i]!.value!).toBeCloseTo(
+          percentileLinearSorted(sorted, sorted.length, 25),
+          8
+        );
+        expect(longPlot.data[i]!.value!).toBeCloseTo(
+          percentileLinearSorted(sorted, sorted.length, 75),
+          8
+        );
+      }
+    }
+  });
+
   it('meets < 150ms performance benchmark on 3,000 candles for ML RSI + Div [BackQuant]', () => {
     const candles = generateSyntheticMarket(3000, 2026);
-    // Warm up JIT once on small slice, then measure full 3,000 bars
-    computeMlRsiBackquant(candles.slice(0, 100));
+    // Warm up JIT once on small slice, then measure full 3,000 bars in K-Means mode
+    computeMlRsiBackquant(candles.slice(0, 100), { thresholdMode: 'K-Means' });
 
     const start = nowMs();
-    const res = computeMlRsiBackquant(candles);
+    const res = computeMlRsiBackquant(candles, { thresholdMode: 'K-Means' });
     const elapsedMs = nowMs() - start;
 
     console.info(
