@@ -1,52 +1,799 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ARIES_APP_NAME,
-  ARIES_APP_TITLE,
+  BUILT_IN_INDICATOR_DEFINITIONS,
   SUPPORTED_TIMEFRAMES,
-  type HealthResponse,
+  createDefaultChartPreferences,
+  createDefaultWatchlistItems,
+  evaluateAlertRules,
+  getIndicatorPlugin,
+  makeAlertDeduplicationKey,
+  mergeCandles,
+  resolveAssetDescriptor,
+  resolveIndicatorParams,
+  userScriptToDefinition,
+  type AlertRule,
+  type AlertTriggerEvent,
+  type Asset,
+  type Candle,
+  type ChartPreferences,
+  type ChartSeriesMode,
+  type DrawingObject,
+  type DrawingStyle,
+  type DrawingToolType,
+  type IndicatorDefinition,
+  type IndicatorInstanceConfig,
+  type IndicatorResult,
+  type PriceScaleModeType,
+  type SymbolSearchResult,
+  type Timeframe,
+  type UserScript,
+  type WatchlistItem,
   type WorkspaceSnapshot,
 } from '@aries/shared';
-import { Activity, Database, Download, RefreshCw, ShieldCheck } from 'lucide-react';
+import {
+  Bell,
+  CandlestickChart,
+  Code2,
+  Download,
+  List,
+  PanelRightClose,
+  PanelRightOpen,
+  PencilRuler,
+  Search,
+  SlidersHorizontal,
+  TrendingUp,
+  Upload,
+  X,
+} from 'lucide-react';
+import { AriesChart } from './chart/AriesChart';
+import { AlertsModal } from './components/AlertsModal';
 import { AriesLogo } from './components/AriesLogo';
+import { DrawingContextBar } from './components/DrawingContextBar';
+import { DrawingToolbar } from './components/DrawingToolbar';
+import { IndicatorManagerModal } from './components/IndicatorManagerModal';
+import { SymbolSearchModal } from './components/SymbolSearchModal';
+import { UserScriptEditorModal } from './components/UserScriptEditorModal';
+import { WatchlistPanel, type WatchlistQuote } from './components/WatchlistPanel';
+import { defaultMarketDataClient } from './market/marketDataClient';
+import { QuantCancelledError, defaultQuantClient } from './quant/quantClient';
 import { defaultSyncClient } from './storage/syncClient';
+import { playAlertChime } from './utils/alertSound';
+
+interface ToastMessage {
+  id: string;
+  title: string;
+  body: string;
+  tone: 'info' | 'alert' | 'error';
+}
+
+const DEFAULT_DRAWING_STYLE: DrawingStyle = {
+  color: '#2962FF',
+  lineWidth: 2,
+  lineStyle: 'solid',
+  fontSize: 13,
+};
+
+function makeInstanceId(indicatorId: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `ind-${indicatorId}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `ind-${indicatorId}-${Date.now().toString(36)}`;
+}
 
 export function App(): React.ReactElement {
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
-  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
-  const [syncing, setSyncing] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  const [preferences, setPreferences] = useState<ChartPreferences>(() =>
+    createDefaultChartPreferences()
+  );
+  const [watchlist, setWatchlist] = useState<WatchlistItem[]>(() =>
+    createDefaultWatchlistItems()
+  );
+  const [drawings, setDrawings] = useState<DrawingObject[]>([]);
+  const [alerts, setAlerts] = useState<AlertRule[]>([]);
+  const [alertEvents, setAlertEvents] = useState<AlertTriggerEvent[]>([]);
+  const [userScripts, setUserScripts] = useState<UserScript[]>([]);
+  const [adHocAssets, setAdHocAssets] = useState<Map<string, Asset>>(() => new Map());
 
-  const loadState = async () => {
-    setSyncing(true);
-    try {
-      const localSnap = await defaultSyncClient.getSnapshot();
-      setSnapshot(localSnap);
-    } catch {
-      // Fallback handled cleanly
-    }
+  // Market data state
+  const [candles, setCandles] = useState<Candle[]>([]);
+  const [candlesLoading, setCandlesLoading] = useState(true);
+  const [candlesError, setCandlesError] = useState<string | null>(null);
+  const [quotes, setQuotes] = useState<Map<string, WatchlistQuote>>(() => new Map());
 
-    try {
-      const res = await fetch('/api/health');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as HealthResponse;
-      setHealth(data);
-      setHealthError(null);
+  // Indicator computation state
+  const [indicatorResults, setIndicatorResults] = useState<
+    Map<string, IndicatorResult>
+  >(() => new Map());
 
-      const synced = await defaultSyncClient.syncWithServer();
-      setSnapshot(synced.snapshot);
-    } catch (err) {
-      setHealth(null);
-      setHealthError(err instanceof Error ? err.message : 'Backend unavailable');
-    } finally {
-      setSyncing(false);
-    }
-  };
+  // Drawing interaction state
+  const [activeTool, setActiveTool] = useState<DrawingToolType | null>(null);
+  const [selectedDrawingId, setSelectedDrawingId] = useState<string | null>(null);
+  const editTextTriggerRef = useRef<((drawing: DrawingObject) => void) | null>(null);
 
-  useEffect(() => {
-    void loadState();
+  // Modals & Drawers
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [indicatorsModalOpen, setIndicatorsModalOpen] = useState(false);
+  const [editingIndicatorInstanceId, setEditingIndicatorInstanceId] = useState<
+    string | null
+  >(null);
+  const [scriptsModalOpen, setScriptsModalOpen] = useState(false);
+  const [alertsModalOpen, setAlertsModalOpen] = useState(false);
+  const [mobileDrawer, setMobileDrawer] = useState<'watchlist' | 'drawings' | null>(
+    null
+  );
+
+  // Toasts & File import ref
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const triggeredAlertKeysRef = useRef<Set<string>>(new Set());
+
+  const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [{ id, ...toast }, ...prev].slice(0, 4));
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 6000);
   }, []);
 
-  const handleExport = async () => {
+  const applySnapshotToState = useCallback((snap: WorkspaceSnapshot) => {
+    setDrawings(snap.drawings);
+    setWatchlist(snap.watchlist);
+    setAlerts(snap.alerts);
+    setAlertEvents(snap.alertEvents);
+    setUserScripts(snap.userScripts);
+    if (snap.preferences) {
+      setPreferences(snap.preferences);
+    }
+    for (const ev of snap.alertEvents) {
+      triggeredAlertKeysRef.current.add(
+        makeAlertDeduplicationKey(ev.alertId, ev.candleTime)
+      );
+    }
+  }, []);
+
+  // 1. Hydrate from IndexedDB immediately, then LWW sync with SQLite backend
+  useEffect(() => {
+    let active = true;
+
+    const bootstrap = async () => {
+      try {
+        const localSnap = await defaultSyncClient.getSnapshot(false);
+        if (active) {
+          applySnapshotToState(localSnap);
+          setHydrated(true);
+        }
+      } catch {
+        if (active) setHydrated(true);
+      }
+
+      try {
+        const synced = await defaultSyncClient.syncWithServer();
+        if (active) {
+          applySnapshotToState(synced.snapshot);
+        }
+      } catch {
+        // Offline-capable local-first mode
+      }
+    };
+
+    void bootstrap();
+    return () => {
+      active = false;
+    };
+  }, [applySnapshotToState]);
+
+  // Periodically pull server snapshot to surface background backend AlertEngine events
+  useEffect(() => {
+    const interval = setInterval(() => {
+      void defaultSyncClient
+        .syncWithServer()
+        .then((res) => {
+          setAlertEvents((prev) => {
+            const knownIds = new Set(prev.map((e) => e.id));
+            const brandNew = res.snapshot.alertEvents.filter(
+              (e) => !knownIds.has(e.id) && !e.acknowledged
+            );
+            if (brandNew.length > 0) {
+              for (const ev of brandNew) {
+                pushToast({
+                  title: ev.alertName,
+                  body: ev.message,
+                  tone: 'alert',
+                });
+              }
+              playAlertChime(preferences.soundAlertsEnabled);
+            }
+            return res.snapshot.alertEvents;
+          });
+        })
+        .catch(() => undefined);
+    }, 20_000);
+
+    return () => clearInterval(interval);
+  }, [preferences.soundAlertsEnabled, pushToast]);
+
+  // Persist preference updates cleanly outside React StrictMode state updater
+  const preferencesRef = useRef<ChartPreferences>(preferences);
+  preferencesRef.current = preferences;
+
+  const updatePreferences = useCallback(
+    (updater: (prev: ChartPreferences) => ChartPreferences) => {
+      const prev = preferencesRef.current;
+      const next: ChartPreferences = {
+        ...updater(prev),
+        id: prev.id || 'default',
+        updatedAt: Date.now(),
+        deletedAt: null,
+      };
+      preferencesRef.current = next;
+      setPreferences(next);
+      void defaultSyncClient.savePreferences(next).catch(() => undefined);
+    },
+    []
+  );
+
+  // Active asset descriptor resolution
+  const activeAsset = useMemo<Asset>(() => {
+    const upper = preferences.activeSymbol.toUpperCase();
+    const wlItem = watchlist.find((w) => w.symbol.toUpperCase() === upper);
+    if (wlItem) {
+      return {
+        symbol: wlItem.symbol,
+        displayName: wlItem.displayName,
+        provider: wlItem.provider,
+        upstreamSymbol: wlItem.upstreamSymbol,
+        category: wlItem.category,
+        exchange: wlItem.exchange,
+        currency: wlItem.currency,
+      };
+    }
+    const adHoc = adHocAssets.get(upper);
+    if (adHoc) return adHoc;
+    return resolveAssetDescriptor(preferences.activeSymbol);
+  }, [preferences.activeSymbol, watchlist, adHocAssets]);
+
+  // Load initial quotes for watchlist items
+  useEffect(() => {
+    if (!hydrated || watchlist.length === 0) return;
+    let cancelled = false;
+
+    const loadQuotes = async () => {
+      await Promise.all(
+        watchlist.map(async (item) => {
+          try {
+            const res = await defaultMarketDataClient.loadHistoricalCandles(
+              {
+                symbol: item.symbol,
+                displayName: item.displayName,
+                provider: item.provider,
+                upstreamSymbol: item.upstreamSymbol,
+                category: item.category,
+              },
+              '1D',
+              3
+            );
+            if (cancelled || res.candles.length === 0) return;
+            const last = res.candles[res.candles.length - 1]!;
+            const prev =
+              res.candles.length >= 2 ? res.candles[res.candles.length - 2]! : last;
+            const base = prev.close || last.open;
+            const changePct = base !== 0 ? ((last.close - base) / base) * 100 : 0;
+            setQuotes((old) => {
+              const next = new Map(old);
+              next.set(item.symbol.toUpperCase(), {
+                price: last.close,
+                changePct,
+              });
+              return next;
+            });
+          } catch {
+            // Keep existing quote or placeholder
+          }
+        })
+      );
+    };
+
+    void loadQuotes();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, watchlist]);
+
+  // Load historical candles & subscribe to live WebSocket/polling updates
+  useEffect(() => {
+    if (!hydrated) return;
+
+    const controller = new AbortController();
+    let unsubscribeLive: (() => void) | null = null;
+    let active = true;
+
+    setCandlesLoading(true);
+    setCandlesError(null);
+
+    const startStream = async () => {
+      try {
+        const response = await defaultMarketDataClient.loadHistoricalCandles(
+          activeAsset,
+          preferences.timeframe,
+          3000,
+          controller.signal
+        );
+        if (!active || controller.signal.aborted) return;
+
+        setCandles(response.candles);
+        setCandlesLoading(false);
+
+        if (response.candles.length > 0) {
+          const last = response.candles[response.candles.length - 1]!;
+          const prev =
+            response.candles.length >= 2
+              ? response.candles[response.candles.length - 2]!
+              : last;
+          const base = prev.close || last.open;
+          const changePct = base !== 0 ? ((last.close - base) / base) * 100 : 0;
+          setQuotes((old) => {
+            const next = new Map(old);
+            next.set(activeAsset.symbol.toUpperCase(), {
+              price: last.close,
+              changePct,
+            });
+            return next;
+          });
+        }
+
+        unsubscribeLive = defaultMarketDataClient.subscribeLiveCandles(
+          activeAsset,
+          preferences.timeframe,
+          (incomingCandle) => {
+            if (!active) return;
+            setCandles((prev) => {
+              if (prev.length === 0) return [incomingCandle];
+              const last = prev[prev.length - 1]!;
+              let nextBars: Candle[];
+              if (incomingCandle.time === last.time) {
+                nextBars = [...prev.slice(0, -1), incomingCandle];
+              } else if (incomingCandle.time > last.time) {
+                nextBars = [...prev, incomingCandle];
+              } else {
+                nextBars = mergeCandles(prev, [incomingCandle]);
+              }
+              return nextBars;
+            });
+
+            setQuotes((old) => {
+              const next = new Map(old);
+              const existing = next.get(activeAsset.symbol.toUpperCase());
+              const ref = existing?.price ?? incomingCandle.open;
+              const pct =
+                ref !== 0
+                  ? ((incomingCandle.close - incomingCandle.open) /
+                      incomingCandle.open) *
+                    100
+                  : 0;
+              next.set(activeAsset.symbol.toUpperCase(), {
+                price: incomingCandle.close,
+                changePct: pct,
+              });
+              return next;
+            });
+          }
+        );
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+        if (!active) return;
+        setCandles([]);
+        setCandlesLoading(false);
+        setCandlesError(
+          err instanceof Error ? err.message : 'Error cargando velas históricas'
+        );
+      }
+    };
+
+    void startStream();
+
+    return () => {
+      active = false;
+      controller.abort();
+      unsubscribeLive?.();
+    };
+  }, [hydrated, activeAsset, preferences.timeframe]);
+
+  // Indicator definitions dictionary (built-ins + enabled UserScripts)
+  const allIndicatorDefinitions = useMemo<IndicatorDefinition[]>(() => {
+    const customDefs = userScripts
+      .filter((s) => s.enabled && s.deletedAt === null)
+      .map((s) => userScriptToDefinition(s));
+    return [...BUILT_IN_INDICATOR_DEFINITIONS, ...customDefs];
+  }, [userScripts]);
+
+  const indicatorDefinitionsMap = useMemo(
+    () => new Map(allIndicatorDefinitions.map((d) => [d.id, d])),
+    [allIndicatorDefinitions]
+  );
+
+  // Compute all active indicators inside Web Worker via QuantClient
+  useEffect(() => {
+    if (candles.length === 0) {
+      setIndicatorResults(new Map());
+      return;
+    }
+
+    const activeIds = new Set(preferences.activeIndicators.map((i) => i.instanceId));
+    setIndicatorResults((prev) => {
+      let changed = false;
+      const next = new Map(prev);
+      for (const k of next.keys()) {
+        if (!activeIds.has(k)) {
+          next.delete(k);
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+
+    const scriptById = new Map(
+      userScripts
+        .filter((s) => s.enabled && s.deletedAt === null)
+        .map((s) => [s.id, s])
+    );
+
+    let cancelled = false;
+
+    for (const inst of preferences.activeIndicators) {
+      const builtIn = getIndicatorPlugin(inst.indicatorId);
+      if (builtIn) {
+        void defaultQuantClient
+          .computeBuiltIn(inst.indicatorId, candles, inst.params, {
+            instanceId: inst.instanceId,
+            cancelKey: inst.instanceId,
+          })
+          .then((result) => {
+            if (cancelled) return;
+            setIndicatorResults((prev) => {
+              const next = new Map(prev);
+              next.set(inst.instanceId, result);
+              return next;
+            });
+          })
+          .catch((err) => {
+            if (err instanceof QuantCancelledError) return;
+          });
+      } else {
+        const script = scriptById.get(inst.indicatorId);
+        if (!script) continue;
+        void defaultQuantClient
+          .computeUserScript(script, candles, inst.params, {
+            instanceId: inst.instanceId,
+            cancelKey: inst.instanceId,
+          })
+          .then((result) => {
+            if (cancelled) return;
+            setIndicatorResults((prev) => {
+              const next = new Map(prev);
+              next.set(inst.instanceId, result);
+              return next;
+            });
+          })
+          .catch((err) => {
+            if (err instanceof QuantCancelledError) return;
+          });
+      }
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [candles, preferences.activeIndicators, userScripts]);
+
+  // Evaluate alert rules on incoming candles
+  useEffect(() => {
+    if (!hydrated || candles.length < 2 || alerts.length === 0) return;
+
+    const { events: triggered, triggeredKeys } = evaluateAlertRules({
+      rules: alerts,
+      candles,
+      symbol: activeAsset.symbol,
+      timeframe: preferences.timeframe,
+      userScripts,
+      alreadyTriggeredKeys: triggeredAlertKeysRef.current,
+    });
+
+    if (triggered.length === 0) return;
+
+    for (const k of triggeredKeys) {
+      triggeredAlertKeysRef.current.add(k);
+    }
+
+    setAlertEvents((prev) => [...triggered, ...prev]);
+
+    for (const ev of triggered) {
+      void defaultSyncClient.saveAlertEvent(ev).catch(() => undefined);
+      pushToast({
+        title: ev.alertName,
+        body: ev.message,
+        tone: 'alert',
+      });
+    }
+
+    playAlertChime(preferences.soundAlertsEnabled);
+  }, [
+    hydrated,
+    candles,
+    alerts,
+    activeAsset.symbol,
+    preferences.timeframe,
+    preferences.soundAlertsEnabled,
+    userScripts,
+    pushToast,
+  ]);
+
+  // Symbol-scoped drawings
+  const symbolDrawings = useMemo(
+    () =>
+      drawings.filter(
+        (d) =>
+          d.deletedAt === null &&
+          d.symbol.toUpperCase() === activeAsset.symbol.toUpperCase()
+      ),
+    [drawings, activeAsset.symbol]
+  );
+
+  const selectedDrawing = useMemo(
+    () =>
+      selectedDrawingId
+        ? symbolDrawings.find((d) => d.id === selectedDrawingId) ?? null
+        : null,
+    [symbolDrawings, selectedDrawingId]
+  );
+
+  // Handlers
+  const handleSaveDrawing = useCallback((drawing: DrawingObject) => {
+    setDrawings((prev) => {
+      const idx = prev.findIndex((d) => d.id === drawing.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = drawing;
+        return next;
+      }
+      return [...prev, drawing];
+    });
+    void defaultSyncClient.saveDrawing(drawing).catch(() => undefined);
+  }, []);
+
+  const handleDeleteDrawing = useCallback((id: string) => {
+    setDrawings((prev) => prev.filter((d) => d.id !== id));
+    setSelectedDrawingId((sel) => (sel === id ? null : sel));
+    void defaultSyncClient.deleteDrawing(id).catch(() => undefined);
+  }, []);
+
+  const handleClearSymbolDrawings = useCallback(() => {
+    const idsToRemove = symbolDrawings.map((d) => d.id);
+    if (idsToRemove.length === 0) return;
+    const idSet = new Set(idsToRemove);
+    setDrawings((prev) => prev.filter((d) => !idSet.has(d.id)));
+    setSelectedDrawingId(null);
+    for (const id of idsToRemove) {
+      void defaultSyncClient.deleteDrawing(id).catch(() => undefined);
+    }
+  }, [symbolDrawings]);
+
+  const handleSelectSymbol = useCallback(
+    (asset: Asset | WatchlistItem | SymbolSearchResult) => {
+      setSelectedDrawingId(null);
+      setAdHocAssets((prev) => {
+        const next = new Map(prev);
+        next.set(asset.symbol.toUpperCase(), {
+          symbol: asset.symbol,
+          displayName: asset.displayName,
+          provider: asset.provider,
+          upstreamSymbol: asset.upstreamSymbol,
+          category: asset.category,
+          exchange: asset.exchange,
+          currency: asset.currency,
+        });
+        return next;
+      });
+      updatePreferences((prev) => ({ ...prev, activeSymbol: asset.symbol }));
+      setMobileDrawer(null);
+    },
+    [updatePreferences]
+  );
+
+  const handleToggleWatchlist = useCallback(
+    (asset: SymbolSearchResult) => {
+      const existing = watchlist.find(
+        (w) => w.symbol.toUpperCase() === asset.symbol.toUpperCase()
+      );
+      if (existing) {
+        if (watchlist.length <= 1) return;
+        setWatchlist((prev) => prev.filter((w) => w.id !== existing.id));
+        void defaultSyncClient.deleteWatchlistItem(existing.id).catch(() => undefined);
+        return;
+      }
+
+      const now = Date.now();
+      const maxOrder = watchlist.reduce((m, w) => Math.max(m, w.order), -1);
+      const item: WatchlistItem = {
+        id: `wl-${asset.symbol.toLowerCase()}-${now.toString(36)}`,
+        symbol: asset.symbol,
+        displayName: asset.displayName,
+        provider: asset.provider,
+        upstreamSymbol: asset.upstreamSymbol,
+        category: asset.category,
+        order: maxOrder + 1,
+        exchange: asset.exchange,
+        currency: asset.currency,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      setWatchlist((prev) => [...prev, item]);
+      void defaultSyncClient.saveWatchlistItem(item).catch(() => undefined);
+    },
+    [watchlist]
+  );
+
+  const handleRemoveWatchlistItem = useCallback(
+    (id: string) => {
+      if (watchlist.length <= 1) return;
+      const target = watchlist.find((w) => w.id === id);
+      const next = watchlist.filter((w) => w.id !== id);
+      setWatchlist(next);
+      void defaultSyncClient.deleteWatchlistItem(id).catch(() => undefined);
+
+      if (
+        target &&
+        target.symbol.toUpperCase() === preferences.activeSymbol.toUpperCase() &&
+        next[0]
+      ) {
+        updatePreferences((prev) => ({ ...prev, activeSymbol: next[0]!.symbol }));
+      }
+    },
+    [watchlist, preferences.activeSymbol, updatePreferences]
+  );
+
+  const handleAddIndicator = useCallback(
+    (def: IndicatorDefinition) => {
+      const instanceId = makeInstanceId(def.id);
+      const defaultParams = resolveIndicatorParams(def, {});
+      const instance: IndicatorInstanceConfig = {
+        instanceId,
+        indicatorId: def.id,
+        visible: true,
+        paneHeight: def.defaultHeight,
+        params: defaultParams,
+      };
+      updatePreferences((prev) => ({
+        ...prev,
+        activeIndicators: [...prev.activeIndicators, instance],
+      }));
+    },
+    [updatePreferences]
+  );
+
+  const handleUpdateIndicatorParams = useCallback(
+    (instanceId: string, params: Record<string, number | boolean | string>) => {
+      updatePreferences((prev) => ({
+        ...prev,
+        activeIndicators: prev.activeIndicators.map((inst) =>
+          inst.instanceId === instanceId ? { ...inst, params } : inst
+        ),
+      }));
+    },
+    [updatePreferences]
+  );
+
+  const handleToggleIndicatorVisibility = useCallback(
+    (instanceId: string) => {
+      updatePreferences((prev) => ({
+        ...prev,
+        activeIndicators: prev.activeIndicators.map((inst) =>
+          inst.instanceId === instanceId
+            ? { ...inst, visible: !inst.visible }
+            : inst
+        ),
+      }));
+    },
+    [updatePreferences]
+  );
+
+  const handleMoveIndicator = useCallback(
+    (instanceId: string, direction: 'up' | 'down') => {
+      updatePreferences((prev) => {
+        const list = [...prev.activeIndicators];
+        const idx = list.findIndex((i) => i.instanceId === instanceId);
+        if (idx < 0) return prev;
+        const targetDef = indicatorDefinitionsMap.get(list[idx]!.indicatorId);
+        const targetPane = targetDef?.pane ?? 'separate';
+
+        // Find adjacent indicator with same pane target (usually separate)
+        const step = direction === 'up' ? -1 : 1;
+        let swapIdx = idx + step;
+        while (swapIdx >= 0 && swapIdx < list.length) {
+          const candDef = indicatorDefinitionsMap.get(list[swapIdx]!.indicatorId);
+          if ((candDef?.pane ?? 'separate') === targetPane) {
+            break;
+          }
+          swapIdx += step;
+        }
+        if (swapIdx < 0 || swapIdx >= list.length) return prev;
+        const temp = list[idx]!;
+        list[idx] = list[swapIdx]!;
+        list[swapIdx] = temp;
+        return { ...prev, activeIndicators: list };
+      });
+    },
+    [updatePreferences, indicatorDefinitionsMap]
+  );
+
+  const handleRemoveIndicator = useCallback(
+    (instanceId: string) => {
+      updatePreferences((prev) => ({
+        ...prev,
+        activeIndicators: prev.activeIndicators.filter(
+          (i) => i.instanceId !== instanceId
+        ),
+      }));
+    },
+    [updatePreferences]
+  );
+
+  const handleSaveAndApplyUserScript = useCallback(
+    async (script: UserScript) => {
+      const saved = await defaultSyncClient.saveUserScript(script);
+      setUserScripts((prev) => {
+        const idx = prev.findIndex((s) => s.id === saved.id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = saved;
+          return next;
+        }
+        return [saved, ...prev];
+      });
+
+      const def = userScriptToDefinition(saved);
+      const alreadyActive = preferences.activeIndicators.some(
+        (i) => i.indicatorId === saved.id
+      );
+      if (!alreadyActive) {
+        const inst: IndicatorInstanceConfig = {
+          instanceId: makeInstanceId(saved.id),
+          indicatorId: saved.id,
+          visible: true,
+          paneHeight: 170,
+          params: resolveIndicatorParams(def, {}),
+        };
+        updatePreferences((prev) => ({
+          ...prev,
+          activeIndicators: [...prev.activeIndicators, inst],
+        }));
+      }
+
+      pushToast({
+        title: 'Script aplicado',
+        body: `"${saved.name}" guardado y activo en el gráfico.`,
+        tone: 'info',
+      });
+    },
+    [preferences.activeIndicators, updatePreferences, pushToast]
+  );
+
+  const handleDeleteUserScript = useCallback(
+    async (id: string) => {
+      await defaultSyncClient.deleteUserScript(id);
+      setUserScripts((prev) => prev.filter((s) => s.id !== id));
+      updatePreferences((prev) => ({
+        ...prev,
+        activeIndicators: prev.activeIndicators.filter(
+          (i) => i.indicatorId !== id
+        ),
+      }));
+    },
+    [updatePreferences]
+  );
+
+  const handleExportJson = useCallback(async () => {
     const json = await defaultSyncClient.exportJson();
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -55,169 +802,703 @@ export function App(): React.ReactElement {
     link.download = `aries-workspace-${Date.now()}.json`;
     link.click();
     URL.revokeObjectURL(url);
-  };
+    pushToast({
+      title: 'Workspace exportado',
+      body: 'Descarga de copia JSON completada.',
+      tone: 'info',
+    });
+  }, [pushToast]);
+
+  const handleImportJsonFile = useCallback(
+    async (ev: React.ChangeEvent<HTMLInputElement>) => {
+      const file = ev.target.files?.[0];
+      ev.target.value = '';
+      if (!file) return;
+      try {
+        const raw = await file.text();
+        const imported = await defaultSyncClient.importJson(raw);
+        applySnapshotToState(imported);
+        pushToast({
+          title: 'Workspace importado',
+          body: `${imported.drawings.length} dibujos, ${imported.watchlist.length} activos y ${imported.userScripts.length} scripts restaurados.`,
+          tone: 'info',
+        });
+      } catch (err) {
+        pushToast({
+          title: 'Error al importar JSON',
+          body: err instanceof Error ? err.message : 'Archivo inválido',
+          tone: 'error',
+        });
+      }
+    },
+    [applySnapshotToState, pushToast]
+  );
+
+  const unreadAlertsCount = useMemo(
+    () => alertEvents.filter((e) => !e.acknowledged).length,
+    [alertEvents]
+  );
+
+  const latestClosePrice =
+    candles.length > 0 ? candles[candles.length - 1]!.close : null;
 
   return (
-    <div className="min-h-screen bg-[#0B0E14] text-[#E6EDF3] flex flex-col">
-      <header className="h-12 border-b border-[#2A2E39] bg-[#131722] px-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <AriesLogo size={28} className="shrink-0" />
-          <div className="flex items-baseline gap-2 truncate">
-            <span className="font-semibold tracking-tight text-base text-[#E6EDF3]">
+    <div className="h-[100dvh] w-full bg-[#0B0E14] text-[#E6EDF3] flex flex-col overflow-hidden">
+      {/* Hidden Import JSON input */}
+      <input
+        ref={importInputRef}
+        type="file"
+        accept="application/json,.json"
+        data-testid="import-json-input"
+        className="hidden"
+        onChange={(e) => void handleImportJsonFile(e)}
+      />
+
+      {/* TOP HEADER BAR */}
+      <header className="h-12 shrink-0 bg-[#131722] border-b border-[#2A2E39] px-2 sm:px-3 flex items-center justify-between gap-2 min-w-0">
+        {/* Left: Brand + Symbol Search + Timeframes */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <div className="flex items-center gap-1.5 shrink-0 pr-1">
+            <AriesLogo size={24} />
+            <span className="hidden sm:inline font-bold tracking-tight text-sm text-[#E6EDF3]">
               {ARIES_APP_NAME}
             </span>
-            <span className="hidden sm:inline text-xs text-[#8B949E] truncate">
-              {ARIES_APP_TITLE}
-            </span>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span
-            data-testid="backend-health-badge"
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium border tabular-nums ${
-              health?.status === 'ok'
-                ? 'bg-[#009688]/15 border-[#009688]/40 text-[#26A69A]'
-                : 'bg-[#F44336]/15 border-[#F44336]/40 text-[#EF5350]'
-            }`}
-          >
-            <Activity className="w-3.5 h-3.5" />
-            {health?.status === 'ok' ? 'API Connected' : healthError ? 'Offline' : 'Checking...'}
-          </span>
 
           <button
             type="button"
-            onClick={() => void loadState()}
-            disabled={syncing}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] transition-colors cursor-pointer disabled:opacity-60"
+            data-testid="open-symbol-search-btn"
+            aria-label={`Buscar símbolo (actual ${activeAsset.symbol})`}
+            onClick={() => setSearchOpen(true)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-xs font-semibold text-[#E6EDF3] shrink-0 transition-colors cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline">Sync</span>
+            <Search className="w-3.5 h-3.5 text-[#2962FF]" />
+            <span>{activeAsset.symbol}</span>
+          </button>
+
+          {/* Timeframe Selector (Desktop buttons / Mobile select) */}
+          <div className="hidden md:flex items-center bg-[#0B0E14] rounded border border-[#2A2E39] p-0.5">
+            {SUPPORTED_TIMEFRAMES.map((tf) => {
+              const active = preferences.timeframe === tf;
+              return (
+                <button
+                  key={tf}
+                  type="button"
+                  data-testid={`tf-btn-${tf}`}
+                  aria-pressed={active}
+                  onClick={() =>
+                    updatePreferences((p) => ({ ...p, timeframe: tf }))
+                  }
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium tabular-nums transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#2962FF] text-white'
+                      : 'text-[#8B949E] hover:text-[#E6EDF3]'
+                  }`}
+                >
+                  {tf}
+                </button>
+              );
+            })}
+          </div>
+
+          <select
+            data-testid="tf-select-mobile"
+            aria-label="Temporalidad"
+            value={preferences.timeframe}
+            onChange={(e) =>
+              updatePreferences((p) => ({
+                ...p,
+                timeframe: e.target.value as Timeframe,
+              }))
+            }
+            className="md:hidden px-2 py-1 rounded bg-[#1E222D] border border-[#2A2E39] text-xs font-medium text-[#E6EDF3] tabular-nums"
+          >
+            {SUPPORTED_TIMEFRAMES.map((tf) => (
+              <option key={tf} value={tf}>
+                {tf}
+              </option>
+            ))}
+          </select>
+
+          {/* Series Mode Selector: Velas / Heikin Ashi / Línea */}
+          <div className="hidden xl:flex items-center bg-[#0B0E14] rounded border border-[#2A2E39] p-0.5">
+            {(
+              [
+                { mode: 'candles', label: 'Velas', icon: CandlestickChart },
+                { mode: 'heikin-ashi', label: 'Heikin Ashi', icon: CandlestickChart },
+                { mode: 'line', label: 'Línea', icon: TrendingUp },
+              ] as const
+            ).map(({ mode, label }) => {
+              const active = preferences.seriesMode === mode;
+              return (
+                <button
+                  key={mode}
+                  type="button"
+                  data-testid={`series-mode-${mode}`}
+                  aria-pressed={active}
+                  onClick={() =>
+                    updatePreferences((p) => ({ ...p, seriesMode: mode }))
+                  }
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#1E222D] text-[#E6EDF3] border border-[#2A2E39]'
+                      : 'text-[#8B949E] hover:text-[#E6EDF3]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+
+          <select
+            data-testid="series-mode-select"
+            aria-label="Tipo de gráfico"
+            value={preferences.seriesMode}
+            onChange={(e) =>
+              updatePreferences((p) => ({
+                ...p,
+                seriesMode: e.target.value as ChartSeriesMode,
+              }))
+            }
+            className="xl:hidden px-1.5 py-1 rounded bg-[#1E222D] border border-[#2A2E39] text-[11px] text-[#E6EDF3] max-w-[92px]"
+          >
+            <option value="candles">Velas</option>
+            <option value="heikin-ashi">Heikin Ashi</option>
+            <option value="line">Línea</option>
+          </select>
+
+          {/* Normal / Log Scale Toggle */}
+          <button
+            type="button"
+            data-testid="scale-toggle-btn"
+            aria-label="Alternar escala Normal o Logarítmica"
+            aria-pressed={preferences.priceScaleMode === 'logarithmic'}
+            onClick={() =>
+              updatePreferences((p) => ({
+                ...p,
+                priceScaleMode:
+                  p.priceScaleMode === 'logarithmic' ? 'normal' : 'logarithmic',
+              }))
+            }
+            className={`px-2 py-1 rounded text-[11px] font-semibold border shrink-0 transition-colors cursor-pointer ${
+              preferences.priceScaleMode === 'logarithmic'
+                ? 'bg-[#2962FF]/20 border-[#2962FF] text-[#E6EDF3]'
+                : 'bg-[#1E222D] border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3]'
+            }`}
+          >
+            {preferences.priceScaleMode === 'logarithmic' ? 'Log' : 'Normal'}
+          </button>
+        </div>
+
+        {/* Right: Indicators, Scripts, Alerts, JSON, Watchlist */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="open-indicators-btn"
+            onClick={() => {
+              setEditingIndicatorInstanceId(null);
+              setIndicatorsModalOpen(true);
+            }}
+            className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5 text-[#2962FF]" />
+            <span>Indicadores</span>
+            {preferences.activeIndicators.length > 0 && (
+              <span className="px-1 rounded bg-[#2962FF]/20 text-[#2962FF] text-[10px] tabular-nums">
+                {preferences.activeIndicators.length}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
-            onClick={() => void handleExport()}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white transition-colors cursor-pointer"
+            data-testid="open-scripts-btn"
+            onClick={() => setScriptsModalOpen(true)}
+            className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Export JSON</span>
+            <Code2 className="w-3.5 h-3.5 text-[#2962FF]" />
+            <span>Scripts</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="open-alerts-btn"
+            aria-label="Centro de alertas"
+            onClick={() => setAlertsModalOpen(true)}
+            className="hidden lg:inline-flex relative items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
+          >
+            <Bell className="w-3.5 h-3.5 text-[#2962FF]" />
+            <span>Alertas</span>
+            {unreadAlertsCount > 0 && (
+              <span
+                data-testid="alerts-unread-badge"
+                className="px-1.5 py-0.2 rounded-full bg-[#F44336] text-white text-[10px] font-semibold tabular-nums"
+              >
+                {unreadAlertsCount}
+              </span>
+            )}
+          </button>
+
+          <div className="hidden lg:flex items-center gap-1 border-l border-[#2A2E39] pl-1.5">
+            <button
+              type="button"
+              data-testid="export-json-btn"
+              title="Exportar workspace JSON"
+              aria-label="Exportar JSON"
+              onClick={() => void handleExportJson()}
+              className="p-1.5 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              data-testid="import-json-btn"
+              title="Importar workspace JSON"
+              aria-label="Importar JSON"
+              onClick={() => importInputRef.current?.click()}
+              className="p-1.5 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+            >
+              <Upload className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            data-testid="toggle-watchlist-btn"
+            aria-label="Mostrar u ocultar Watchlist"
+            aria-pressed={preferences.watchlistOpen}
+            onClick={() =>
+              updatePreferences((p) => ({
+                ...p,
+                watchlistOpen: !p.watchlistOpen,
+              }))
+            }
+            className="hidden lg:inline-flex items-center gap-1 p-1.5 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+          >
+            {preferences.watchlistOpen ? (
+              <PanelRightClose className="w-4 h-4 text-[#2962FF]" />
+            ) : (
+              <PanelRightOpen className="w-4 h-4" />
+            )}
           </button>
         </div>
       </header>
 
-      <main className="flex-1 p-4 sm:p-6 max-w-5xl w-full mx-auto flex flex-col gap-4">
-        <section className="rounded-lg border border-[#2A2E39] bg-[#131722] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <AriesLogo size={48} className="shrink-0" />
-            <div>
-              <h1 className="text-lg font-semibold text-[#E6EDF3]">
-                {ARIES_APP_TITLE}
-              </h1>
-              <p className="text-sm text-[#8B949E]">
-                Phase 1 Foundation — Monorepo contracts, hybrid IndexedDB + SQLite sync, and PWA shell active.
-              </p>
+      {/* MAIN WORKSPACE */}
+      <div className="flex-1 min-h-0 flex relative overflow-hidden">
+        {/* Left Vertical Drawing Toolbar (Desktop) */}
+        <DrawingToolbar
+          orientation="vertical"
+          activeTool={activeTool}
+          magnetEnabled={preferences.magnetEnabled}
+          drawingsVisible={preferences.drawingsVisible}
+          hasSelectedDrawing={selectedDrawing !== null}
+          hasAnyDrawings={symbolDrawings.length > 0}
+          onSelectTool={(tool) => {
+            setActiveTool(tool);
+            if (tool !== null && !preferences.drawingsVisible) {
+              updatePreferences((p) => ({ ...p, drawingsVisible: true }));
+            }
+          }}
+          onToggleMagnet={() =>
+            updatePreferences((p) => ({ ...p, magnetEnabled: !p.magnetEnabled }))
+          }
+          onToggleDrawingsVisible={() =>
+            updatePreferences((p) => ({
+              ...p,
+              drawingsVisible: !p.drawingsVisible,
+            }))
+          }
+          onDeleteSelected={() => {
+            if (selectedDrawing) handleDeleteDrawing(selectedDrawing.id);
+          }}
+          onClearAllDrawings={handleClearSymbolDrawings}
+        />
+
+        {/* Center Chart Canvas Area */}
+        <main className="flex-1 min-w-0 min-h-0 relative flex flex-col">
+          <AriesChart
+            symbol={activeAsset.symbol}
+            displayName={activeAsset.displayName}
+            timeframe={preferences.timeframe}
+            candles={candles}
+            loading={candlesLoading}
+            error={candlesError}
+            seriesMode={preferences.seriesMode}
+            priceScaleMode={preferences.priceScaleMode}
+            activeTool={activeTool}
+            magnetEnabled={preferences.magnetEnabled}
+            drawingsVisible={preferences.drawingsVisible}
+            drawings={symbolDrawings}
+            selectedDrawingId={selectedDrawingId}
+            defaultDrawingStyle={DEFAULT_DRAWING_STYLE}
+            indicators={preferences.activeIndicators}
+            indicatorResults={indicatorResults}
+            indicatorDefinitions={indicatorDefinitionsMap}
+            pricePrecision={activeAsset.pricePrecision ?? 2}
+            onSelectDrawing={setSelectedDrawingId}
+            onSaveDrawing={handleSaveDrawing}
+            onDeleteDrawing={handleDeleteDrawing}
+            onActiveToolComplete={() => setActiveTool(null)}
+            onToggleIndicatorVisibility={handleToggleIndicatorVisibility}
+            onEditIndicator={(instanceId) => {
+              setEditingIndicatorInstanceId(instanceId);
+              setIndicatorsModalOpen(true);
+            }}
+            onMoveIndicator={handleMoveIndicator}
+            onRemoveIndicator={handleRemoveIndicator}
+            onRequestEditTextRef={editTextTriggerRef}
+          />
+
+          {/* Contextual Floating Toolbar for Selected Drawing */}
+          {selectedDrawing && (
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 max-w-[94%]">
+              <DrawingContextBar
+                drawing={selectedDrawing}
+                onUpdateDrawing={handleSaveDrawing}
+                onEditText={(d) => editTextTriggerRef.current?.(d)}
+                onDelete={handleDeleteDrawing}
+              />
             </div>
-          </div>
+          )}
 
-          <div className="flex items-center gap-2 text-xs text-[#8B949E] tabular-nums">
-            <ShieldCheck className="w-4 h-4 text-[#2962FF]" />
-            <span>Timeframes: {SUPPORTED_TIMEFRAMES.join(' · ')}</span>
-          </div>
-        </section>
-
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="rounded-lg border border-[#2A2E39] bg-[#131722] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium text-[#E6EDF3] flex items-center gap-2">
-                <Database className="w-4 h-4 text-[#2962FF]" />
-                Backend &amp; SQLite Status
-              </h2>
-              <span className="text-xs text-[#8B949E] tabular-nums">
-                {health ? `v${health.version}` : '—'}
+          {/* Active Drawing Tool Hint Pill */}
+          {activeTool && (
+            <div
+              data-testid="active-drawing-hint"
+              className="absolute top-2 right-16 z-20 flex items-center gap-2 px-2.5 py-1 rounded bg-[#2962FF]/90 text-white text-[11px] font-medium shadow"
+            >
+              <span>
+                Herramienta: <strong className="uppercase">{activeTool}</strong>
               </span>
-            </div>
-            <dl className="grid grid-cols-2 gap-2 text-xs tabular-nums">
-              <div className="bg-[#1E222D] rounded p-2.5 border border-[#2A2E39]">
-                <dt className="text-[#8B949E]">Service</dt>
-                <dd className="mt-1 font-medium text-[#E6EDF3]">
-                  {health?.service ?? 'Unavailable'}
-                </dd>
-              </div>
-              <div className="bg-[#1E222D] rounded p-2.5 border border-[#2A2E39]">
-                <dt className="text-[#8B949E]">SQLite Ready</dt>
-                <dd className="mt-1 font-medium text-[#E6EDF3]">
-                  {health ? (health.storage.ready ? 'Ready' : 'Not Ready') : '—'}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          <div className="rounded-lg border border-[#2A2E39] bg-[#131722] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-medium text-[#E6EDF3]">
-                Workspace Summary
-              </h2>
-              <span className="text-xs text-[#8B949E] tabular-nums">
-                Active: {snapshot?.preferences?.activeSymbol ?? 'BTCUSDT'} (
-                {snapshot?.preferences?.timeframe ?? '4h'})
-              </span>
-            </div>
-            <div className="grid grid-cols-4 gap-2 text-xs tabular-nums">
-              <div className="bg-[#1E222D] rounded p-2.5 border border-[#2A2E39]">
-                <div className="text-[#8B949E]">Watchlist</div>
-                <div className="mt-1 text-base font-semibold">
-                  {snapshot?.watchlist.length ?? 0}
-                </div>
-              </div>
-              <div className="bg-[#1E222D] rounded p-2.5 border border-[#2A2E39]">
-                <div className="text-[#8B949E]">Drawings</div>
-                <div className="mt-1 text-base font-semibold">
-                  {snapshot?.drawings.length ?? 0}
-                </div>
-              </div>
-              <div className="bg-[#1E222D] rounded p-2.5 border border-[#2A2E39]">
-                <div className="text-[#8B949E]">Alerts</div>
-                <div className="mt-1 text-base font-semibold">
-                  {snapshot?.alerts.length ?? 0}
-                </div>
-              </div>
-              <div className="bg-[#1E222D] rounded p-2.5 border border-[#2A2E39]">
-                <div className="text-[#8B949E]">Scripts</div>
-                <div className="mt-1 text-base font-semibold">
-                  {snapshot?.userScripts.length ?? 0}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="rounded-lg border border-[#2A2E39] bg-[#131722] p-4">
-          <h2 className="text-sm font-medium text-[#E6EDF3] mb-3">
-            Default Watchlist
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {(snapshot?.watchlist ?? []).map((item) => (
-              <div
-                key={item.id}
-                className="rounded border border-[#2A2E39] bg-[#1E222D] px-3 py-2.5"
+              <button
+                type="button"
+                aria-label="Cancelar herramienta"
+                onClick={() => setActiveTool(null)}
+                className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-sm text-[#E6EDF3] tabular-nums">
-                    {item.symbol}
-                  </span>
-                  <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-[#0B0E14] text-[#8B949E] border border-[#2A2E39]">
-                    {item.provider}
-                  </span>
-                </div>
-                <div className="text-xs text-[#8B949E] truncate mt-1">
-                  {item.displayName}
-                </div>
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+        </main>
+
+        {/* Right Collapsible Watchlist Sidebar (Desktop, open by default) */}
+        {preferences.watchlistOpen && (
+          <aside
+            data-testid="watchlist-sidebar"
+            className="hidden lg:flex w-64 shrink-0 border-l border-[#2A2E39] flex-col"
+          >
+            <WatchlistPanel
+              items={watchlist}
+              activeSymbol={activeAsset.symbol}
+              quotes={quotes}
+              onSelectSymbol={handleSelectSymbol}
+              onRemoveItem={handleRemoveWatchlistItem}
+              onOpenSearch={() => setSearchOpen(true)}
+            />
+          </aside>
+        )}
+      </div>
+
+      {/* MOBILE BOTTOM NAVIGATION BAR (PWA Mobile 390x844) */}
+      <nav
+        aria-label="Navegación móvil Aries"
+        data-testid="mobile-bottom-bar"
+        className="lg:hidden h-13 shrink-0 bg-[#131722] border-t border-[#2A2E39] px-1 flex items-center justify-around"
+      >
+        <button
+          type="button"
+          data-testid="mobile-tab-watchlist"
+          onClick={() =>
+            setMobileDrawer((cur) => (cur === 'watchlist' ? null : 'watchlist'))
+          }
+          className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] ${
+            mobileDrawer === 'watchlist' ? 'text-[#2962FF]' : 'text-[#8B949E]'
+          }`}
+        >
+          <List className="w-4 h-4" />
+          <span>Watchlist</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mobile-tab-drawings"
+          onClick={() =>
+            setMobileDrawer((cur) => (cur === 'drawings' ? null : 'drawings'))
+          }
+          className={`flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] ${
+            mobileDrawer === 'drawings' || activeTool !== null
+              ? 'text-[#2962FF]'
+              : 'text-[#8B949E]'
+          }`}
+        >
+          <PencilRuler className="w-4 h-4" />
+          <span>Dibujos</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mobile-tab-indicators"
+          onClick={() => {
+            setMobileDrawer(null);
+            setEditingIndicatorInstanceId(null);
+            setIndicatorsModalOpen(true);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] text-[#8B949E]"
+        >
+          <SlidersHorizontal className="w-4 h-4" />
+          <span>Indicadores</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mobile-tab-alerts"
+          onClick={() => {
+            setMobileDrawer(null);
+            setAlertsModalOpen(true);
+          }}
+          className="relative flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] text-[#8B949E]"
+        >
+          <Bell className="w-4 h-4" />
+          <span>Alertas</span>
+          {unreadAlertsCount > 0 && (
+            <span className="absolute top-0.5 right-1.5 w-2 h-2 rounded-full bg-[#F44336]" />
+          )}
+        </button>
+
+        <button
+          type="button"
+          data-testid="mobile-tab-scripts"
+          onClick={() => {
+            setMobileDrawer(null);
+            setScriptsModalOpen(true);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] text-[#8B949E]"
+        >
+          <Code2 className="w-4 h-4" />
+          <span>Scripts</span>
+        </button>
+      </nav>
+
+      {/* MOBILE BOTTOM SHEET DRAWER */}
+      {mobileDrawer && (
+        <div
+          data-testid="mobile-drawer"
+          className="lg:hidden fixed inset-0 z-40 bg-black/60 flex flex-col justify-end"
+          onClick={() => setMobileDrawer(null)}
+        >
+          <div
+            className="bg-[#131722] border-t border-[#2A2E39] rounded-t-2xl max-h-[72dvh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-2.5 border-b border-[#2A2E39] flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#E6EDF3]">
+                {mobileDrawer === 'watchlist' ? 'Watchlist' : 'Herramientas de Dibujo'}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleExportJson()}
+                  aria-label="Exportar JSON"
+                  className="p-1 rounded bg-[#1E222D] text-[#8B949E]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => importInputRef.current?.click()}
+                  aria-label="Importar JSON"
+                  className="p-1 rounded bg-[#1E222D] text-[#8B949E]"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  data-testid="mobile-drawer-close"
+                  aria-label="Cerrar panel"
+                  onClick={() => setMobileDrawer(null)}
+                  className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-            ))}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3">
+              {mobileDrawer === 'watchlist' ? (
+                <WatchlistPanel
+                  items={watchlist}
+                  activeSymbol={activeAsset.symbol}
+                  quotes={quotes}
+                  onSelectSymbol={handleSelectSymbol}
+                  onRemoveItem={handleRemoveWatchlistItem}
+                  onOpenSearch={() => {
+                    setMobileDrawer(null);
+                    setSearchOpen(true);
+                  }}
+                />
+              ) : (
+                <DrawingToolbar
+                  orientation="grid"
+                  activeTool={activeTool}
+                  magnetEnabled={preferences.magnetEnabled}
+                  drawingsVisible={preferences.drawingsVisible}
+                  hasSelectedDrawing={selectedDrawing !== null}
+                  hasAnyDrawings={symbolDrawings.length > 0}
+                  onSelectTool={(tool) => {
+                    setActiveTool(tool);
+                    if (tool !== null && !preferences.drawingsVisible) {
+                      updatePreferences((p) => ({ ...p, drawingsVisible: true }));
+                    }
+                    setMobileDrawer(null);
+                  }}
+                  onToggleMagnet={() =>
+                    updatePreferences((p) => ({
+                      ...p,
+                      magnetEnabled: !p.magnetEnabled,
+                    }))
+                  }
+                  onToggleDrawingsVisible={() =>
+                    updatePreferences((p) => ({
+                      ...p,
+                      drawingsVisible: !p.drawingsVisible,
+                    }))
+                  }
+                  onDeleteSelected={() => {
+                    if (selectedDrawing) handleDeleteDrawing(selectedDrawing.id);
+                    setMobileDrawer(null);
+                  }}
+                  onClearAllDrawings={() => {
+                    handleClearSymbolDrawings();
+                    setMobileDrawer(null);
+                  }}
+                />
+              )}
+            </div>
           </div>
-        </section>
-      </main>
+        </div>
+      )}
+
+      {/* MODALS */}
+      <SymbolSearchModal
+        open={searchOpen}
+        watchlist={watchlist}
+        onClose={() => setSearchOpen(false)}
+        onSelectSymbol={handleSelectSymbol}
+        onToggleWatchlist={handleToggleWatchlist}
+      />
+
+      <IndicatorManagerModal
+        open={indicatorsModalOpen}
+        editingInstanceId={editingIndicatorInstanceId}
+        definitions={allIndicatorDefinitions}
+        activeInstances={preferences.activeIndicators}
+        onClose={() => {
+          setIndicatorsModalOpen(false);
+          setEditingIndicatorInstanceId(null);
+        }}
+        onSelectEditingInstance={setEditingIndicatorInstanceId}
+        onAddIndicator={handleAddIndicator}
+        onUpdateParams={handleUpdateIndicatorParams}
+        onToggleVisibility={handleToggleIndicatorVisibility}
+        onMoveIndicator={handleMoveIndicator}
+        onRemoveIndicator={handleRemoveIndicator}
+        onOpenScriptsEditor={() => setScriptsModalOpen(true)}
+      />
+
+      <UserScriptEditorModal
+        open={scriptsModalOpen}
+        scripts={userScripts}
+        candles={candles}
+        onClose={() => setScriptsModalOpen(false)}
+        onSaveAndApplyScript={handleSaveAndApplyUserScript}
+        onDeleteScript={handleDeleteUserScript}
+      />
+
+      <AlertsModal
+        open={alertsModalOpen}
+        activeSymbol={activeAsset.symbol}
+        activeTimeframe={preferences.timeframe}
+        latestPrice={latestClosePrice}
+        soundAlertsEnabled={preferences.soundAlertsEnabled}
+        rules={alerts}
+        events={alertEvents}
+        indicatorDefinitions={allIndicatorDefinitions}
+        onClose={() => setAlertsModalOpen(false)}
+        onToggleSound={() =>
+          updatePreferences((p) => ({
+            ...p,
+            soundAlertsEnabled: !p.soundAlertsEnabled,
+          }))
+        }
+        onCreateRule={async (rule) => {
+          const saved = await defaultSyncClient.saveAlert(rule);
+          setAlerts((prev) => [saved, ...prev]);
+          pushToast({
+            title: 'Alerta creada',
+            body: `${saved.name} (${saved.symbol} · ${saved.timeframe})`,
+            tone: 'info',
+          });
+        }}
+        onToggleRule={async (rule) => {
+          const saved = await defaultSyncClient.saveAlert(rule);
+          setAlerts((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
+        }}
+        onDeleteRule={async (id) => {
+          await defaultSyncClient.deleteAlert(id);
+          setAlerts((prev) => prev.filter((a) => a.id !== id));
+        }}
+        onAcknowledgeAllEvents={async () => {
+          const now = Date.now();
+          const updatedList = alertEvents.map((ev) => ({
+            ...ev,
+            acknowledged: true,
+            updatedAt: Math.max(ev.updatedAt + 1, now),
+          }));
+          setAlertEvents(updatedList);
+          await Promise.all(
+            updatedList.map((ev) => defaultSyncClient.saveAlertEvent(ev))
+          );
+        }}
+      />
+
+      {/* TOAST NOTIFICATIONS */}
+      {toasts.length > 0 && (
+        <div
+          data-testid="toast-container"
+          className="fixed top-14 right-3 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"
+        >
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              data-testid={toast.tone === 'alert' ? 'alert-toast' : 'info-toast'}
+              className={`pointer-events-auto rounded-lg p-3 border shadow-2xl text-xs bg-[#1E222D]/95 backdrop-blur ${
+                toast.tone === 'alert'
+                  ? 'border-[#2962FF] text-[#E6EDF3]'
+                  : toast.tone === 'error'
+                    ? 'border-[#F44336] text-[#EF5350]'
+                    : 'border-[#2A2E39] text-[#E6EDF3]'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-semibold">{toast.title}</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setToasts((prev) => prev.filter((t) => t.id !== toast.id))
+                  }
+                  className="text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="mt-1 text-[11px] text-[#8B949E]">{toast.body}</div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

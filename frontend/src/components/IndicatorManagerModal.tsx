@@ -1,0 +1,516 @@
+import React, { useMemo } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Code2,
+  Eye,
+  EyeOff,
+  Plus,
+  RotateCcw,
+  Settings,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  resolveIndicatorParams,
+  type IndicatorDefinition,
+  type IndicatorInputSchema,
+  type IndicatorInstanceConfig,
+} from '@aries/shared';
+
+export interface IndicatorManagerModalProps {
+  open: boolean;
+  editingInstanceId: string | null;
+  definitions: readonly IndicatorDefinition[];
+  activeInstances: IndicatorInstanceConfig[];
+  onClose: () => void;
+  onSelectEditingInstance: (instanceId: string | null) => void;
+  onAddIndicator: (definition: IndicatorDefinition) => void;
+  onUpdateParams: (
+    instanceId: string,
+    params: Record<string, number | boolean | string>
+  ) => void;
+  onToggleVisibility: (instanceId: string) => void;
+  onMoveIndicator: (instanceId: string, direction: 'up' | 'down') => void;
+  onRemoveIndicator: (instanceId: string) => void;
+  onOpenScriptsEditor: () => void;
+}
+
+function renderInputControl(
+  schema: IndicatorInputSchema,
+  value: number | boolean | string,
+  onChange: (nextVal: number | boolean | string) => void
+): React.ReactNode {
+  switch (schema.type) {
+    case 'boolean':
+      return (
+        <label className="inline-flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            data-testid={`param-input-${schema.key}`}
+            checked={Boolean(value)}
+            onChange={(e) => onChange(e.target.checked)}
+            className="w-4 h-4 accent-[#2962FF] rounded cursor-pointer"
+          />
+          <span className="text-xs text-[#8B949E]">
+            {Boolean(value) ? 'Activado' : 'Desactivado'}
+          </span>
+        </label>
+      );
+
+    case 'select':
+    case 'source':
+      return (
+        <select
+          data-testid={`param-input-${schema.key}`}
+          value={String(value)}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
+        >
+          {(schema.options ?? []).map((opt) => {
+            const optValue = typeof opt === 'string' ? opt : String(opt.value);
+            const optLabel = typeof opt === 'string' ? opt : opt.label;
+            return (
+              <option key={optValue} value={optValue}>
+                {optLabel}
+              </option>
+            );
+          })}
+        </select>
+      );
+
+    case 'color':
+      return (
+        <div className="flex items-center gap-2">
+          <input
+            type="color"
+            data-testid={`param-input-${schema.key}`}
+            value={String(value)}
+            onChange={(e) => onChange(e.target.value)}
+            className="w-8 h-7 rounded bg-transparent border border-[#2A2E39] cursor-pointer"
+          />
+          <input
+            type="text"
+            value={String(value)}
+            onChange={(e) => onChange(e.target.value)}
+            className="flex-1 px-2 py-1 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] tabular-nums focus:outline-none focus:border-[#2962FF]"
+          />
+        </div>
+      );
+
+    case 'number':
+      return (
+        <input
+          type="number"
+          data-testid={`param-input-${schema.key}`}
+          min={schema.min}
+          max={schema.max}
+          step={schema.step ?? 'any'}
+          value={typeof value === 'number' ? value : Number(value) || 0}
+          onChange={(e) => {
+            const parsed = Number(e.target.value);
+            if (!Number.isFinite(parsed)) return;
+            onChange(parsed);
+          }}
+          className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] tabular-nums focus:outline-none focus:border-[#2962FF]"
+        />
+      );
+
+    case 'string':
+    default:
+      return (
+        <input
+          type="text"
+          data-testid={`param-input-${schema.key}`}
+          value={String(value)}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
+        />
+      );
+  }
+}
+
+export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
+  open,
+  editingInstanceId,
+  definitions,
+  activeInstances,
+  onClose,
+  onSelectEditingInstance,
+  onAddIndicator,
+  onUpdateParams,
+  onToggleVisibility,
+  onMoveIndicator,
+  onRemoveIndicator,
+  onOpenScriptsEditor,
+}) => {
+  const defById = useMemo(
+    () => new Map(definitions.map((d) => [d.id, d])),
+    [definitions]
+  );
+
+  const editingInstance = editingInstanceId
+    ? activeInstances.find((i) => i.instanceId === editingInstanceId) ?? null
+    : null;
+  const editingDefinition = editingInstance
+    ? defById.get(editingInstance.indicatorId) ?? null
+    : null;
+
+  if (!open) return null;
+
+  const builtInDefs = definitions.filter((d) => d.isBuiltIn);
+  const customDefs = definitions.filter((d) => !d.isBuiltIn);
+
+  const groupedInputs = new Map<string, IndicatorInputSchema[]>();
+  if (editingDefinition) {
+    for (const input of editingDefinition.inputs) {
+      const groupName = input.group ?? 'Parámetros Generales';
+      const arr = groupedInputs.get(groupName) ?? [];
+      arr.push(input);
+      groupedInputs.set(groupName, arr);
+    }
+  }
+
+  const resolvedEditingParams =
+    editingDefinition && editingInstance
+      ? resolveIndicatorParams(editingDefinition, editingInstance.params)
+      : {};
+
+  return (
+    <div
+      data-testid="indicators-modal"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-[2px] p-0 sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="w-full sm:max-w-2xl rounded-t-2xl sm:rounded-xl bg-[#131722] border border-[#2A2E39] shadow-2xl overflow-hidden flex flex-col max-h-[88vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-4 py-3 border-b border-[#2A2E39] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {editingInstance && editingDefinition ? (
+              <>
+                <button
+                  type="button"
+                  data-testid="indicator-params-back"
+                  onClick={() => onSelectEditingInstance(null)}
+                  className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <SlidersHorizontal className="w-4 h-4 text-[#2962FF] shrink-0" />
+                <span className="font-semibold text-sm text-[#E6EDF3] truncate">
+                  Parámetros: {editingDefinition.shortName}
+                </span>
+              </>
+            ) : (
+              <>
+                <SlidersHorizontal className="w-4 h-4 text-[#2962FF] shrink-0" />
+                <span className="font-semibold text-sm text-[#E6EDF3]">
+                  Indicadores y Scripts
+                </span>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            {!editingInstance && (
+              <button
+                type="button"
+                data-testid="indicators-open-scripts-btn"
+                onClick={() => {
+                  onClose();
+                  onOpenScriptsEditor();
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
+              >
+                <Code2 className="w-3.5 h-3.5 text-[#2962FF]" />
+                <span>Editor Scripts</span>
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="indicators-modal-close"
+              aria-label="Cerrar gestor de indicadores"
+              onClick={onClose}
+              className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        {editingInstance && editingDefinition ? (
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {editingDefinition.description && (
+              <p className="text-xs text-[#8B949E]">{editingDefinition.description}</p>
+            )}
+
+            {editingDefinition.inputs.length === 0 ? (
+              <div className="p-4 rounded bg-[#1E222D] border border-[#2A2E39] text-xs text-[#8B949E]">
+                Este indicador no define parámetros editables.
+              </div>
+            ) : (
+              Array.from(groupedInputs.entries()).map(([groupName, inputs]) => (
+                <div
+                  key={groupName}
+                  className="rounded-lg bg-[#1E222D]/60 border border-[#2A2E39] p-3 space-y-3"
+                >
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
+                    {groupName}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {inputs.map((schema) => (
+                      <div key={schema.key} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-xs font-medium text-[#E6EDF3]">
+                            {schema.label}
+                          </label>
+                          {schema.tooltip && (
+                            <span
+                              title={schema.tooltip}
+                              className="text-[10px] text-[#8B949E] truncate max-w-[140px]"
+                            >
+                              {schema.tooltip}
+                            </span>
+                          )}
+                        </div>
+                        {renderInputControl(
+                          schema,
+                          resolvedEditingParams[schema.key] ?? schema.defaultValue,
+                          (nextVal) =>
+                            onUpdateParams(editingInstance.instanceId, {
+                              ...resolvedEditingParams,
+                              [schema.key]: nextVal,
+                            })
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
+
+            <div className="flex items-center justify-between pt-2 border-t border-[#2A2E39]">
+              <button
+                type="button"
+                data-testid="reset-indicator-params-btn"
+                onClick={() =>
+                  onUpdateParams(
+                    editingInstance.instanceId,
+                    resolveIndicatorParams(editingDefinition, {})
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Restablecer valores por defecto</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="indicator-params-done-btn"
+                onClick={onClose}
+                className="px-3.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white cursor-pointer"
+              >
+                Listo
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 overflow-y-auto p-4 space-y-5">
+            {/* Active Indicators Section */}
+            {activeInstances.length > 0 && (
+              <section className="space-y-2">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
+                  Activos en el gráfico ({activeInstances.length})
+                </h3>
+                <div className="space-y-1.5">
+                  {activeInstances.map((inst, idx) => {
+                    const def = defById.get(inst.indicatorId);
+                    return (
+                      <div
+                        key={inst.instanceId}
+                        data-testid={`active-indicator-row-${inst.instanceId}`}
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#1E222D] border border-[#2A2E39]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-[#E6EDF3] truncate">
+                              {def?.name ?? inst.indicatorId}
+                            </span>
+                            <span className="text-[10px] uppercase px-1.5 py-0.2 rounded bg-[#0B0E14] text-[#8B949E] border border-[#2A2E39]">
+                              {def?.pane === 'overlay' ? 'Overlay' : 'Panel'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onToggleVisibility(inst.instanceId)}
+                            className="p-1.5 rounded hover:bg-[#131722] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+                            title={inst.visible ? 'Ocultar' : 'Mostrar'}
+                          >
+                            {inst.visible ? (
+                              <Eye className="w-3.5 h-3.5" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`active-indicator-config-${inst.instanceId}`}
+                            onClick={() => onSelectEditingInstance(inst.instanceId)}
+                            className="p-1.5 rounded hover:bg-[#131722] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+                            title="Configurar parámetros"
+                          >
+                            <Settings className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => onMoveIndicator(inst.instanceId, 'up')}
+                            className="p-1.5 rounded hover:bg-[#131722] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 cursor-pointer"
+                            title="Subir"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === activeInstances.length - 1}
+                            onClick={() => onMoveIndicator(inst.instanceId, 'down')}
+                            className="p-1.5 rounded hover:bg-[#131722] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 cursor-pointer"
+                            title="Bajar"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveIndicator(inst.instanceId)}
+                            className="p-1.5 rounded hover:bg-[#F44336]/20 text-[#8B949E] hover:text-[#EF5350] cursor-pointer"
+                            title="Eliminar"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Built-in Indicators */}
+            <section className="space-y-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
+                Indicadores Cuantitativos y Estándar
+              </h3>
+              <div className="space-y-2">
+                {builtInDefs.map((def) => (
+                  <div
+                    key={def.id}
+                    data-testid={`catalog-indicator-${def.id}`}
+                    className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-[#1E222D]/60 hover:bg-[#1E222D] border border-[#2A2E39] transition-colors"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[#E6EDF3]">
+                          {def.name}
+                        </span>
+                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#0B0E14] border border-[#2A2E39] text-[#8B949E]">
+                          {def.pane === 'overlay' ? 'Precio' : 'Subpanel'}
+                        </span>
+                      </div>
+                      {def.description && (
+                        <p className="text-[11px] text-[#8B949E] mt-0.5 line-clamp-2">
+                          {def.description}
+                        </p>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      data-testid={`add-indicator-${def.id}`}
+                      onClick={() => onAddIndicator(def)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white shrink-0 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Añadir</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* User Scripts */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
+                  Mis Scripts TypeScript ({customDefs.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenScriptsEditor();
+                  }}
+                  className="text-xs text-[#2962FF] hover:underline cursor-pointer"
+                >
+                  + Crear o editar scripts
+                </button>
+              </div>
+              {customDefs.length === 0 ? (
+                <div className="px-3 py-3 rounded-lg bg-[#0B0E14]/60 border border-dashed border-[#2A2E39] text-xs text-[#8B949E]">
+                  Aún no tienes scripts propios guardados. Abre el Editor de Scripts para crear indicadores en TypeScript con las primitivas de Aries.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {customDefs.map((def) => (
+                    <div
+                      key={def.id}
+                      data-testid={`catalog-indicator-${def.id}`}
+                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-[#1E222D]/60 hover:bg-[#1E222D] border border-[#2A2E39]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-[#E6EDF3]">
+                            {def.name}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#2962FF]/20 text-[#2962FF]">
+                            Custom TS
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#0B0E14] border border-[#2A2E39] text-[#8B949E]">
+                            {def.pane === 'overlay' ? 'Overlay' : 'Subpanel'}
+                          </span>
+                        </div>
+                        {def.description && (
+                          <p className="text-[11px] text-[#8B949E] mt-0.5 truncate">
+                            {def.description}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`add-indicator-${def.id}`}
+                        onClick={() => onAddIndicator(def)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white shrink-0 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Añadir</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,481 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Eye,
+  EyeOff,
+  Maximize2,
+  Settings,
+  X,
+} from 'lucide-react';
+import type {
+  Candle,
+  ChartSeriesMode,
+  DrawingObject,
+  DrawingStyle,
+  DrawingToolType,
+  IndicatorDefinition,
+  IndicatorInstanceConfig,
+  IndicatorResult,
+  PriceScaleModeType,
+  Timeframe,
+} from '@aries/shared';
+import { useAriesChart, type IndicatorLegendReadout } from './useAriesChart';
+
+export interface AriesChartProps {
+  symbol: string;
+  displayName?: string;
+  timeframe: Timeframe;
+  candles: readonly Candle[];
+  loading?: boolean;
+  error?: string | null;
+  seriesMode: ChartSeriesMode;
+  priceScaleMode: PriceScaleModeType;
+  activeTool: DrawingToolType | null;
+  magnetEnabled: boolean;
+  drawingsVisible: boolean;
+  drawings: DrawingObject[];
+  selectedDrawingId: string | null;
+  defaultDrawingStyle: DrawingStyle;
+  indicators: IndicatorInstanceConfig[];
+  indicatorResults: ReadonlyMap<string, IndicatorResult>;
+  indicatorDefinitions: ReadonlyMap<string, IndicatorDefinition>;
+  pricePrecision?: number;
+  onSelectDrawing: (id: string | null) => void;
+  onSaveDrawing: (drawing: DrawingObject) => void;
+  onDeleteDrawing: (id: string) => void;
+  onActiveToolComplete?: () => void;
+  onToggleIndicatorVisibility: (instanceId: string) => void;
+  onEditIndicator: (instanceId: string) => void;
+  onMoveIndicator: (instanceId: string, direction: 'up' | 'down') => void;
+  onRemoveIndicator: (instanceId: string) => void;
+  onRequestEditTextRef?: React.MutableRefObject<((drawing: DrawingObject) => void) | null>;
+}
+
+function formatReadoutNumber(value: number | null, precision = 2): string {
+  if (value === null || !Number.isFinite(value)) return '—';
+  const abs = Math.abs(value);
+  if (abs >= 1000) {
+    return value.toLocaleString('en-US', {
+      minimumFractionDigits: Math.min(2, precision),
+      maximumFractionDigits: Math.min(2, precision),
+    });
+  }
+  if (abs >= 1) return value.toFixed(Math.max(2, Math.min(4, precision)));
+  return value.toFixed(Math.max(4, precision));
+}
+
+export const AriesChart: React.FC<AriesChartProps> = ({
+  symbol,
+  displayName,
+  timeframe,
+  candles,
+  loading = false,
+  error = null,
+  seriesMode,
+  priceScaleMode,
+  activeTool,
+  magnetEnabled,
+  drawingsVisible,
+  drawings,
+  selectedDrawingId,
+  defaultDrawingStyle,
+  indicators,
+  indicatorResults,
+  indicatorDefinitions,
+  pricePrecision = 2,
+  onSelectDrawing,
+  onSaveDrawing,
+  onDeleteDrawing,
+  onActiveToolComplete,
+  onToggleIndicatorVisibility,
+  onEditIndicator,
+  onMoveIndicator,
+  onRemoveIndicator,
+  onRequestEditTextRef,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const textInputRef = useRef<HTMLInputElement | null>(null);
+  const [textInputValue, setTextInputValue] = useState('');
+
+  const {
+    paneRects,
+    priceLegend,
+    indicatorLegends,
+    textDraft,
+    setTextDraft,
+    commitTextDraft,
+    openTextEditorForDrawing,
+    fitChartContent,
+    cursorStyle,
+  } = useAriesChart({
+    containerRef,
+    symbol,
+    timeframe,
+    candles,
+    seriesMode,
+    priceScaleMode,
+    activeTool,
+    magnetEnabled,
+    drawingsVisible,
+    drawings,
+    selectedDrawingId,
+    defaultDrawingStyle,
+    indicators,
+    indicatorResults,
+    indicatorDefinitions,
+    pricePrecision,
+    onSelectDrawing,
+    onSaveDrawing,
+    onDeleteDrawing,
+    onActiveToolComplete,
+  });
+
+  useEffect(() => {
+    if (onRequestEditTextRef) {
+      onRequestEditTextRef.current = openTextEditorForDrawing;
+    }
+  }, [onRequestEditTextRef, openTextEditorForDrawing]);
+
+  useEffect(() => {
+    if (textDraft) {
+      setTextInputValue(textDraft.initialText);
+      requestAnimationFrame(() => {
+        textInputRef.current?.focus();
+        textInputRef.current?.select();
+      });
+    }
+  }, [textDraft]);
+
+  const overlayLegends = indicatorLegends.filter((l) => l.pane === 'overlay');
+  const separateLegends = indicatorLegends.filter((l) => l.pane === 'separate');
+
+  const isPositiveBar =
+    (priceLegend.change ?? 0) >= 0;
+
+  const renderIndicatorControls = (
+    legend: IndicatorLegendReadout,
+    sepIdx?: number,
+    sepTotal?: number
+  ) => (
+    <div className="inline-flex items-center gap-0.5 ml-1 pointer-events-auto">
+      <button
+        type="button"
+        data-testid={`pane-toggle-visibility-${legend.instanceId}`}
+        aria-label={`${legend.visible ? 'Ocultar' : 'Mostrar'} ${legend.title}`}
+        title={legend.visible ? 'Ocultar indicador' : 'Mostrar indicador'}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleIndicatorVisibility(legend.instanceId);
+        }}
+        className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
+      >
+        {legend.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+      </button>
+      <button
+        type="button"
+        data-testid={`pane-settings-${legend.instanceId}`}
+        aria-label={`Configurar ${legend.title}`}
+        title="Parámetros"
+        onClick={(e) => {
+          e.stopPropagation();
+          onEditIndicator(legend.instanceId);
+        }}
+        className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
+      >
+        <Settings className="w-3.5 h-3.5" />
+      </button>
+      {sepIdx !== undefined && sepTotal !== undefined && sepTotal > 1 && (
+        <>
+          <button
+            type="button"
+            disabled={sepIdx === 0}
+            data-testid={`pane-move-up-${legend.instanceId}`}
+            aria-label={`Subir panel ${legend.title}`}
+            title="Subir panel"
+            onClick={(e) => {
+              e.stopPropagation();
+              onMoveIndicator(legend.instanceId, 'up');
+            }}
+            className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={sepIdx === sepTotal - 1}
+            data-testid={`pane-move-down-${legend.instanceId}`}
+            aria-label={`Bajar panel ${legend.title}`}
+            title="Bajar panel"
+            onClick={(e) => {
+              e.stopPropagation();
+              onMoveIndicator(legend.instanceId, 'down');
+            }}
+            className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+          >
+            <ArrowDown className="w-3.5 h-3.5" />
+          </button>
+        </>
+      )}
+      <button
+        type="button"
+        data-testid={`pane-remove-${legend.instanceId}`}
+        aria-label={`Eliminar ${legend.title}`}
+        title="Eliminar indicador"
+        onClick={(e) => {
+          e.stopPropagation();
+          onRemoveIndicator(legend.instanceId);
+        }}
+        className="p-1 rounded hover:bg-[#F44336]/20 text-[#8B949E] hover:text-[#EF5350] transition-colors cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+
+  const pane0Rect = paneRects[0];
+  const pane0Left = (pane0Rect?.leftOffset ?? 0) + 8;
+
+  return (
+    <div
+      data-testid="aries-chart-wrapper"
+      className="relative w-full h-full bg-[#0B0E14] select-none overflow-hidden"
+      style={{ touchAction: activeTool !== null ? 'none' : 'pan-y' }}
+    >
+      {/* Lightweight Charts Canvas Mount */}
+      <div
+        ref={containerRef}
+        data-testid="aries-chart-canvas-host"
+        className="w-full h-full"
+        style={{ cursor: cursorStyle }}
+      />
+
+      {/* Panel 0 Legend (Symbol, OHLCV & Overlay Indicators) */}
+      <div
+        data-testid="pane-0-legend"
+        style={{ left: `${pane0Left}px`, top: '6px', maxWidth: 'calc(100% - 88px)' }}
+        className="absolute z-10 pointer-events-none flex flex-col gap-1"
+      >
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-1 rounded bg-[#0B0E14]/75 backdrop-blur-[2px] border border-[#2A2E39]/60 text-[11px] leading-tight">
+          <div className="flex items-center gap-1.5 font-semibold text-[#E6EDF3]">
+            <span>{symbol}</span>
+            <span className="text-[#8B949E] font-normal">{timeframe}</span>
+            {displayName && (
+              <span className="hidden md:inline text-[#8B949E] font-normal truncate max-w-[160px]">
+                · {displayName}
+              </span>
+            )}
+            {priceLegend.isHeikinAshi && (
+              <span className="px-1 py-0.2 rounded bg-[#2962FF]/20 text-[#2962FF] text-[10px]">
+                HA
+              </span>
+            )}
+            {priceScaleMode === 'logarithmic' && (
+              <span className="px-1 py-0.2 rounded bg-[#1E222D] text-[#8B949E] border border-[#2A2E39] text-[10px]">
+                LOG
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums text-[11px]">
+            <span className="text-[#8B949E]">
+              O <span className={isPositiveBar ? 'text-[#26A69A]' : 'text-[#EF5350]'}>{formatReadoutNumber(priceLegend.open, pricePrecision)}</span>
+            </span>
+            <span className="text-[#8B949E]">
+              H <span className={isPositiveBar ? 'text-[#26A69A]' : 'text-[#EF5350]'}>{formatReadoutNumber(priceLegend.high, pricePrecision)}</span>
+            </span>
+            <span className="text-[#8B949E]">
+              L <span className={isPositiveBar ? 'text-[#26A69A]' : 'text-[#EF5350]'}>{formatReadoutNumber(priceLegend.low, pricePrecision)}</span>
+            </span>
+            <span className="text-[#8B949E]">
+              C <span className={isPositiveBar ? 'text-[#26A69A]' : 'text-[#EF5350]'}>{formatReadoutNumber(priceLegend.close, pricePrecision)}</span>
+            </span>
+            {priceLegend.change !== null && priceLegend.changePct !== null && (
+              <span className={isPositiveBar ? 'text-[#26A69A]' : 'text-[#EF5350]'}>
+                {priceLegend.change >= 0 ? '+' : ''}
+                {formatReadoutNumber(priceLegend.change, pricePrecision)} (
+                {priceLegend.changePct >= 0 ? '+' : ''}
+                {priceLegend.changePct.toFixed(2)}%)
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            data-testid="chart-fit-content-btn"
+            aria-label="Ajustar vista del gráfico"
+            title="Ajustar vista"
+            onClick={fitChartContent}
+            className="pointer-events-auto p-0.5 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
+          >
+            <Maximize2 className="w-3 h-3" />
+          </button>
+        </div>
+
+        {/* Overlay Indicators Legend Rows */}
+        {overlayLegends.map((legend) => (
+          <div
+            key={legend.instanceId}
+            data-testid={`indicator-legend-${legend.instanceId}`}
+            className="inline-flex items-center flex-wrap gap-x-2 gap-y-0.5 px-2 py-0.5 rounded bg-[#0B0E14]/75 border border-[#2A2E39]/50 text-[11px] w-fit"
+          >
+            <span
+              className={`font-medium ${
+                legend.visible ? 'text-[#E6EDF3]' : 'text-[#8B949E] line-through'
+              }`}
+            >
+              {legend.title}
+            </span>
+            {legend.items.map((item) => (
+              <span key={item.id} className="inline-flex items-center gap-1 tabular-nums text-[11px]">
+                <span
+                  className="w-1.5 h-1.5 rounded-full inline-block"
+                  style={{ backgroundColor: item.color }}
+                />
+                <span className="text-[#8B949E]">{item.label}:</span>
+                <span className="text-[#E6EDF3] font-medium">
+                  {formatReadoutNumber(item.value, 2)}
+                </span>
+              </span>
+            ))}
+            {renderIndicatorControls(legend)}
+          </div>
+        ))}
+      </div>
+
+      {/* Separate Indicator Panes Legends & Controls (Panes 1..N) */}
+      {separateLegends.map((legend, sepIdx) => {
+        const rect = paneRects[legend.paneIndex];
+        if (!rect) return null;
+
+        return (
+          <div
+            key={legend.instanceId}
+            data-testid={`indicator-pane-legend-${legend.instanceId}`}
+            data-indicator-id={legend.indicatorId}
+            style={{
+              left: `${rect.leftOffset + 8}px`,
+              top: `${rect.top + 4}px`,
+              maxWidth: 'calc(100% - 88px)',
+            }}
+            className="absolute z-10 pointer-events-none flex items-center flex-wrap gap-x-2 gap-y-0.5 px-2 py-0.5 rounded bg-[#0B0E14]/80 backdrop-blur-[2px] border border-[#2A2E39]/60 text-[11px]"
+          >
+            <span
+              className={`font-semibold ${
+                legend.visible ? 'text-[#E6EDF3]' : 'text-[#8B949E]'
+              }`}
+            >
+              {legend.title}
+            </span>
+            {!legend.visible && (
+              <span className="text-[10px] px-1 rounded bg-[#1E222D] text-[#8B949E]">
+                Oculto
+              </span>
+            )}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+              {legend.items.map((item) => (
+                <span
+                  key={item.id}
+                  data-testid={`legend-item-${legend.indicatorId}-${item.id}`}
+                  className={`inline-flex items-center gap-1 ${
+                    item.display === 'data-window'
+                      ? 'px-1.5 py-0.2 rounded bg-[#1E222D] border border-[#2A2E39]'
+                      : ''
+                  }`}
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full inline-block"
+                    style={{ backgroundColor: item.color }}
+                  />
+                  <span className="text-[#8B949E]">{item.label}:</span>
+                  <span className="text-[#E6EDF3] font-medium">
+                    {formatReadoutNumber(item.value, 2)}
+                  </span>
+                </span>
+              ))}
+            </div>
+            {renderIndicatorControls(legend, sepIdx, separateLegends.length)}
+          </div>
+        );
+      })}
+
+      {/* In-Place HTML Popover for Text Drawing Tool (Never window.prompt) */}
+      {textDraft && (
+        <div
+          data-testid="drawing-text-popover"
+          style={{
+            left: `${Math.max(12, Math.min((pane0Rect?.width ?? 400) - 250, textDraft.screenPoint.x))}px`,
+            top: `${Math.max(40, Math.min((pane0Rect?.height ?? 300) - 64, textDraft.screenPoint.y - 22))}px`,
+          }}
+          className="absolute z-30 flex items-center gap-1.5 p-1.5 rounded-lg bg-[#1E222D] border border-[#2962FF] shadow-xl"
+        >
+          <input
+            ref={textInputRef}
+            type="text"
+            data-testid="drawing-text-input"
+            aria-label="Texto de anotación"
+            placeholder="Escribe una nota..."
+            value={textInputValue}
+            onChange={(e) => setTextInputValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                commitTextDraft(textInputValue);
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setTextDraft(null);
+              }
+            }}
+            className="w-44 px-2 py-1 text-xs rounded bg-[#0B0E14] border border-[#2A2E39] text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
+          />
+          <button
+            type="button"
+            data-testid="drawing-text-save"
+            aria-label="Guardar texto"
+            onClick={() => commitTextDraft(textInputValue)}
+            className="p-1.5 rounded bg-[#2962FF] hover:bg-[#1E53E5] text-white cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            data-testid="drawing-text-cancel"
+            aria-label="Cancelar texto"
+            onClick={() => setTextDraft(null)}
+            className="p-1.5 rounded bg-[#131722] hover:bg-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Loading / Error Overlay */}
+      {loading && candles.length === 0 && (
+        <div
+          data-testid="chart-loading-overlay"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#0B0E14]/70 backdrop-blur-[1px]"
+        >
+          <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-[#131722] border border-[#2A2E39] text-xs text-[#E6EDF3]">
+            <span className="w-3.5 h-3.5 rounded-full border-2 border-[#2962FF] border-t-transparent animate-spin" />
+            Cargando {symbol} ({timeframe})...
+          </div>
+        </div>
+      )}
+
+      {error && candles.length === 0 && (
+        <div
+          data-testid="chart-error-overlay"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#0B0E14]/80 p-4"
+        >
+          <div className="max-w-sm rounded-lg bg-[#131722] border border-[#F44336]/50 p-4 text-center space-y-1.5">
+            <div className="text-sm font-semibold text-[#EF5350]">
+              No se pudieron cargar los datos de {symbol}
+            </div>
+            <div className="text-xs text-[#8B949E]">{error}</div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

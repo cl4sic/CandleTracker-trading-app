@@ -1,0 +1,1754 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AreaSeries,
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  LineSeries,
+  LineStyle,
+  PriceScaleMode,
+  createChart,
+  createSeriesMarkers,
+  type CandlestickData,
+  type HistogramData,
+  type IChartApi,
+  type IPriceLine,
+  type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type LineData,
+  type LineWidth,
+  type MouseEventParams,
+  type SeriesMarker,
+  type SeriesMarkerShape,
+  type SeriesType,
+  type Time,
+  type WhitespaceData,
+} from 'lightweight-charts';
+import {
+  ARIES_THEME,
+  heikinAshi,
+  type Candle,
+  type CandleColorOverride,
+  type ChartSeriesMode,
+  type DrawingAnchor,
+  type DrawingLineStyle,
+  type DrawingObject,
+  type DrawingStyle,
+  type DrawingToolType,
+  type IndicatorDefinition,
+  type IndicatorInstanceConfig,
+  type IndicatorResult,
+  type MarkerSignal,
+  type PlotSeriesOutput,
+  type PriceScaleModeType,
+} from '@aries/shared';
+import {
+  resolveXToTime,
+  screenPointToAnchor,
+  snapToNearestOhlc,
+  translateAnchorsByScreenDelta,
+  type PointerInputType,
+  type ScreenPoint,
+} from './drawings/drawingGeometry';
+import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
+import { DivergencePrimitive } from './indicators/DivergencePrimitive';
+
+export interface PaneOverlayRect {
+  paneIndex: number;
+  top: number;
+  height: number;
+  leftOffset: number;
+  width: number;
+}
+
+export interface PriceLegendReadout {
+  time: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  volume: number | null;
+  change: number | null;
+  changePct: number | null;
+  isHeikinAshi: boolean;
+}
+
+export interface IndicatorPlotLegendItem {
+  id: string;
+  label: string;
+  color: string;
+  value: number | null;
+  display: string;
+}
+
+export interface IndicatorLegendReadout {
+  instanceId: string;
+  indicatorId: string;
+  title: string;
+  pane: 'overlay' | 'separate';
+  paneIndex: number;
+  visible: boolean;
+  items: IndicatorPlotLegendItem[];
+}
+
+export interface TextDraftState {
+  anchor: DrawingAnchor;
+  screenPoint: ScreenPoint;
+  existingDrawingId?: string;
+  initialText: string;
+}
+
+interface MountedPlotEntry {
+  style: PlotSeriesOutput['style'];
+  series: ISeriesApi<'Line' | 'Histogram' | 'Area', Time>;
+}
+
+interface MountedIndicator {
+  instanceId: string;
+  indicatorId: string;
+  paneTarget: 'overlay' | 'separate';
+  paneIndex: number;
+  visible: boolean;
+  plots: Map<string, MountedPlotEntry>;
+  priceLines: Array<{ series: ISeriesApi<SeriesType, Time>; line: IPriceLine }>;
+  primarySeries: ISeriesApi<SeriesType, Time> | null;
+  markersApi: ISeriesMarkersPluginApi<Time> | null;
+  divergencePrimitive: DivergencePrimitive | null;
+  valueMaps: Map<
+    string,
+    {
+      label: string;
+      color: string;
+      display: string;
+      byTime: Map<number, number | null>;
+      latestValue: number | null;
+    }
+  >;
+  layoutSignature: string;
+}
+
+export interface UseAriesChartOptions {
+  containerRef: React.RefObject<HTMLDivElement | null>;
+  symbol: string;
+  timeframe: string;
+  candles: readonly Candle[];
+  seriesMode: ChartSeriesMode;
+  priceScaleMode: PriceScaleModeType;
+  activeTool: DrawingToolType | null;
+  magnetEnabled: boolean;
+  drawingsVisible: boolean;
+  drawings: DrawingObject[];
+  selectedDrawingId: string | null;
+  defaultDrawingStyle: DrawingStyle;
+  indicators: IndicatorInstanceConfig[];
+  indicatorResults: ReadonlyMap<string, IndicatorResult>;
+  indicatorDefinitions: ReadonlyMap<string, IndicatorDefinition>;
+  pricePrecision?: number;
+  onSelectDrawing: (id: string | null) => void;
+  onSaveDrawing: (drawing: DrawingObject) => void;
+  onDeleteDrawing?: (id: string) => void;
+  onActiveToolComplete?: () => void;
+}
+
+function mapLineStyle(style?: DrawingLineStyle): LineStyle {
+  switch (style) {
+    case 'dashed':
+      return LineStyle.Dashed;
+    case 'dotted':
+      return LineStyle.Dotted;
+    case 'solid':
+    default:
+      return LineStyle.Solid;
+  }
+}
+
+function mapLineWidth(width?: number): LineWidth {
+  const rounded = Math.round(width ?? 2);
+  if (rounded <= 1) return 1;
+  if (rounded === 2) return 2;
+  if (rounded === 3) return 3;
+  return 4;
+}
+
+function mapMarkerShape(shape: MarkerSignal['shape']): SeriesMarkerShape {
+  if (shape === 'triangleUp') return 'arrowUp';
+  if (shape === 'triangleDown') return 'arrowDown';
+  return shape;
+}
+
+function toLineData(plot: PlotSeriesOutput): Array<LineData<Time> | WhitespaceData<Time>> {
+  return plot.data.map((pt) => {
+    const time = pt.time as Time;
+    if (pt.value === null || !Number.isFinite(pt.value)) {
+      return { time };
+    }
+    return pt.color
+      ? { time, value: pt.value, color: pt.color }
+      : { time, value: pt.value };
+  });
+}
+
+function toHistogramData(
+  plot: PlotSeriesOutput
+): Array<HistogramData<Time> | WhitespaceData<Time>> {
+  return plot.data.map((pt) => {
+    const time = pt.time as Time;
+    if (pt.value === null || !Number.isFinite(pt.value)) {
+      return { time };
+    }
+    return pt.color
+      ? { time, value: pt.value, color: pt.color }
+      : { time, value: pt.value };
+  });
+}
+
+function toCandlestickData(
+  bars: readonly Candle[],
+  colorMap: ReadonlyMap<number, CandleColorOverride> | null
+): CandlestickData<Time>[] {
+  return bars.map((c) => {
+    const override = colorMap?.get(c.time);
+    return {
+      time: c.time as Time,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      ...(override
+        ? {
+            color: override.color,
+            wickColor: override.wickColor ?? override.color,
+            borderColor: override.borderColor ?? override.color,
+          }
+        : {}),
+    };
+  });
+}
+
+function buildLayoutSignature(
+  paneIndex: number,
+  result: IndicatorResult | undefined
+): string {
+  if (!result) return `pane:${paneIndex}:empty`;
+  const plotKeys = result.plots
+    .filter((p) => p.style !== 'hline' && p.display !== 'data-window')
+    .map((p) => `${p.id}:${p.style}`)
+    .join('|');
+  return `pane:${paneIndex}:${plotKeys}`;
+}
+
+function getLatestFinitePlotValue(plot: PlotSeriesOutput): number | null {
+  for (let i = plot.data.length - 1; i >= 0; i -= 1) {
+    const val = plot.data[i]!.value;
+    if (val !== null && Number.isFinite(val)) return val;
+  }
+  return null;
+}
+
+function buildPriceReadout(
+  candle: Candle | undefined,
+  prevCandle: Candle | undefined,
+  isHeikinAshi: boolean
+): PriceLegendReadout {
+  if (!candle) {
+    return {
+      time: null,
+      open: null,
+      high: null,
+      low: null,
+      close: null,
+      volume: null,
+      change: null,
+      changePct: null,
+      isHeikinAshi,
+    };
+  }
+  const refClose = prevCandle?.close ?? candle.open;
+  const change = candle.close - refClose;
+  const changePct = refClose !== 0 ? (change / refClose) * 100 : 0;
+  return {
+    time: candle.time,
+    open: candle.open,
+    high: candle.high,
+    low: candle.low,
+    close: candle.close,
+    volume: candle.volume,
+    change,
+    changePct,
+    isHeikinAshi,
+  };
+}
+
+function createId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function useAriesChart(options: UseAriesChartOptions) {
+  const {
+    containerRef,
+    symbol,
+    timeframe,
+    candles,
+    seriesMode,
+    priceScaleMode,
+    activeTool,
+    magnetEnabled,
+    drawingsVisible,
+    drawings,
+    selectedDrawingId,
+    defaultDrawingStyle,
+    indicators,
+    indicatorResults,
+    indicatorDefinitions,
+    pricePrecision = 2,
+    onSelectDrawing,
+    onSaveDrawing,
+    onDeleteDrawing,
+    onActiveToolComplete,
+  } = options;
+
+  const chartRef = useRef<IChartApi | null>(null);
+  const priceSeriesRef = useRef<ISeriesApi<'Candlestick' | 'Line', Time> | null>(null);
+  const priceSeriesKindRef = useRef<'candlestick' | 'line' | null>(null);
+  const drawingsPrimitiveRef = useRef<DrawingsPrimitive | null>(null);
+  const mountedIndicatorsRef = useRef<Map<string, MountedIndicator>>(new Map());
+  const paneHeightsRef = useRef<Map<string, number>>(new Map());
+  const prevViewportKeyRef = useRef<string>('');
+  const candlesByTimeRef = useRef<Map<number, { candle: Candle; index: number }>>(new Map());
+  const hoveredTimeRef = useRef<number | null>(null);
+  const rafLegendRef = useRef<number | null>(null);
+  const lastSeparateOrderSigRef = useRef<string>('');
+
+  // Keep latest props in refs for DOM event handlers without re-binding listeners
+  const latestRef = useRef({
+    symbol,
+    candles,
+    seriesMode,
+    priceScaleMode,
+    activeTool,
+    magnetEnabled,
+    drawingsVisible,
+    drawings,
+    selectedDrawingId,
+    defaultDrawingStyle,
+    indicators,
+    indicatorResults,
+    indicatorDefinitions,
+    onSelectDrawing,
+    onSaveDrawing,
+    onDeleteDrawing,
+    onActiveToolComplete,
+  });
+  latestRef.current = {
+    symbol,
+    candles,
+    seriesMode,
+    priceScaleMode,
+    activeTool,
+    magnetEnabled,
+    drawingsVisible,
+    drawings,
+    selectedDrawingId,
+    defaultDrawingStyle,
+    indicators,
+    indicatorResults,
+    indicatorDefinitions,
+    onSelectDrawing,
+    onSaveDrawing,
+    onDeleteDrawing,
+    onActiveToolComplete,
+  };
+
+  const [paneRects, setPaneRects] = useState<PaneOverlayRect[]>([]);
+  const [priceLegend, setPriceLegend] = useState<PriceLegendReadout>(() =>
+    buildPriceReadout(undefined, undefined, seriesMode === 'heikin-ashi')
+  );
+  const [indicatorLegends, setIndicatorLegends] = useState<IndicatorLegendReadout[]>([]);
+  const [textDraft, setTextDraft] = useState<TextDraftState | null>(null);
+  const [cursorStyle, setCursorStyle] = useState<string>('crosshair');
+
+  const measurePaneRects = useCallback(() => {
+    const chart = chartRef.current;
+    const container = containerRef.current;
+    if (!chart || !container) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const panes = chart.panes();
+    const nextRects: PaneOverlayRect[] = [];
+
+    for (let i = 0; i < panes.length; i += 1) {
+      const pane = panes[i]!;
+      const el = pane.getHTMLElement();
+      const size = chart.paneSize(i);
+      const leftWidth = chart.priceScale('left', i).width();
+      let top = 0;
+      if (el) {
+        const paneRect = el.getBoundingClientRect();
+        top = paneRect.top - containerRect.top;
+      } else if (i > 0) {
+        const prev = nextRects[i - 1]!;
+        top = prev.top + prev.height + 1;
+      }
+
+      nextRects.push({
+        paneIndex: i,
+        top,
+        height: size.height,
+        leftOffset: leftWidth,
+        width: size.width,
+      });
+    }
+
+    setPaneRects((prev) => {
+      if (
+        prev.length === nextRects.length &&
+        prev.every(
+          (p, idx) =>
+            Math.abs(p.top - nextRects[idx]!.top) < 1 &&
+            Math.abs(p.height - nextRects[idx]!.height) < 1 &&
+            Math.abs(p.width - nextRects[idx]!.width) < 1
+        )
+      ) {
+        return prev;
+      }
+      return nextRects;
+    });
+  }, [containerRef]);
+
+  const computeLegendSnapshot = useCallback((targetTime: number | null) => {
+    const {
+      candles: curCandles,
+      seriesMode: curMode,
+      indicators: curIndicators,
+      indicatorDefinitions: curDefs,
+    } = latestRef.current;
+
+    const isHA = curMode === 'heikin-ashi';
+    const displayBars = isHA ? heikinAshi(curCandles) : curCandles;
+
+    let barIdx = curCandles.length - 1;
+    if (targetTime !== null) {
+      const found = candlesByTimeRef.current.get(targetTime);
+      if (found) {
+        barIdx = found.index;
+      }
+    }
+
+    const bar = barIdx >= 0 ? displayBars[barIdx] : undefined;
+    const prevBar = barIdx > 0 ? displayBars[barIdx - 1] : undefined;
+    setPriceLegend(buildPriceReadout(bar, prevBar, isHA));
+
+    const mountedMap = mountedIndicatorsRef.current;
+    const nextIndLegends: IndicatorLegendReadout[] = [];
+
+    for (const inst of curIndicators) {
+      const def = curDefs.get(inst.indicatorId);
+      const mounted = mountedMap.get(inst.instanceId);
+      const items: IndicatorPlotLegendItem[] = [];
+
+      if (mounted) {
+        for (const [plotId, entry] of mounted.valueMaps.entries()) {
+          if (entry.display === 'none') continue;
+          const val =
+            targetTime !== null && entry.byTime.has(targetTime)
+              ? (entry.byTime.get(targetTime) ?? null)
+              : entry.latestValue;
+          items.push({
+            id: plotId,
+            label: entry.label,
+            color: entry.color,
+            value: val,
+            display: entry.display,
+          });
+        }
+      }
+
+      nextIndLegends.push({
+        instanceId: inst.instanceId,
+        indicatorId: inst.indicatorId,
+        title: def?.shortName ?? def?.name ?? inst.indicatorId,
+        pane: def?.pane ?? 'separate',
+        paneIndex: mounted?.paneIndex ?? 0,
+        visible: inst.visible,
+        items,
+      });
+    }
+
+    setIndicatorLegends(nextIndLegends);
+  }, []);
+
+  // Initialize Lightweight Charts v5 instance once
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const chart = createChart(container, {
+      autoSize: true,
+      layout: {
+        background: { type: ColorType.Solid, color: ARIES_THEME.bgPrimary },
+        textColor: ARIES_THEME.textSecondary,
+        fontSize: 11,
+        fontFamily:
+          'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        attributionLogo: false,
+        panes: {
+          enableResize: true,
+          separatorColor: ARIES_THEME.border,
+          separatorHoverColor: ARIES_THEME.accent,
+        },
+      },
+      grid: {
+        vertLines: { color: 'rgba(42, 46, 57, 0.45)' },
+        horzLines: { color: 'rgba(42, 46, 57, 0.45)' },
+      },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: {
+          color: '#6E7681',
+          width: 1,
+          style: LineStyle.Dashed,
+          labelBackgroundColor: ARIES_THEME.bgElevated,
+        },
+        horzLine: {
+          color: '#6E7681',
+          width: 1,
+          style: LineStyle.Dashed,
+          labelBackgroundColor: ARIES_THEME.bgElevated,
+        },
+      },
+      rightPriceScale: {
+        borderColor: ARIES_THEME.border,
+        scaleMargins: { top: 0.1, bottom: 0.1 },
+      },
+      timeScale: {
+        borderColor: ARIES_THEME.border,
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: 8,
+        minBarSpacing: 1.5,
+      },
+      handleScroll: true,
+      handleScale: true,
+    });
+
+    chartRef.current = chart;
+    drawingsPrimitiveRef.current = new DrawingsPrimitive();
+
+    const onCrosshairMove = (param: MouseEventParams<Time>) => {
+      const timeVal = typeof param.time === 'number' ? param.time : null;
+      hoveredTimeRef.current = timeVal;
+
+      if (rafLegendRef.current !== null) return;
+      rafLegendRef.current = requestAnimationFrame(() => {
+        rafLegendRef.current = null;
+        computeLegendSnapshot(hoveredTimeRef.current);
+      });
+    };
+
+    const onSizeChange = () => {
+      measurePaneRects();
+    };
+
+    chart.subscribeCrosshairMove(onCrosshairMove);
+    chart.timeScale().subscribeSizeChange(onSizeChange);
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            measurePaneRects();
+          })
+        : null;
+    resizeObserver?.observe(container);
+
+    const onPointerUpForPaneDrag = () => {
+      // Save user-adjusted pane heights and re-align overlay headers after pane divider drag
+      const panes = chart.panes();
+      for (const mounted of mountedIndicatorsRef.current.values()) {
+        if (mounted.paneTarget === 'separate' && panes[mounted.paneIndex]) {
+          paneHeightsRef.current.set(
+            mounted.instanceId,
+            panes[mounted.paneIndex]!.getHeight()
+          );
+        }
+      }
+      requestAnimationFrame(() => measurePaneRects());
+    };
+    window.addEventListener('pointerup', onPointerUpForPaneDrag);
+
+    return () => {
+      window.removeEventListener('pointerup', onPointerUpForPaneDrag);
+      resizeObserver?.disconnect();
+      chart.unsubscribeCrosshairMove(onCrosshairMove);
+      chart.timeScale().unsubscribeSizeChange(onSizeChange);
+      if (rafLegendRef.current !== null) {
+        cancelAnimationFrame(rafLegendRef.current);
+        rafLegendRef.current = null;
+      }
+      mountedIndicatorsRef.current.clear();
+      priceSeriesRef.current = null;
+      priceSeriesKindRef.current = null;
+      drawingsPrimitiveRef.current = null;
+      chart.remove();
+      chartRef.current = null;
+    };
+  }, [containerRef, computeLegendSnapshot, measurePaneRects]);
+
+  // Keep candle time index map synchronized
+  useEffect(() => {
+    const map = new Map<number, { candle: Candle; index: number }>();
+    for (let i = 0; i < candles.length; i += 1) {
+      map.set(candles[i]!.time, { candle: candles[i]!, index: i });
+    }
+    candlesByTimeRef.current = map;
+    drawingsPrimitiveRef.current?.setCandles(candles);
+  }, [candles]);
+
+  // Synchronize Price Series (Panel 0: Candles / Heikin Ashi / Line + paintCandles + Normal/Log)
+  useEffect(() => {
+    const chart = chartRef.current;
+    const primitive = drawingsPrimitiveRef.current;
+    if (!chart || !primitive) return;
+
+    const targetKind = seriesMode === 'line' ? 'line' : 'candlestick';
+    const minMove = Math.pow(10, -Math.max(0, Math.min(6, pricePrecision)));
+
+    // Recreate Pane 0 main price series when switching Candlestick <-> Line
+    if (priceSeriesKindRef.current !== targetKind || !priceSeriesRef.current) {
+      if (priceSeriesRef.current) {
+        try {
+          priceSeriesRef.current.detachPrimitive(primitive);
+        } catch {
+          // Ignore detach if already gone
+        }
+        chart.removeSeries(priceSeriesRef.current);
+        priceSeriesRef.current = null;
+      }
+
+      const newSeries =
+        targetKind === 'line'
+          ? chart.addSeries(
+              LineSeries,
+              {
+                color: ARIES_THEME.accent,
+                lineWidth: 2,
+                priceFormat: { type: 'price', precision: pricePrecision, minMove },
+                lastValueVisible: true,
+                priceLineVisible: true,
+              },
+              0
+            )
+          : chart.addSeries(
+              CandlestickSeries,
+              {
+                upColor: ARIES_THEME.bullish,
+                downColor: ARIES_THEME.bearish,
+                borderVisible: true,
+                borderUpColor: ARIES_THEME.bullish,
+                borderDownColor: ARIES_THEME.bearish,
+                wickVisible: true,
+                wickUpColor: ARIES_THEME.bullishAlt,
+                wickDownColor: ARIES_THEME.bearishAlt,
+                priceFormat: { type: 'price', precision: pricePrecision, minMove },
+              },
+              0
+            );
+
+      newSeries.setSeriesOrder(0);
+      newSeries.attachPrimitive(primitive);
+      priceSeriesRef.current = newSeries;
+      priceSeriesKindRef.current = targetKind;
+    } else {
+      priceSeriesRef.current.applyOptions({
+        priceFormat: { type: 'price', precision: pricePrecision, minMove },
+      });
+    }
+
+    const priceSeries = priceSeriesRef.current;
+
+    // Apply Normal / Logarithmic ONLY to Pane 0 priceScale
+    const isLog = priceScaleMode === 'logarithmic';
+    priceSeries.priceScale().applyOptions({
+      mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+    });
+    primitive.setIsLogarithmic(isLog);
+
+    // Resolve optional candleColors from visible indicators (e.g., ML RSI paintCandles)
+    let colorMap: Map<number, CandleColorOverride> | null = null;
+    for (const inst of indicators) {
+      if (!inst.visible) continue;
+      const res = indicatorResults.get(inst.instanceId);
+      if (res?.candleColors && res.candleColors.length > 0) {
+        colorMap = new Map();
+        for (const item of res.candleColors) {
+          colorMap.set(item.time, item);
+        }
+        break;
+      }
+    }
+
+    const viewportKey = `${symbol}::${timeframe}`;
+    const isViewportSwitch = prevViewportKeyRef.current !== viewportKey;
+    const savedRange = isViewportSwitch
+      ? null
+      : chart.timeScale().getVisibleLogicalRange();
+
+    if (targetKind === 'line') {
+      const lineSeries = priceSeries as ISeriesApi<'Line', Time>;
+      lineSeries.setData(
+        candles.map((c) => ({
+          time: c.time as Time,
+          value: c.close,
+        }))
+      );
+    } else {
+      const candleSeries = priceSeries as ISeriesApi<'Candlestick', Time>;
+      const sourceBars = seriesMode === 'heikin-ashi' ? heikinAshi(candles) : candles;
+      candleSeries.setData(toCandlestickData(sourceBars, colorMap));
+    }
+
+    if (candles.length > 0) {
+      if (isViewportSwitch) {
+        prevViewportKeyRef.current = viewportKey;
+        const visibleBars = Math.min(candles.length, 160);
+        chart.timeScale().setVisibleLogicalRange({
+          from: Math.max(-2, candles.length - visibleBars),
+          to: candles.length + 6,
+        });
+      } else if (savedRange) {
+        chart.timeScale().setVisibleLogicalRange(savedRange);
+      }
+    }
+
+    primitive.requestUpdate();
+    computeLegendSnapshot(hoveredTimeRef.current);
+  }, [
+    symbol,
+    timeframe,
+    candles,
+    seriesMode,
+    priceScaleMode,
+    pricePrecision,
+    indicators,
+    indicatorResults,
+    computeLegendSnapshot,
+  ]);
+
+  // Synchronize Drawings Primitive state
+  useEffect(() => {
+    const primitive = drawingsPrimitiveRef.current;
+    if (!primitive) return;
+    primitive.setDrawings(drawings);
+    primitive.setSelectedDrawingId(selectedDrawingId);
+    primitive.setDrawingsVisible(drawingsVisible);
+  }, [drawings, selectedDrawingId, drawingsVisible]);
+
+  // Synchronize Multi-Panel Indicators (Overlay on Pane 0 + Separate Panes 1..N)
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+
+    const mountedMap = mountedIndicatorsRef.current;
+
+    const unmountIndicator = (mounted: MountedIndicator) => {
+      for (const { series, line } of mounted.priceLines) {
+        try {
+          series.removePriceLine(line);
+        } catch {
+          // Ignore already removed
+        }
+      }
+      if (mounted.markersApi) {
+        try {
+          mounted.markersApi.detach();
+        } catch {
+          // Ignore
+        }
+      }
+      if (mounted.divergencePrimitive && mounted.primarySeries) {
+        try {
+          mounted.primarySeries.detachPrimitive(mounted.divergencePrimitive);
+        } catch {
+          // Ignore
+        }
+      }
+      for (const entry of mounted.plots.values()) {
+        try {
+          chart.removeSeries(entry.series);
+        } catch {
+          // Ignore
+        }
+      }
+    };
+
+    const separateOrderList: string[] = [];
+    const targetPaneIndexById = new Map<string, number>();
+    let nextSeparatePane = 1;
+
+    for (const inst of indicators) {
+      const def = indicatorDefinitions.get(inst.indicatorId);
+      const res = indicatorResults.get(inst.instanceId);
+      const paneTarget = res?.pane ?? def?.pane ?? 'separate';
+      if (paneTarget === 'separate') {
+        targetPaneIndexById.set(inst.instanceId, nextSeparatePane);
+        separateOrderList.push(inst.instanceId);
+        nextSeparatePane += 1;
+      } else {
+        targetPaneIndexById.set(inst.instanceId, 0);
+      }
+    }
+
+    const newSeparateOrderSig = separateOrderList.join('|');
+    const separateOrderChanged =
+      lastSeparateOrderSigRef.current !== '' &&
+      lastSeparateOrderSigRef.current !== newSeparateOrderSig;
+    lastSeparateOrderSigRef.current = newSeparateOrderSig;
+
+    // Remove stale or structurally changed indicators first (or all separate if pane order shifted)
+    const activeIds = new Set(indicators.map((i) => i.instanceId));
+    for (const [id, mounted] of Array.from(mountedMap.entries())) {
+      const inst = indicators.find((i) => i.instanceId === id);
+      const res = indicatorResults.get(id);
+      const targetPane = targetPaneIndexById.get(id);
+      const nextSig = buildLayoutSignature(targetPane ?? -1, res);
+
+      const shouldUnmount =
+        !activeIds.has(id) ||
+        !inst ||
+        mounted.layoutSignature !== nextSig ||
+        (separateOrderChanged && mounted.paneTarget === 'separate');
+
+      if (shouldUnmount) {
+        unmountIndicator(mounted);
+        mountedMap.delete(id);
+      }
+    }
+
+    const containerHeight = containerRef.current?.clientHeight ?? 700;
+
+    // Mount or update in exact pane order so Lightweight Charts assigns panes 1..N cleanly
+    for (const inst of indicators) {
+      const def = indicatorDefinitions.get(inst.indicatorId);
+      const res = indicatorResults.get(inst.instanceId);
+      const paneTarget = res?.pane ?? def?.pane ?? 'separate';
+      const paneIndex = targetPaneIndexById.get(inst.instanceId) ?? 0;
+      const layoutSignature = buildLayoutSignature(paneIndex, res);
+
+      let mounted = mountedMap.get(inst.instanceId);
+      const needsCreate = !mounted;
+
+      if (!mounted) {
+        mounted = {
+          instanceId: inst.instanceId,
+          indicatorId: inst.indicatorId,
+          paneTarget,
+          paneIndex,
+          visible: inst.visible,
+          plots: new Map(),
+          priceLines: [],
+          primarySeries: null,
+          markersApi: null,
+          divergencePrimitive: null,
+          valueMaps: new Map(),
+          layoutSignature,
+        };
+        mountedMap.set(inst.instanceId, mounted);
+      }
+
+      if (!res) {
+        mounted.valueMaps.clear();
+        continue;
+      }
+
+      // 1) Create / Update canvas series for non-hline, non-data-window plots
+      const canvasPlots = res.plots.filter(
+        (p) => p.style !== 'hline' && p.display !== 'data-window'
+      );
+
+      if (needsCreate) {
+        for (const plot of canvasPlots) {
+          const isPlotVisible = inst.visible && plot.display !== 'none';
+          const lineWidth = mapLineWidth(plot.lineWidth);
+          const lineStyle = mapLineStyle(plot.lineStyle);
+
+          let series: ISeriesApi<'Line' | 'Histogram' | 'Area', Time>;
+
+          if (plot.style === 'columns' || plot.style === 'histogram') {
+            series = chart.addSeries(
+              HistogramSeries,
+              {
+                color: plot.color,
+                base: 0,
+                visible: isPlotVisible,
+                lastValueVisible: isPlotVisible && paneIndex > 0,
+                priceLineVisible: false,
+              },
+              paneIndex
+            );
+          } else if (plot.style === 'area') {
+            series = chart.addSeries(
+              AreaSeries,
+              {
+                lineColor: plot.color,
+                topColor: `${plot.color}44`,
+                bottomColor: `${plot.color}05`,
+                lineWidth,
+                lineStyle,
+                visible: isPlotVisible,
+                lastValueVisible: isPlotVisible && paneIndex > 0,
+                priceLineVisible: false,
+              },
+              paneIndex
+            );
+          } else if (plot.style === 'circles') {
+            series = chart.addSeries(
+              LineSeries,
+              {
+                color: plot.color,
+                lineVisible: false,
+                pointMarkersVisible: true,
+                pointMarkersRadius: Math.max(3, Math.round((plot.lineWidth ?? 4) * 1.1)),
+                visible: isPlotVisible,
+                lastValueVisible: false,
+                priceLineVisible: false,
+                crosshairMarkerVisible: false,
+              },
+              paneIndex
+            );
+          } else {
+            series = chart.addSeries(
+              LineSeries,
+              {
+                color: plot.color,
+                lineWidth,
+                lineStyle,
+                visible: isPlotVisible,
+                lastValueVisible: isPlotVisible && paneIndex > 0,
+                priceLineVisible: false,
+              },
+              paneIndex
+            );
+          }
+
+          mounted.plots.set(plot.id, { style: plot.style, series });
+          if (!mounted.primarySeries) {
+            mounted.primarySeries = series;
+          }
+        }
+
+        // Fallback invisible anchor series if an indicator only produces hlines
+        if (!mounted.primarySeries && res.plots.some((p) => p.style === 'hline')) {
+          const anchorSeries = chart.addSeries(
+            LineSeries,
+            {
+              color: 'transparent',
+              lineVisible: false,
+              lastValueVisible: false,
+              priceLineVisible: false,
+              crosshairMarkerVisible: false,
+              visible: inst.visible,
+            },
+            paneIndex
+          );
+          mounted.plots.set('__hline_anchor__', { style: 'line', series: anchorSeries });
+          mounted.primarySeries = anchorSeries;
+        }
+      }
+
+      // Update plot data and options
+      for (const plot of canvasPlots) {
+        const entry = mounted.plots.get(plot.id);
+        if (!entry) continue;
+        const isPlotVisible = inst.visible && plot.display !== 'none';
+        const lineWidth = mapLineWidth(plot.lineWidth);
+        const lineStyle = mapLineStyle(plot.lineStyle);
+
+        if (plot.style === 'columns' || plot.style === 'histogram') {
+          const hist = entry.series as ISeriesApi<'Histogram', Time>;
+          hist.applyOptions({
+            color: plot.color,
+            visible: isPlotVisible,
+            lastValueVisible: isPlotVisible && paneIndex > 0,
+          });
+          hist.setData(toHistogramData(plot));
+        } else if (plot.style === 'area') {
+          const area = entry.series as ISeriesApi<'Area', Time>;
+          area.applyOptions({
+            lineColor: plot.color,
+            topColor: `${plot.color}44`,
+            bottomColor: `${plot.color}05`,
+            lineWidth,
+            lineStyle,
+            visible: isPlotVisible,
+            lastValueVisible: isPlotVisible && paneIndex > 0,
+          });
+          area.setData(toLineData(plot));
+        } else if (plot.style === 'circles') {
+          const dots = entry.series as ISeriesApi<'Line', Time>;
+          dots.applyOptions({
+            color: plot.color,
+            lineVisible: false,
+            pointMarkersVisible: true,
+            pointMarkersRadius: Math.max(3, Math.round((plot.lineWidth ?? 4) * 1.1)),
+            visible: isPlotVisible,
+          });
+          dots.setData(toLineData(plot));
+        } else {
+          const line = entry.series as ISeriesApi<'Line', Time>;
+          line.applyOptions({
+            color: plot.color,
+            lineWidth,
+            lineStyle,
+            visible: isPlotVisible,
+            lastValueVisible: isPlotVisible && paneIndex > 0,
+          });
+          line.setData(toLineData(plot));
+        }
+      }
+
+      // Ensure pane height is reasonable when creating a new separate pane
+      if (needsCreate && paneTarget === 'separate') {
+        const paneApi = chart.panes()[paneIndex];
+        if (paneApi) {
+          const desired =
+            paneHeightsRef.current.get(inst.instanceId) ??
+            inst.paneHeight ??
+            def?.defaultHeight ??
+            170;
+          const maxAllowed = Math.max(105, Math.floor(containerHeight * 0.28));
+          const appliedHeight = Math.min(desired, maxAllowed);
+          paneApi.setHeight(appliedHeight);
+          paneHeightsRef.current.set(inst.instanceId, appliedHeight);
+        }
+      }
+
+      // 2) Re-sync hline PriceLines on primarySeries
+      for (const { series, line } of mounted.priceLines) {
+        try {
+          series.removePriceLine(line);
+        } catch {
+          // Ignore
+        }
+      }
+      mounted.priceLines = [];
+      if (mounted.primarySeries) {
+        const hlinePlots = res.plots.filter((p) => p.style === 'hline');
+        for (const hplot of hlinePlots) {
+          const price =
+            hplot.constantValue ??
+            hplot.data.find((d) => d.value !== null && Number.isFinite(d.value))?.value;
+          if (price === undefined || price === null || !Number.isFinite(price)) continue;
+          const lineVisible = inst.visible && hplot.display !== 'none';
+          const priceLine = mounted.primarySeries.createPriceLine({
+            price,
+            color: hplot.color,
+            lineWidth: mapLineWidth(hplot.lineWidth ?? 1),
+            lineStyle: mapLineStyle(hplot.lineStyle ?? 'dashed'),
+            lineVisible,
+            axisLabelVisible: false,
+            title: '',
+          });
+          mounted.priceLines.push({ series: mounted.primarySeries, line: priceLine });
+        }
+      }
+
+      // 3) Sync Markers (`createSeriesMarkers`)
+      const targetMarkerSeries = mounted.primarySeries;
+      if (targetMarkerSeries) {
+        if (!mounted.markersApi) {
+          mounted.markersApi = createSeriesMarkers(targetMarkerSeries, [], {
+            autoScale: true,
+            zOrder: 'aboveSeries',
+          });
+        }
+        const sortedMarkers: SeriesMarker<Time>[] = inst.visible
+          ? [...res.markers]
+              .sort((a, b) => a.time - b.time)
+              .map((m) => ({
+                time: m.time as Time,
+                position: m.position,
+                shape: mapMarkerShape(m.shape),
+                color: m.color,
+                ...(m.text ? { text: m.text } : {}),
+                ...(m.size ? { size: m.size } : {}),
+                ...(m.id ? { id: m.id } : {}),
+              }))
+          : [];
+        mounted.markersApi.setMarkers(sortedMarkers);
+      }
+
+      // 4) Sync Divergences (`DivergencePrimitive`)
+      if (mounted.primarySeries) {
+        if (!mounted.divergencePrimitive) {
+          mounted.divergencePrimitive = new DivergencePrimitive();
+          mounted.primarySeries.attachPrimitive(mounted.divergencePrimitive);
+        }
+        mounted.divergencePrimitive.setVisible(inst.visible);
+        mounted.divergencePrimitive.setData(res.divergences ?? [], candles);
+      }
+
+      // 5) Build legend value lookup maps (including display === 'data-window' like ADX Real!)
+      mounted.valueMaps.clear();
+      for (const plot of res.plots) {
+        if (plot.style === 'hline' || plot.style === 'circles') continue;
+        const byTime = new Map<number, number | null>();
+        for (const pt of plot.data) {
+          byTime.set(pt.time, pt.value);
+        }
+        mounted.valueMaps.set(plot.id, {
+          label: plot.legendLabel ?? plot.title,
+          color: plot.display === 'data-window' ? '#E6EDF3' : plot.color,
+          display: plot.display ?? 'pane',
+          byTime,
+          latestValue: getLatestFinitePlotValue(plot),
+        });
+      }
+
+      mounted.paneIndex = paneIndex;
+      mounted.visible = inst.visible;
+      mounted.layoutSignature = layoutSignature;
+    }
+
+    requestAnimationFrame(() => {
+      measurePaneRects();
+      computeLegendSnapshot(hoveredTimeRef.current);
+    });
+  }, [
+    indicators,
+    indicatorResults,
+    indicatorDefinitions,
+    candles,
+    containerRef,
+    measurePaneRects,
+    computeLegendSnapshot,
+  ]);
+
+  // Pointer & Keyboard interaction for unlimited Drawing Tools (Mouse + Touch + Playwright)
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    type InteractionState =
+      | { kind: 'idle' }
+      | {
+          kind: 'creating-first';
+          tool: DrawingToolType;
+          downPoint: ScreenPoint;
+          draft: DrawingObject;
+          movedPastClickThreshold: boolean;
+        }
+      | {
+          kind: 'placing-second';
+          tool: 'trendline' | 'ruler' | 'channel';
+          draft: DrawingObject;
+        }
+      | {
+          kind: 'placing-third';
+          draft: DrawingObject;
+        }
+      | {
+          kind: 'dragging-brush';
+          draft: DrawingObject;
+          lastPoint: ScreenPoint;
+        }
+      | {
+          kind: 'dragging-anchor';
+          drawing: DrawingObject;
+          anchorIndex: number;
+          draft: DrawingObject;
+        }
+      | {
+          kind: 'dragging-body';
+          drawing: DrawingObject;
+          startPoint: ScreenPoint;
+          draft: DrawingObject;
+        };
+
+    let state: InteractionState = { kind: 'idle' };
+
+    const setScrollScaleEnabled = (enabled: boolean) => {
+      chartRef.current?.applyOptions({
+        handleScroll: enabled,
+        handleScale: enabled,
+      });
+    };
+
+    const getPane0LocalPoint = (
+      clientX: number,
+      clientY: number
+    ): { point: ScreenPoint; inside: boolean } | null => {
+      const chart = chartRef.current;
+      if (!chart) return null;
+      const pane0 = chart.panes()[0];
+      const paneEl = pane0?.getHTMLElement();
+      const size = chart.paneSize(0);
+      if (size.width <= 0 || size.height <= 0) return null;
+
+      const leftScaleW = chart.priceScale('left', 0).width();
+      const baseRect = paneEl?.getBoundingClientRect() ?? container.getBoundingClientRect();
+      const x = clientX - baseRect.left - leftScaleW;
+      const y = clientY - baseRect.top;
+      const inside = x >= 0 && x <= size.width && y >= 0 && y <= size.height;
+      return { point: { x, y }, inside };
+    };
+
+    const toSnappedAnchor = (pt: ScreenPoint): DrawingAnchor | null => {
+      const primitive = drawingsPrimitiveRef.current;
+      if (!primitive) return null;
+      const projection = primitive.buildProjection();
+      if (!projection) return null;
+
+      const clamped: ScreenPoint = {
+        x: Math.max(0, Math.min(projection.width, pt.x)),
+        y: Math.max(0, Math.min(projection.height, pt.y)),
+      };
+      const raw = screenPointToAnchor(clamped, projection);
+      if (!raw) return null;
+
+      if (latestRef.current.magnetEnabled && latestRef.current.candles.length > 0) {
+        const snapped = snapToNearestOhlc(
+          raw.time,
+          raw.price,
+          latestRef.current.candles,
+          projection.priceToY,
+          clamped.y
+        );
+        return { time: snapped.time, price: snapped.price };
+      }
+
+      return raw;
+    };
+
+    const makeBaseDrawing = (
+      tool: DrawingToolType,
+      anchors: DrawingAnchor[],
+      text?: string
+    ): DrawingObject => {
+      const now = Date.now();
+      return {
+        id: createId(`draw-${tool}`),
+        symbol: latestRef.current.symbol,
+        tool,
+        anchors,
+        style: { ...latestRef.current.defaultDrawingStyle },
+        ...(text !== undefined ? { text } : {}),
+        locked: false,
+        visible: true,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+    };
+
+    const finishDraft = (finalDrawing: DrawingObject) => {
+      drawingsPrimitiveRef.current?.setDraftDrawing(null);
+      state = { kind: 'idle' };
+      setScrollScaleEnabled(true);
+      latestRef.current.onSaveDrawing({
+        ...finalDrawing,
+        updatedAt: Date.now(),
+      });
+      latestRef.current.onSelectDrawing(finalDrawing.id);
+      latestRef.current.onActiveToolComplete?.();
+    };
+
+    const cancelInteraction = () => {
+      drawingsPrimitiveRef.current?.setDraftDrawing(null);
+      state = { kind: 'idle' };
+      setScrollScaleEnabled(true);
+    };
+
+    const onPointerDown = (ev: PointerEvent) => {
+      if (ev.button !== 0 && ev.pointerType === 'mouse') return;
+      const primitive = drawingsPrimitiveRef.current;
+      if (!primitive) return;
+
+      const pointerType = (ev.pointerType as PointerInputType) || 'mouse';
+      primitive.setLastPointerType(pointerType);
+
+      const local = getPane0LocalPoint(ev.clientX, ev.clientY);
+      if (!local || !local.inside) return;
+
+      const tool = latestRef.current.activeTool;
+
+      // Continue multi-click placement if already awaiting 2nd or 3rd point
+      if (state.kind === 'placing-second') {
+        const anchor = toSnappedAnchor(local.point);
+        if (!anchor) return;
+        const nextAnchors = [state.draft.anchors[0]!, anchor];
+        if (state.tool === 'channel') {
+          const updated: DrawingObject = {
+            ...state.draft,
+            anchors: [...nextAnchors, anchor],
+          };
+          state = { kind: 'placing-third', draft: updated };
+          primitive.setDraftDrawing(updated);
+          return;
+        }
+        finishDraft({ ...state.draft, anchors: nextAnchors });
+        return;
+      }
+
+      if (state.kind === 'placing-third') {
+        const anchor = toSnappedAnchor(local.point);
+        if (!anchor) return;
+        const nextAnchors = [
+          state.draft.anchors[0]!,
+          state.draft.anchors[1]!,
+          anchor,
+        ];
+        finishDraft({ ...state.draft, anchors: nextAnchors });
+        return;
+      }
+
+      // Start new drawing when a tool is active
+      if (tool !== null) {
+        const anchor = toSnappedAnchor(local.point);
+        if (!anchor) return;
+
+        if (tool === 'hline') {
+          finishDraft(makeBaseDrawing('hline', [anchor]));
+          return;
+        }
+
+        if (tool === 'text') {
+          setTextDraft({
+            anchor,
+            screenPoint: local.point,
+            initialText: '',
+          });
+          return;
+        }
+
+        setScrollScaleEnabled(false);
+
+        if (tool === 'brush') {
+          const draft = makeBaseDrawing('brush', [anchor]);
+          state = {
+            kind: 'dragging-brush',
+            draft,
+            lastPoint: local.point,
+          };
+          primitive.setDraftDrawing(draft);
+          return;
+        }
+
+        const draft = makeBaseDrawing(tool, [anchor, anchor]);
+        state = {
+          kind: 'creating-first',
+          tool,
+          downPoint: local.point,
+          draft,
+          movedPastClickThreshold: false,
+        };
+        primitive.setDraftDrawing(draft);
+        return;
+      }
+
+      // Pointer mode: hit-test existing drawings for selection / drag
+      const hit = primitive.hitTest(local.point.x, local.point.y);
+      if (!hit) {
+        latestRef.current.onSelectDrawing(null);
+        return;
+      }
+
+      const drawing = latestRef.current.drawings.find(
+        (d) => d.id === hit.externalId
+      );
+      if (!drawing) return;
+
+      latestRef.current.onSelectDrawing(drawing.id);
+
+      if (drawing.locked) {
+        return;
+      }
+
+      setScrollScaleEnabled(false);
+
+      // Re-run detailed hit test for anchor vs body distinction
+      const projection = primitive.buildProjection();
+      if (!projection) return;
+      const anchorPt0 = primitive.getScreenAnchor(drawing.id, 0);
+      const anchorPt1 = primitive.getScreenAnchor(drawing.id, 1);
+      const anchorPt2 = primitive.getScreenAnchor(drawing.id, 2);
+      const anchorPts = [anchorPt0, anchorPt1, anchorPt2];
+      const tol = pointerType === 'touch' ? 24 : 10;
+
+      let hitAnchorIndex = -1;
+      let minAnchorDist = Number.POSITIVE_INFINITY;
+      if (drawing.tool !== 'brush') {
+        for (let i = 0; i < anchorPts.length; i += 1) {
+          const apt = anchorPts[i];
+          if (!apt) continue;
+          const dist = Math.hypot(local.point.x - apt.x, local.point.y - apt.y);
+          if (dist <= tol && dist < minAnchorDist) {
+            minAnchorDist = dist;
+            hitAnchorIndex = i;
+          }
+        }
+      }
+
+      const draftCopy: DrawingObject = {
+        ...drawing,
+        anchors: drawing.anchors.map((a) => ({ ...a })),
+      };
+
+      if (hitAnchorIndex >= 0) {
+        state = {
+          kind: 'dragging-anchor',
+          drawing,
+          anchorIndex: hitAnchorIndex,
+          draft: draftCopy,
+        };
+      } else {
+        state = {
+          kind: 'dragging-body',
+          drawing,
+          startPoint: local.point,
+          draft: draftCopy,
+        };
+      }
+      primitive.setDraftDrawing(draftCopy);
+    };
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const primitive = drawingsPrimitiveRef.current;
+      if (!primitive) return;
+
+      const local = getPane0LocalPoint(ev.clientX, ev.clientY);
+      if (!local) return;
+
+      if (state.kind === 'idle') {
+        if (latestRef.current.activeTool !== null) {
+          setCursorStyle('crosshair');
+          primitive.setHoveredDrawingId(null);
+          return;
+        }
+        if (local.inside) {
+          const hit = primitive.hitTest(local.point.x, local.point.y);
+          primitive.setHoveredDrawingId(hit?.externalId ?? null);
+          setCursorStyle(hit?.cursorStyle ?? 'crosshair');
+        } else {
+          primitive.setHoveredDrawingId(null);
+          setCursorStyle('crosshair');
+        }
+        return;
+      }
+
+      if (state.kind === 'creating-first') {
+        const anchor = toSnappedAnchor(local.point);
+        if (!anchor) return;
+        const dist = Math.hypot(
+          local.point.x - state.downPoint.x,
+          local.point.y - state.downPoint.y
+        );
+        if (dist > 6) {
+          state.movedPastClickThreshold = true;
+        }
+        const nextDraft: DrawingObject = {
+          ...state.draft,
+          anchors: [state.draft.anchors[0]!, anchor],
+        };
+        state.draft = nextDraft;
+        primitive.setDraftDrawing(nextDraft);
+        return;
+      }
+
+      if (state.kind === 'placing-second') {
+        const anchor = toSnappedAnchor(local.point);
+        if (!anchor) return;
+        const nextDraft: DrawingObject = {
+          ...state.draft,
+          anchors: [state.draft.anchors[0]!, anchor],
+        };
+        state.draft = nextDraft;
+        primitive.setDraftDrawing(nextDraft);
+        return;
+      }
+
+      if (state.kind === 'placing-third') {
+        const anchor = toSnappedAnchor(local.point);
+        if (!anchor) return;
+        const nextDraft: DrawingObject = {
+          ...state.draft,
+          anchors: [
+            state.draft.anchors[0]!,
+            state.draft.anchors[1]!,
+            anchor,
+          ],
+        };
+        state.draft = nextDraft;
+        primitive.setDraftDrawing(nextDraft);
+        return;
+      }
+
+      if (state.kind === 'dragging-brush') {
+        const dist = Math.hypot(
+          local.point.x - state.lastPoint.x,
+          local.point.y - state.lastPoint.y
+        );
+        if (dist < 3) return;
+        const anchor = toSnappedAnchor(local.point);
+        if (!anchor) return;
+        state.lastPoint = local.point;
+        const nextDraft: DrawingObject = {
+          ...state.draft,
+          anchors: [...state.draft.anchors, anchor],
+        };
+        state.draft = nextDraft;
+        primitive.setDraftDrawing(nextDraft);
+        return;
+      }
+
+      if (state.kind === 'dragging-anchor') {
+        const anchor = toSnappedAnchor(local.point);
+        if (!anchor) return;
+        const targetAnchorIdx = state.anchorIndex;
+        const nextAnchors = state.drawing.anchors.map((a, idx) =>
+          idx === targetAnchorIdx ? anchor : a
+        );
+        const nextDraft: DrawingObject = {
+          ...state.draft,
+          anchors: nextAnchors,
+        };
+        state.draft = nextDraft;
+        primitive.setDraftDrawing(nextDraft);
+        return;
+      }
+
+      if (state.kind === 'dragging-body') {
+        const projection = primitive.buildProjection();
+        if (!projection) return;
+        const dx = local.point.x - state.startPoint.x;
+        const dy = local.point.y - state.startPoint.y;
+
+        if (state.drawing.tool === 'hline') {
+          const moved = translateAnchorsByScreenDelta(
+            state.drawing.anchors,
+            0,
+            dy,
+            projection
+          );
+          if (!moved) return;
+          const nextDraft: DrawingObject = { ...state.draft, anchors: moved };
+          state.draft = nextDraft;
+          primitive.setDraftDrawing(nextDraft);
+          return;
+        }
+
+        const moved = translateAnchorsByScreenDelta(
+          state.drawing.anchors,
+          dx,
+          dy,
+          projection
+        );
+        if (!moved) return;
+        const nextDraft: DrawingObject = { ...state.draft, anchors: moved };
+        state.draft = nextDraft;
+        primitive.setDraftDrawing(nextDraft);
+      }
+    };
+
+    const onPointerUp = (ev: PointerEvent) => {
+      const primitive = drawingsPrimitiveRef.current;
+      if (!primitive) return;
+      if (state.kind === 'idle') return;
+
+      const local = getPane0LocalPoint(ev.clientX, ev.clientY);
+
+      if (state.kind === 'creating-first') {
+        if (!state.movedPastClickThreshold) {
+          // Click-to-place: switch to live preview waiting for 2nd click
+          state = {
+            kind: 'placing-second',
+            tool: state.tool as 'trendline' | 'ruler' | 'channel',
+            draft: state.draft,
+          };
+          setScrollScaleEnabled(true);
+          return;
+        }
+
+        const anchor = local ? toSnappedAnchor(local.point) : null;
+        const p1 = anchor ?? state.draft.anchors[1] ?? state.draft.anchors[0]!;
+        const p0 = state.draft.anchors[0]!;
+
+        if (state.tool === 'channel') {
+          const updated: DrawingObject = {
+            ...state.draft,
+            anchors: [p0, p1, p1],
+          };
+          state = { kind: 'placing-third', draft: updated };
+          primitive.setDraftDrawing(updated);
+          setScrollScaleEnabled(true);
+          return;
+        }
+
+        finishDraft({ ...state.draft, anchors: [p0, p1] });
+        return;
+      }
+
+      if (state.kind === 'dragging-brush') {
+        finishDraft(state.draft);
+        return;
+      }
+
+      if (state.kind === 'dragging-anchor' || state.kind === 'dragging-body') {
+        const finalObj: DrawingObject = {
+          ...state.draft,
+          updatedAt: Date.now(),
+        };
+        primitive.setDraftDrawing(null);
+        state = { kind: 'idle' };
+        setScrollScaleEnabled(true);
+        latestRef.current.onSaveDrawing(finalObj);
+      }
+    };
+
+    const onDoubleClick = (ev: MouseEvent) => {
+      const primitive = drawingsPrimitiveRef.current;
+      if (!primitive || latestRef.current.activeTool !== null) return;
+      const local = getPane0LocalPoint(ev.clientX, ev.clientY);
+      if (!local || !local.inside) return;
+
+      const hit = primitive.hitTest(local.point.x, local.point.y);
+      if (!hit) return;
+      const drawing = latestRef.current.drawings.find((d) => d.id === hit.externalId);
+      if (!drawing || drawing.tool !== 'text' || drawing.locked) return;
+
+      setTextDraft({
+        anchor: drawing.anchors[0]!,
+        screenPoint: local.point,
+        existingDrawingId: drawing.id,
+        initialText: drawing.text ?? '',
+      });
+    };
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const isEditingInput =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      if (isEditingInput) return;
+
+      if (ev.key === 'Escape') {
+        cancelInteraction();
+        setTextDraft(null);
+        latestRef.current.onSelectDrawing(null);
+        return;
+      }
+
+      if (ev.key === 'Delete' || ev.key === 'Backspace') {
+        const selId = latestRef.current.selectedDrawingId;
+        if (!selId) return;
+        const selected = latestRef.current.drawings.find((d) => d.id === selId);
+        if (!selected || selected.locked) return;
+        ev.preventDefault();
+        latestRef.current.onDeleteDrawing?.(selId);
+        latestRef.current.onSelectDrawing(null);
+      }
+    };
+
+    container.addEventListener('pointerdown', onPointerDown, { capture: true });
+    container.addEventListener('dblclick', onDoubleClick, { capture: true });
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', cancelInteraction);
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      container.removeEventListener('pointerdown', onPointerDown, { capture: true });
+      container.removeEventListener('dblclick', onDoubleClick, { capture: true });
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', cancelInteraction);
+      window.removeEventListener('keydown', onKeyDown);
+      setScrollScaleEnabled(true);
+    };
+  }, [containerRef]);
+
+  const commitTextDraft = useCallback(
+    (textValue: string) => {
+      if (!textDraft) return;
+      const trimmed = textValue.trim();
+      if (!trimmed) {
+        setTextDraft(null);
+        return;
+      }
+      const { symbol: curSymbol, drawings: curDrawings, defaultDrawingStyle: style, onSaveDrawing: save, onSelectDrawing: select, onActiveToolComplete: complete } =
+        latestRef.current;
+
+      const now = Date.now();
+      if (textDraft.existingDrawingId) {
+        const existing = curDrawings.find((d) => d.id === textDraft.existingDrawingId);
+        if (existing) {
+          save({
+            ...existing,
+            text: trimmed,
+            updatedAt: now,
+          });
+          select(existing.id);
+        }
+      } else {
+        const created: DrawingObject = {
+          id: createId('draw-text'),
+          symbol: curSymbol,
+          tool: 'text',
+          anchors: [textDraft.anchor],
+          style: { ...style },
+          text: trimmed,
+          locked: false,
+          visible: true,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        };
+        save(created);
+        select(created.id);
+        complete?.();
+      }
+      setTextDraft(null);
+    },
+    [textDraft]
+  );
+
+  const openTextEditorForDrawing = useCallback((drawing: DrawingObject) => {
+    const primitive = drawingsPrimitiveRef.current;
+    if (!primitive || drawing.tool !== 'text' || drawing.anchors.length === 0) return;
+    const screenPt = primitive.getScreenAnchor(drawing.id, 0) ?? { x: 120, y: 120 };
+    setTextDraft({
+      anchor: drawing.anchors[0]!,
+      screenPoint: screenPt,
+      existingDrawingId: drawing.id,
+      initialText: drawing.text ?? '',
+    });
+  }, []);
+
+  const fitChartContent = useCallback(() => {
+    const chart = chartRef.current;
+    const { candles: curCandles } = latestRef.current;
+    if (!chart || curCandles.length === 0) return;
+    const visibleBars = Math.min(curCandles.length, 160);
+    chart.timeScale().setVisibleLogicalRange({
+      from: Math.max(-2, curCandles.length - visibleBars),
+      to: curCandles.length + 6,
+    });
+  }, []);
+
+  return {
+    paneRects,
+    priceLegend,
+    indicatorLegends,
+    textDraft,
+    setTextDraft,
+    commitTextDraft,
+    openTextEditorForDrawing,
+    fitChartContent,
+    cursorStyle,
+    resolveXToTimeForTest: resolveXToTime,
+  };
+}
