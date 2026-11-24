@@ -53,6 +53,58 @@ export interface MarketCandlesResponse {
   hasMore?: boolean;
 }
 
+export type MarketWsClientMessage =
+  | {
+      type: 'subscribe';
+      symbol: string;
+      timeframe: Timeframe;
+      provider?: MarketProvider;
+      upstreamSymbol?: string;
+    }
+  | {
+      type: 'unsubscribe';
+      symbol: string;
+      timeframe: Timeframe;
+      provider?: MarketProvider;
+      upstreamSymbol?: string;
+    }
+  | {
+      type: 'ping';
+    };
+
+export type MarketWsServerMessage =
+  | {
+      type: 'subscribed';
+      channel: string;
+      symbol: string;
+      upstreamSymbol: string;
+      provider: MarketProvider;
+      timeframe: Timeframe;
+    }
+  | {
+      type: 'unsubscribed';
+      channel: string;
+    }
+  | {
+      type: 'candle';
+      channel: string;
+      symbol: string;
+      upstreamSymbol: string;
+      provider: MarketProvider;
+      timeframe: Timeframe;
+      candle: Candle;
+      isClosed?: boolean;
+    }
+  | {
+      type: 'error';
+      code?: string;
+      message: string;
+    }
+  | {
+      type: 'pong';
+      timestamp: number;
+    };
+
 export type ChartSeriesMode = 'candles' | 'heikin-ashi' | 'line';
 
 export type PriceScaleModeType = 'normal' | 'logarithmic';

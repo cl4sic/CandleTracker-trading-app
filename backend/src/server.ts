@@ -3,17 +3,21 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { SqliteStore } from './storage/sqliteStore.js';
+import { MarketService } from './market/marketService.js';
 import { registerHealthRoutes } from './routes/health.js';
+import { registerMarketsRoutes } from './routes/markets.js';
 import { registerStorageRoutes } from './routes/storage.js';
 
 export interface BuildServerOptions {
   dbPath?: string;
   logger?: boolean;
   seedDefaults?: boolean;
+  marketService?: MarketService;
 }
 
 export type AriesServerInstance = FastifyInstance & {
   store: SqliteStore;
+  marketService: MarketService;
 };
 
 export async function buildServer(
@@ -27,8 +31,10 @@ export async function buildServer(
     dbPath: options.dbPath,
     seedDefaults: options.seedDefaults,
   });
+  const marketService = options.marketService ?? new MarketService();
 
   app.store = store;
+  app.marketService = marketService;
 
   await app.register(cors, {
     origin: true,
@@ -38,8 +44,10 @@ export async function buildServer(
 
   registerHealthRoutes(app, store);
   registerStorageRoutes(app, store);
+  registerMarketsRoutes(app, marketService);
 
   app.addHook('onClose', async () => {
+    marketService.close();
     store.close();
   });
 

@@ -12,5 +12,9 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    exclude:
+      process.env.RUN_LIVE_TESTS === '1'
+        ? ['node_modules/**']
+        : ['test/**/*.live.integration.test.ts', 'node_modules/**'],
   },
 });
