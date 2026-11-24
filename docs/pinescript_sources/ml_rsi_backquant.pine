@@ -1,0 +1,222 @@
+// PENDIENTE: Pega aquí el código fuente original completo en Pine Script de:
+// ML RSI + Div [BackQuant]
+//
+// El agente @04-quant-pinescript tomará este archivo como referencia matemática exacta
+// antes de implementar la migración a TypeScript en la Fase 3.
+// This Pine Script™ code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © BackQuant (Versión Completa: Triángulos + Divergencias + Alertas ML RSI)
+//@version=5
+indicator(
+     "Machine Learning RSI [BackQuant] + Div & Señales", 
+     "ML RSI + Div [BackQuant]", 
+     overlay = false, 
+     max_labels_count = 500, 
+     max_lines_count = 500
+     )
+
+// ==========================================
+// GRUPOS Y PARÁMETROS
+// ==========================================
+const string rsi_g  = "Relative Strength Index"
+const string ml_t   = "Machine Learning Thresholds"
+const string opt_   = "ML Optimization"
+const string ui     = "UI Settings"
+const string div_g  = "Configuración de Divergencias"
+
+// RSI Inputs (Configuración óptima ALMA 27-4-1)
+series float src       = input.source(close, "Calculation Source", group = rsi_g, inline = "X")
+simple int   rsiLength = input.int(27, "RSI Length", minval = 2, group = rsi_g, inline = "X")
+simple bool  smooth    = input.bool(true, "Smooth RSI?", group = rsi_g, inline = "smt")
+string       maType    = input.string("ALMA", "Moving Average Type", options = ["SMA", "Hull", "Ema", "Wma", "Dema", "RMA", "LINREG", "TEMA", "ALMA", "T3"], group = rsi_g, inline = "smt")
+simple int   smoothP   = input.int(4, "Smoothing Period", group = rsi_g)
+simple int   sig       = input.int(1, "Sigma for ALMA", group = rsi_g, tooltip = "Parámetro Sigma para ALMA")
+
+// Machine Learning Thresholds
+simple int   minThresh = input.int(10, "Threshold Range Min", inline = "thresh", group = ml_t)
+simple int   maxThresh = input.int(90, "Max", inline = "thresh", group = ml_t)
+simple int   step      = input.int(5, "Step", inline = "thresh", group = ml_t)
+
+// Optimización
+simple float perfAlpha = input.float(10, "Performance Memory", minval = 2, tooltip = "Ponderación de datos pasados.", group = opt_)
+simple int   maxIter   = input.int(1000, "Max Clustering Steps", group = opt_)
+simple int   maxData   = input.int(3000, "Max Data Points", group = opt_)
+
+// Ajustes UI
+simple bool  showthres    = input.bool(true, "Mostrar Líneas de Umbral?", group = ui)
+simple bool  paintCandles = input.bool(false, "Colorear Velas del Gráfico?", group = ui)
+simple bool  showShapes   = input.bool(true, "Mostrar Triángulos de Señal (Long/Short)?", group = ui)
+int          linew        = input.int(3, "Grosor Línea Señal", 1, 4, 1, group = ui)
+color        longcol      = input.color(#00ff00, "Color Long", group = ui, inline = "xxxx")
+color        shortcol     = input.color(#ff0000, "Color Short", group = ui, inline = "xxxx")
+color        neucol       = input.color(color.gray, "Color Neutral", group = ui)
+
+// Ajustes de Divergencias
+simple bool  showDiv      = input.bool(true, "Mostrar Divergencias en RSI?", group = div_g)
+simple int   lbL          = input.int(5, "Pivote Izquierdo (Lookback Left)", minval = 1, group = div_g)
+simple int   lbR          = input.int(5, "Pivote Derecho (Lookback Right)", minval = 1, group = div_g)
+simple int   rangeMin     = input.int(5, "Mínimo de Velas entre Pivotes", minval = 1, group = div_g)
+simple int   rangeMax     = input.int(60, "Máximo de Velas entre Pivotes", minval = 5, group = div_g)
+color        bullDivCol   = input.color(#00e676, "Color Div. Alcista (+)", group = div_g)
+color        bearDivCol   = input.color(#ff5252, "Color Div. Bajista (-)", group = div_g)
+
+// ==========================================
+// FUNCIONES MATEMÁTICAS NATIVAS
+// ==========================================
+f_dema(series float s, simple int len) =>
+    e1 = ta.ema(s, len)
+    e2 = ta.ema(e1, len)
+    2 * e1 - e2
+
+f_tema(series float s, simple int len) =>
+    e1 = ta.ema(s, len)
+    e2 = ta.ema(e1, len)
+    e3 = ta.ema(e2, len)
+    3 * (e1 - e2) + e3
+
+f_t3(series float s, simple int len, simple float b) =>
+    e1 = ta.ema(s, len)
+    e2 = ta.ema(e1, len)
+    e3 = ta.ema(e2, len)
+    e4 = ta.ema(e3, len)
+    e5 = ta.ema(e4, len)
+    e6 = ta.ema(e5, len)
+    c1 = -b * b * b
+    c2 = 3 * b * b + 3 * b * b * b
+    c3 = -6 * b * b - 3 * b - 3 * b * b * b
+    c4 = 1 + 3 * b + b * b * b + 3 * b * b
+    c1 * e6 + c2 * e5 + c3 * e4 + c4 * e3
+
+ma(src, len, type, almaSig) =>
+    switch type
+        "SMA"    => ta.sma(src, len)
+        "Hull"   => ta.hma(src, len)
+        "Ema"    => ta.ema(src, len)
+        "Wma"    => ta.wma(src, len)
+        "Dema"   => f_dema(src, len)
+        "RMA"    => ta.rma(src, len)
+        "LINREG" => ta.linreg(src, len, 0)
+        "TEMA"   => f_tema(src, len)
+        "ALMA"   => ta.alma(src, len, 0, almaSig)
+        "T3"     => f_t3(src, len, 0.7)
+
+// ==========================================
+// CÁLCULO DEL RSI Y CLUSTERING K-MEANS
+// ==========================================
+rsi = ta.rsi(src, rsiLength)
+if smooth == true
+    rsi := ma(rsi, smoothP, maType, sig)
+
+var factors = array.new_float(0)
+if barstate.isfirst
+    for i = minThresh to maxThresh by step
+        array.push(factors, i)
+
+var rsi_values = array.new_float(0)
+if last_bar_index - bar_index <= maxData
+    array.push(rsi_values, rsi)
+
+var centroids = array.new_float(3)
+if array.size(rsi_values) > 3
+    array.set(centroids, 0, array.percentile_linear_interpolation(rsi_values, 25))
+    array.set(centroids, 1, array.percentile_linear_interpolation(rsi_values, 50))
+    array.set(centroids, 2, array.percentile_linear_interpolation(rsi_values, 75))
+
+var cluster1 = array.new_float(0)
+var cluster2 = array.new_float(0)
+var cluster3 = array.new_float(0)
+
+f_arrays_equal(arr1, arr2) =>
+    if array.size(arr1) != array.size(arr2)
+        false
+    else
+        all_equal = true
+        for i = 0 to array.size(arr1) - 1
+            if array.get(arr1, i) != array.get(arr2, i)
+                all_equal := false
+                break
+        all_equal
+
+for _ = 0 to maxIter
+    cluster1 := array.new_float(0)
+    cluster2 := array.new_float(0)
+    cluster3 := array.new_float(0)
+
+    for value in rsi_values
+        distances = array.new_float(3)
+        for centroid in centroids
+            array.push(distances, math.abs(value - centroid))
+        idx = array.indexof(distances, array.min(distances))
+        if idx == 0
+            array.push(cluster1, value)
+        else if idx == 1
+            array.push(cluster2, value)
+        else
+            array.push(cluster3, value)
+
+    new_centroids = array.new_float(3)
+    array.push(new_centroids, array.avg(cluster1))
+    array.push(new_centroids, array.avg(cluster2))
+    array.push(new_centroids, array.avg(cluster3))
+    
+    if f_arrays_equal(new_centroids, centroids)
+        break
+    centroids := new_centroids
+
+// Umbrales dinámicos
+long_S  = array.get(centroids, 2)
+short_S = array.get(centroids, 0)
+
+// Visualización de la línea y niveles
+col = rsi > long_S ? longcol : rsi < short_S ? shortcol : neucol
+plot(rsi, "RSI", color = col, linewidth = linew)
+plot(showthres ? long_S : na, "Long ML Threshold", color = longcol)
+plot(showthres ? short_S : na, "Short ML Threshold", color = shortcol)
+barcolor(paintCandles ? col : na)
+
+// ==========================================
+// CONDICIONES DE ENTRADA Y TRIÁNGULOS
+// ==========================================
+signalLong  = ta.crossover(rsi, long_S)
+signalShort = ta.crossunder(rsi, short_S)
+
+// Triángulos en el panel del oscilador
+plotshape(showShapes and signalLong,  title = "Triángulo Verde Long",  style = shape.triangleup,   location = location.bottom, color = color.green, size = size.small)
+plotshape(showShapes and signalShort, title = "Triángulo Rojo Short", style = shape.triangledown, location = location.top,    color = color.red,   size = size.small)
+
+// ==========================================
+// DIVERGENCIAS
+// ==========================================
+rsiPl = ta.pivotlow(rsi, lbL, lbR)
+rsiPh = ta.pivothigh(rsi, lbL, lbR)
+
+plCond = not na(rsiPl)
+phCond = not na(rsiPh)
+
+prevRsiPl = ta.valuewhen(plCond, rsi[lbR], 1)
+prevLowPl = ta.valuewhen(plCond, low[lbR], 1)
+prevBarPl = ta.valuewhen(plCond, bar_index[lbR], 1)
+plBars    = ta.barssince(plCond[1])
+
+prevRsiPh  = ta.valuewhen(phCond, rsi[lbR], 1)
+prevHighPh = ta.valuewhen(phCond, high[lbR], 1)
+prevBarPh  = ta.valuewhen(phCond, bar_index[lbR], 1)
+phBars     = ta.barssince(phCond[1])
+
+bullishDiv = plCond and (plBars >= rangeMin) and (plBars <= rangeMax) and (low[lbR] < prevLowPl) and (rsi[lbR] > prevRsiPl)
+bearishDiv = phCond and (phBars >= rangeMin) and (phBars <= rangeMax) and (high[lbR] > prevHighPh) and (rsi[lbR] < prevRsiPh)
+
+if showDiv and bullishDiv
+    line.new(x1 = prevBarPl, y1 = prevRsiPl, x2 = bar_index - lbR, y2 = rsi[lbR], color = bullDivCol, width = 2)
+    label.new(x = bar_index - lbR, y = rsi[lbR], text = "DIV+", style = label.style_label_up, color = color.new(bullDivCol, 20), textcolor = color.white, size = size.tiny)
+
+if showDiv and bearishDiv
+    line.new(x1 = prevBarPh, y1 = prevRsiPh, x2 = bar_index - lbR, y2 = rsi[lbR], color = bearDivCol, width = 2)
+    label.new(x = bar_index - lbR, y = rsi[lbR], text = "DIV-", style = label.style_label_down, color = color.new(bearDivCol, 20), textcolor = color.white, size = size.tiny)
+
+// ==========================================
+// ALERTCONDITIONS
+// ==========================================
+alertcondition(signalLong,  title = "ML RSI: Cruce LONG",  message = "ML RSI [LONG]: Cruce alcista confirmado en {{ticker}} ({{interval}}). Cierre: {{close}}")
+alertcondition(signalShort, title = "ML RSI: Cruce SHORT", message = "ML RSI [SHORT]: Cruce bajista confirmado en {{ticker}} ({{interval}}). Cierre: {{close}}")
+alertcondition(bullishDiv,  title = "ML RSI: DIVERGENCIA ALCISTA (DIV+)", message = "ML RSI: Divergencia Alcista confirmada en {{ticker}} ({{interval}}).")
+alertcondition(bearishDiv,  title = "ML RSI: DIVERGENCIA BAJISTA (DIV-)", message = "ML RSI: Divergencia Bajista confirmada en {{ticker}} ({{interval}}).")
