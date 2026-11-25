@@ -110,6 +110,14 @@ export const AriesChart: React.FC<AriesChartProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const [textInputValue, setTextInputValue] = useState('');
+  const [openMergeMenuForId, setOpenMergeMenuForId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMergeMenuForId) return;
+    const closeMenu = () => setOpenMergeMenuForId(null);
+    window.addEventListener('pointerdown', closeMenu);
+    return () => window.removeEventListener('pointerdown', closeMenu);
+  }, [openMergeMenuForId]);
 
   const {
     paneRects,
@@ -221,7 +229,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
         >
           <Settings className="w-3.5 h-3.5" />
         </button>
-        {canQuickMerge && quickMergeTarget && (
+        {canQuickMerge && otherHosts.length === 1 && quickMergeTarget && (
           <button
             type="button"
             data-testid={`pane-quick-merge-${legend.instanceId}`}
@@ -235,6 +243,55 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           >
             <Layers className="w-3.5 h-3.5" />
           </button>
+        )}
+        {canQuickMerge && otherHosts.length > 1 && (
+          <div
+            className="relative inline-flex"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              data-testid={`pane-quick-merge-${legend.instanceId}`}
+              aria-label={`Elegir panel para solapar ${legend.title}`}
+              aria-expanded={openMergeMenuForId === legend.instanceId}
+              title="Solapar en otro panel..."
+              onClick={(e) => {
+                e.stopPropagation();
+                setOpenMergeMenuForId((cur) =>
+                  cur === legend.instanceId ? null : legend.instanceId
+                );
+              }}
+              className="p-1 rounded hover:bg-[#1E222D] text-[#8AB4F8] hover:text-[#E6EDF3] transition-colors cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5" />
+            </button>
+            {openMergeMenuForId === legend.instanceId && (
+              <div
+                data-testid={`pane-merge-menu-${legend.instanceId}`}
+                className="absolute left-0 top-full mt-1 z-30 min-w-[168px] py-1 rounded-md bg-[#131722] border border-[#2A2E39] shadow-xl flex flex-col"
+              >
+                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#8B949E] border-b border-[#2A2E39]/70">
+                  Solapar en panel:
+                </div>
+                {otherHosts.map((host) => (
+                  <button
+                    key={host.instanceId}
+                    type="button"
+                    data-testid={`pane-merge-option-${legend.instanceId}-${host.instanceId}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenMergeMenuForId(null);
+                      onMergeIndicator?.(legend.instanceId, host.instanceId);
+                    }}
+                    className="w-full text-left px-2.5 py-1.5 text-[11px] text-[#E6EDF3] hover:bg-[#2962FF]/20 hover:text-white cursor-pointer flex items-center justify-between gap-2"
+                  >
+                    <span className="truncate">{host.title}</span>
+                    <span className="text-[10px] text-[#8AB4F8] shrink-0">Izq</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
         {canQuickUnmerge && (
           <button

@@ -333,11 +333,12 @@ function syncPanePriceScales(
   if (panes.length === 0) return;
 
   const sigParts: string[] = [`len:${panes.length}`, `log:${isLog ? 1 : 0}`];
+  const anyPaneUsesLeft = panesWithLeftScale.size > 0;
   for (let i = 0; i < panes.length; i += 1) {
     const leftAuto = autoScaleOnceScales?.has(`${i}:left`) ? true : autoScaleDefault;
     const rightAuto = autoScaleOnceScales?.has(`${i}:right`) ? true : autoScaleDefault;
     sigParts.push(
-      `${i}:L${leftAuto ? 1 : 0}R${rightAuto ? 1 : 0}:${panesWithLeftScale.has(i) ? 1 : 0}`
+      `${i}:L${leftAuto ? 1 : 0}R${rightAuto ? 1 : 0}:${anyPaneUsesLeft ? 1 : 0}`
     );
   }
   const nextSig = sigParts.join('|');
@@ -348,7 +349,8 @@ function syncPanePriceScales(
     lastSigRef.current = nextSig;
   }
 
-  // Apply sub-panes (1..N) FIRST so LWC's global chart rightPriceScale options remain aligned with Pane 0.
+  // LWC v5 requires leftPriceScale.visible to match chart-wide across all panes whenever
+  // any pane mounts series on 'left' (otherwise ChartWidget.FM() throws `Value is null`).
   for (let i = 1; i < panes.length; i += 1) {
     const rightAuto = autoScaleOnceScales?.has(`${i}:right`) ? true : autoScaleDefault;
     const leftAuto = autoScaleOnceScales?.has(`${i}:left`) ? true : autoScaleDefault;
@@ -359,7 +361,7 @@ function syncPanePriceScales(
     chart.priceScale('left', i).applyOptions({
       mode: PriceScaleMode.Normal,
       autoScale: leftAuto,
-      visible: panesWithLeftScale.has(i),
+      visible: anyPaneUsesLeft,
       borderColor: ARIES_THEME.border,
     });
   }
@@ -369,7 +371,7 @@ function syncPanePriceScales(
   chart.priceScale('left', 0).applyOptions({
     mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
     autoScale: pane0LeftAuto,
-    visible: panesWithLeftScale.has(0),
+    visible: anyPaneUsesLeft,
     borderColor: ARIES_THEME.border,
   });
   chart.priceScale('right', 0).applyOptions({
@@ -672,6 +674,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     });
 
     chartRef.current = chart;
+    chart.panes()[0]?.setPreserveEmptyPane(true);
     drawingsPrimitiveRef.current = new DrawingsPrimitive();
 
     const onCrosshairMove = (param: MouseEventParams<Time>) => {
@@ -817,18 +820,12 @@ export function useAriesChart(options: UseAriesChartOptions) {
     const minMove = Math.pow(10, -Math.max(0, Math.min(6, pricePrecision)));
     let seriesRecreated = false;
 
-    // Recreate Pane 0 main price series when switching Candlestick <-> Line
+    // Recreate Pane 0 main price series when switching Candlestick <-> Line.
+    // Add the replacement series BEFORE removing the old one so LWC never deletes Pane 0.
     if (priceSeriesKindRef.current !== targetKind || !priceSeriesRef.current) {
       seriesRecreated = true;
-      if (priceSeriesRef.current) {
-        try {
-          priceSeriesRef.current.detachPrimitive(primitive);
-        } catch {
-          // Ignore detach if already gone
-        }
-        chart.removeSeries(priceSeriesRef.current);
-        priceSeriesRef.current = null;
-      }
+      chart.panes()[0]?.setPreserveEmptyPane(true);
+      const oldSeries = priceSeriesRef.current;
 
       const newSeries =
         targetKind === 'line'
@@ -858,6 +855,19 @@ export function useAriesChart(options: UseAriesChartOptions) {
               },
               0
             );
+
+      if (oldSeries) {
+        try {
+          oldSeries.detachPrimitive(primitive);
+        } catch {
+          // Ignore detach if already gone
+        }
+        try {
+          chart.removeSeries(oldSeries);
+        } catch {
+          // Ignore remove if already gone
+        }
+      }
 
       newSeries.setSeriesOrder(0);
       newSeries.attachPrimitive(primitive);
@@ -1131,6 +1141,17 @@ export function useAriesChart(options: UseAriesChartOptions) {
       lastSeparateOrderSigRef.current !== newSeparateOrderSig;
     lastSeparateOrderSigRef.current = newSeparateOrderSig;
 
+    // When separate panes reorder or merge/unmerge, clear sub-pane scale initialization
+    // so moved indicators (e.g. AO <-> ML RSI) re-fit cleanly instead of inheriting an old pane's Y-range.
+    if (separateOrderChanged) {
+      for (const key of Array.from(initializedScalesRef.current)) {
+        if (!key.startsWith('0:')) {
+          initializedScalesRef.current.delete(key);
+        }
+      }
+      lastScaleSyncSigRef.current = '';
+    }
+
     // Remove stale or structurally changed indicators first (or all separate if pane order shifted)
     const activeIds = new Set(indicators.map((i) => i.instanceId));
     for (const [id, mounted] of Array.from(mountedMap.entries())) {
@@ -1153,6 +1174,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
     }
 
     const containerHeight = containerRef.current?.clientHeight ?? 700;
+    let anySeparatePaneCreated = false;
+    const separateTargetHeights = new Map<number, number>();
 
     // Mount or update in exact pane order so Lightweight Charts assigns panes 1..N cleanly
     for (const inst of indicators) {
@@ -1417,20 +1440,21 @@ export function useAriesChart(options: UseAriesChartOptions) {
         }
       }
 
-      // Preserve user-resized pane heights; only cap initial default height
-      if (needsCreate && paneTarget === 'separate' && !inst.mergedIntoInstanceId) {
-        const paneApi = chart.panes()[paneIndex];
-        if (paneApi) {
-          const userSavedHeight = paneHeightsRef.current.get(inst.instanceId);
-          if (userSavedHeight !== undefined) {
-            paneApi.setHeight(userSavedHeight);
-          } else {
-            const desired = inst.paneHeight ?? def?.defaultHeight ?? 170;
-            const maxAllowed = Math.max(105, Math.floor(containerHeight * 0.28));
-            const appliedHeight = Math.min(desired, maxAllowed);
-            paneApi.setHeight(appliedHeight);
-            paneHeightsRef.current.set(inst.instanceId, appliedHeight);
-          }
+      // Collect target heights for standalone separate panes; apply all stretch factors together after the loop
+      // so sequential setHeight() calls don't steal height from earlier indicator panes.
+      if (paneTarget === 'separate' && !inst.mergedIntoInstanceId) {
+        if (needsCreate) {
+          anySeparatePaneCreated = true;
+        }
+        const userSavedHeight = paneHeightsRef.current.get(inst.instanceId);
+        if (userSavedHeight !== undefined) {
+          separateTargetHeights.set(paneIndex, userSavedHeight);
+        } else {
+          const desired = inst.paneHeight ?? def?.defaultHeight ?? 170;
+          const maxAllowed = Math.max(105, Math.floor(containerHeight * 0.28));
+          const appliedHeight = Math.min(desired, maxAllowed);
+          separateTargetHeights.set(paneIndex, appliedHeight);
+          paneHeightsRef.current.set(inst.instanceId, appliedHeight);
         }
       }
 
@@ -1532,6 +1556,27 @@ export function useAriesChart(options: UseAriesChartOptions) {
       preMaximizeStretchFactorsRef.current = null;
       maximizedPaneIndexRef.current = null;
       setMaximizedPaneIndex(null);
+    }
+
+    if (
+      anySeparatePaneCreated &&
+      maximizedPaneIndexRef.current === null &&
+      separateTargetHeights.size > 0
+    ) {
+      const panes = chart.panes();
+      const timeAxisAndBorders = 32 + Math.max(0, panes.length - 1);
+      const available = Math.max(280, containerHeight - timeAxisAndBorders);
+      let totalSub = 0;
+      for (const h of separateTargetHeights.values()) totalSub += h;
+      const minMainHeight = Math.max(160, Math.floor(available * 0.35));
+      const maxSubBudget = Math.max(90, available - minMainHeight);
+      const subScale = totalSub > maxSubBudget ? maxSubBudget / totalSub : 1;
+      const mainHeight = Math.max(minMainHeight, available - totalSub * subScale);
+
+      panes[0]?.setStretchFactor(mainHeight);
+      for (const [pIdx, h] of separateTargetHeights.entries()) {
+        panes[pIdx]?.setStretchFactor(Math.max(85, Math.round(h * subScale)));
+      }
     }
 
     syncPanePriceScales(
