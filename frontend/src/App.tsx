@@ -14,6 +14,7 @@ import {
   userScriptToDefinition,
   type AlertRule,
   type AlertTriggerEvent,
+  type AppLanguage,
   type Asset,
   type Candle,
   type ChartPreferences,
@@ -36,6 +37,7 @@ import {
   CandlestickChart,
   Code2,
   Download,
+  Globe,
   List,
   PanelRightClose,
   PanelRightOpen,
@@ -47,6 +49,7 @@ import {
   X,
 } from 'lucide-react';
 import { AriesChart } from './chart/AriesChart';
+import { inferMedianBarIntervalSec } from './chart/drawings/drawingGeometry';
 import { AlertsModal } from './components/AlertsModal';
 import { AriesLogo } from './components/AriesLogo';
 import { DrawingContextBar } from './components/DrawingContextBar';
@@ -55,6 +58,7 @@ import { IndicatorManagerModal } from './components/IndicatorManagerModal';
 import { SymbolSearchModal } from './components/SymbolSearchModal';
 import { UserScriptEditorModal } from './components/UserScriptEditorModal';
 import { WatchlistPanel, type WatchlistQuote } from './components/WatchlistPanel';
+import { I18nProvider, getTranslations } from './i18n/I18nContext';
 import { defaultMarketDataClient } from './market/marketDataClient';
 import { QuantCancelledError, defaultQuantClient } from './quant/quantClient';
 import { defaultSyncClient } from './storage/syncClient';
@@ -86,6 +90,8 @@ export function App(): React.ReactElement {
   const [preferences, setPreferences] = useState<ChartPreferences>(() =>
     createDefaultChartPreferences()
   );
+  const language: AppLanguage = preferences.language === 'es' ? 'es' : 'en';
+  const t = getTranslations(language);
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>(() =>
     createDefaultWatchlistItems()
   );
@@ -579,6 +585,63 @@ export function App(): React.ReactElement {
     void defaultSyncClient.deleteDrawing(id).catch(() => undefined);
   }, []);
 
+  const handleDuplicateDrawing = useCallback(
+    (drawingOrId: DrawingObject | string) => {
+      const source =
+        typeof drawingOrId === 'string'
+          ? symbolDrawings.find((d) => d.id === drawingOrId) ?? null
+          : drawingOrId;
+      if (!source) return;
+
+      const stepSec =
+        candles.length >= 2 ? Math.max(1, inferMedianBarIntervalSec(candles)) : 3600;
+      const timeDelta = source.tool === 'hline' ? 0 : stepSec * 4;
+
+      const avgPrice =
+        source.anchors.length > 0
+          ? source.anchors.reduce((sum, a) => sum + a.price, 0) / source.anchors.length
+          : candles.length > 0
+            ? candles[candles.length - 1]!.close
+            : 100;
+
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = Math.max(0, candles.length - 120); i < candles.length; i++) {
+        const c = candles[i]!;
+        if (c.low < lo) lo = c.low;
+        if (c.high > hi) hi = c.high;
+      }
+      const span = Number.isFinite(hi - lo) && hi > lo ? hi - lo : 0;
+      const magnitude = span > 0 ? span * 0.045 : Math.max(Math.abs(avgPrice) * 0.006, 0.01);
+      const goDown = span > 0 && avgPrice > lo + span * 0.72;
+      const priceDelta = goDown ? -magnitude : magnitude;
+
+      const now = Date.now();
+      const cloneId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `draw-${source.tool}-${crypto.randomUUID().slice(0, 8)}`
+          : `draw-${source.tool}-${now.toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+      const copy: DrawingObject = {
+        ...source,
+        id: cloneId,
+        locked: false,
+        anchors: source.anchors.map((a) => ({
+          time: a.time + timeDelta,
+          price: a.price + priceDelta,
+        })),
+        style: { ...source.style },
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+
+      handleSaveDrawing(copy);
+      setSelectedDrawingId(copy.id);
+    },
+    [symbolDrawings, candles, handleSaveDrawing]
+  );
+
   const handleClearSymbolDrawings = useCallback(() => {
     const idsToRemove = symbolDrawings.map((d) => d.id);
     if (idsToRemove.length === 0) return;
@@ -690,6 +753,21 @@ export function App(): React.ReactElement {
         ...prev,
         activeIndicators: prev.activeIndicators.map((inst) =>
           inst.instanceId === instanceId ? { ...inst, params } : inst
+        ),
+      }));
+    },
+    [updatePreferences]
+  );
+
+  const handleUpdateIndicatorCustomTitle = useCallback(
+    (instanceId: string, customTitle: string) => {
+      const normalized = customTitle.trim() ? customTitle : undefined;
+      updatePreferences((prev) => ({
+        ...prev,
+        activeIndicators: prev.activeIndicators.map((inst) =>
+          inst.instanceId === instanceId
+            ? { ...inst, customTitle: normalized }
+            : inst
         ),
       }));
     },
@@ -829,12 +907,15 @@ export function App(): React.ReactElement {
       }
 
       pushToast({
-        title: 'Script aplicado',
-        body: `"${saved.name}" guardado y activo en el gráfico.`,
+        title: language === 'es' ? 'Script aplicado' : 'Script applied',
+        body:
+          language === 'es'
+            ? `"${saved.name}" guardado y activo en el gráfico.`
+            : `"${saved.name}" saved and active on chart.`,
         tone: 'info',
       });
     },
-    [preferences.activeIndicators, updatePreferences, pushToast]
+    [preferences.activeIndicators, updatePreferences, pushToast, language]
   );
 
   const handleDeleteUserScript = useCallback(
@@ -861,11 +942,14 @@ export function App(): React.ReactElement {
     link.click();
     URL.revokeObjectURL(url);
     pushToast({
-      title: 'Workspace exportado',
-      body: 'Descarga de copia JSON completada.',
+      title: language === 'es' ? 'Workspace exportado' : 'Workspace exported',
+      body:
+        language === 'es'
+          ? 'Descarga de copia JSON completada.'
+          : 'JSON backup download complete.',
       tone: 'info',
     });
-  }, [pushToast]);
+  }, [pushToast, language]);
 
   const handleImportJsonFile = useCallback(
     async (ev: React.ChangeEvent<HTMLInputElement>) => {
@@ -877,19 +961,27 @@ export function App(): React.ReactElement {
         const imported = await defaultSyncClient.importJson(raw);
         applySnapshotToState(imported);
         pushToast({
-          title: 'Workspace importado',
-          body: `${imported.drawings.length} dibujos, ${imported.watchlist.length} activos y ${imported.userScripts.length} scripts restaurados.`,
+          title: language === 'es' ? 'Workspace importado' : 'Workspace imported',
+          body:
+            language === 'es'
+              ? `${imported.drawings.length} dibujos, ${imported.watchlist.length} activos y ${imported.userScripts.length} scripts restaurados.`
+              : `Restored ${imported.drawings.length} drawings, ${imported.watchlist.length} symbols, and ${imported.userScripts.length} scripts.`,
           tone: 'info',
         });
       } catch (err) {
         pushToast({
-          title: 'Error al importar JSON',
-          body: err instanceof Error ? err.message : 'Archivo inválido',
+          title: language === 'es' ? 'Error al importar JSON' : 'JSON import error',
+          body:
+            err instanceof Error
+              ? err.message
+              : language === 'es'
+                ? 'Archivo inválido'
+                : 'Invalid file',
           tone: 'error',
         });
       }
     },
-    [applySnapshotToState, pushToast]
+    [applySnapshotToState, pushToast, language]
   );
 
   const unreadAlertsCount = useMemo(
@@ -901,6 +993,7 @@ export function App(): React.ReactElement {
     candles.length > 0 ? candles[candles.length - 1]!.close : null;
 
   return (
+    <I18nProvider language={language}>
     <div className="h-[100dvh] w-full bg-[#0B0E14] text-[#E6EDF3] flex flex-col overflow-hidden">
       {/* Hidden Import JSON input */}
       <input
@@ -913,10 +1006,10 @@ export function App(): React.ReactElement {
       />
 
       {/* TOP HEADER BAR */}
-      <header className="h-12 shrink-0 bg-[#131722] border-b border-[#2A2E39] px-2 sm:px-3 flex items-center justify-between gap-2 min-w-0">
+      <header className="h-12 shrink-0 bg-[#131722] border-b border-[#2A2E39] px-1.5 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
         {/* Left: Brand + Symbol Search + Timeframes */}
-        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <div className="flex items-center gap-1.5 shrink-0 pr-1">
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 overflow-x-auto">
+          <div className="flex items-center gap-1.5 shrink-0 pr-0.5 sm:pr-1">
             <AriesLogo size={24} />
             <span className="hidden sm:inline font-bold tracking-tight text-sm text-[#E6EDF3]">
               {ARIES_APP_NAME}
@@ -926,11 +1019,11 @@ export function App(): React.ReactElement {
           <button
             type="button"
             data-testid="open-symbol-search-btn"
-            aria-label={`Buscar símbolo (actual ${activeAsset.symbol})`}
+            aria-label={t.searchSymbolAria(activeAsset.symbol)}
             onClick={() => setSearchOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-xs font-semibold text-[#E6EDF3] shrink-0 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 sm:gap-1.5 px-1.5 sm:px-2.5 py-1 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[11px] sm:text-xs font-semibold text-[#E6EDF3] shrink-0 transition-colors cursor-pointer"
           >
-            <Search className="w-3.5 h-3.5 text-[#2962FF]" />
+            <Search className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#2962FF]" />
             <span>{activeAsset.symbol}</span>
           </button>
 
@@ -961,7 +1054,7 @@ export function App(): React.ReactElement {
 
           <select
             data-testid="tf-select-mobile"
-            aria-label="Temporalidad"
+            aria-label={t.timeframeLabel}
             value={preferences.timeframe}
             onChange={(e) =>
               updatePreferences((p) => ({
@@ -969,7 +1062,7 @@ export function App(): React.ReactElement {
                 timeframe: e.target.value as Timeframe,
               }))
             }
-            className="md:hidden px-2 py-1 rounded bg-[#1E222D] border border-[#2A2E39] text-xs font-medium text-[#E6EDF3] tabular-nums"
+            className="md:hidden px-1 sm:px-2 py-1 rounded bg-[#1E222D] border border-[#2A2E39] text-[11px] sm:text-xs font-medium text-[#E6EDF3] tabular-nums shrink-0"
           >
             {SUPPORTED_TIMEFRAMES.map((tf) => (
               <option key={tf} value={tf}>
@@ -978,13 +1071,13 @@ export function App(): React.ReactElement {
             ))}
           </select>
 
-          {/* Series Mode Selector: Velas / Heikin Ashi / Línea */}
+          {/* Series Mode Selector: Candles / Heikin Ashi / Line */}
           <div className="hidden xl:flex items-center bg-[#0B0E14] rounded border border-[#2A2E39] p-0.5">
             {(
               [
-                { mode: 'candles', label: 'Velas', icon: CandlestickChart },
-                { mode: 'heikin-ashi', label: 'Heikin Ashi', icon: CandlestickChart },
-                { mode: 'line', label: 'Línea', icon: TrendingUp },
+                { mode: 'candles', label: t.candles, icon: CandlestickChart },
+                { mode: 'heikin-ashi', label: t.heikinAshi, icon: CandlestickChart },
+                { mode: 'line', label: t.line, icon: TrendingUp },
               ] as const
             ).map(({ mode, label }) => {
               const active = preferences.seriesMode === mode;
@@ -1011,7 +1104,7 @@ export function App(): React.ReactElement {
 
           <select
             data-testid="series-mode-select"
-            aria-label="Tipo de gráfico"
+            aria-label={t.candles}
             value={preferences.seriesMode}
             onChange={(e) =>
               updatePreferences((p) => ({
@@ -1019,18 +1112,18 @@ export function App(): React.ReactElement {
                 seriesMode: e.target.value as ChartSeriesMode,
               }))
             }
-            className="xl:hidden px-1.5 py-1 rounded bg-[#1E222D] border border-[#2A2E39] text-[11px] text-[#E6EDF3] max-w-[92px]"
+            className="xl:hidden px-1 py-1 rounded bg-[#1E222D] border border-[#2A2E39] text-[11px] text-[#E6EDF3] max-w-[66px] sm:max-w-[90px] shrink-0"
           >
-            <option value="candles">Velas</option>
-            <option value="heikin-ashi">Heikin Ashi</option>
-            <option value="line">Línea</option>
+            <option value="candles">{t.candles}</option>
+            <option value="heikin-ashi">{t.heikinAshi}</option>
+            <option value="line">{t.line}</option>
           </select>
 
           {/* Normal / Log Scale Toggle */}
           <button
             type="button"
             data-testid="scale-toggle-btn"
-            aria-label="Alternar escala Normal o Logarítmica"
+            aria-label={t.toggleScaleTitle}
             aria-pressed={preferences.priceScaleMode === 'logarithmic'}
             onClick={() =>
               updatePreferences((p) => ({
@@ -1039,39 +1132,39 @@ export function App(): React.ReactElement {
                   p.priceScaleMode === 'logarithmic' ? 'normal' : 'logarithmic',
               }))
             }
-            className={`px-2 py-1 rounded text-[11px] font-semibold border shrink-0 transition-colors cursor-pointer ${
+            className={`px-1.5 sm:px-2 py-1 rounded text-[11px] font-semibold border shrink-0 transition-colors cursor-pointer ${
               preferences.priceScaleMode === 'logarithmic'
                 ? 'bg-[#2962FF]/20 border-[#2962FF] text-[#E6EDF3]'
                 : 'bg-[#1E222D] border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3]'
             }`}
           >
-            {preferences.priceScaleMode === 'logarithmic' ? 'Log' : 'Normal'}
+            {preferences.priceScaleMode === 'logarithmic' ? t.logScale : t.normalScale}
           </button>
 
           {/* Vertical Auto-Scale Toggle (OFF by default) */}
           <button
             type="button"
             data-testid="autoscale-toggle-btn"
-            aria-label="Alternar autoajuste vertical del precio"
+            aria-label={t.autoScaleTitle}
             aria-pressed={Boolean(preferences.autoScaleEnabled)}
-            title="Autoajuste vertical (desactivado por defecto para zoom libre)"
+            title={t.autoScaleTitle}
             onClick={() =>
               updatePreferences((p) => ({
                 ...p,
                 autoScaleEnabled: !Boolean(p.autoScaleEnabled),
               }))
             }
-            className={`px-2 py-1 rounded text-[11px] font-semibold border shrink-0 transition-colors cursor-pointer ${
+            className={`px-1.5 sm:px-2 py-1 rounded text-[11px] font-semibold border shrink-0 transition-colors cursor-pointer ${
               preferences.autoScaleEnabled
                 ? 'bg-[#2962FF]/20 border-[#2962FF] text-[#E6EDF3]'
                 : 'bg-[#1E222D] border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3]'
             }`}
           >
-            Auto
+            {t.autoBtn}
           </button>
         </div>
 
-        {/* Right: Indicators, Scripts, Alerts, JSON, Watchlist */}
+        {/* Right: Indicators, Scripts, Alerts, Language, JSON, Watchlist */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
@@ -1083,7 +1176,7 @@ export function App(): React.ReactElement {
             className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-[#2962FF]" />
-            <span>Indicadores</span>
+            <span>{t.indicators}</span>
             {preferences.activeIndicators.length > 0 && (
               <span className="px-1 rounded bg-[#2962FF]/20 text-[#2962FF] text-[10px] tabular-nums">
                 {preferences.activeIndicators.length}
@@ -1098,18 +1191,18 @@ export function App(): React.ReactElement {
             className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
           >
             <Code2 className="w-3.5 h-3.5 text-[#2962FF]" />
-            <span>Scripts</span>
+            <span>{t.scripts}</span>
           </button>
 
           <button
             type="button"
             data-testid="open-alerts-btn"
-            aria-label="Centro de alertas"
+            aria-label={t.alertsCenterTitle}
             onClick={() => setAlertsModalOpen(true)}
             className="hidden lg:inline-flex relative items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
           >
             <Bell className="w-3.5 h-3.5 text-[#2962FF]" />
-            <span>Alertas</span>
+            <span>{t.alerts}</span>
             {unreadAlertsCount > 0 && (
               <span
                 data-testid="alerts-unread-badge"
@@ -1120,12 +1213,30 @@ export function App(): React.ReactElement {
             )}
           </button>
 
+          {/* Language Switcher (EN / ES) */}
+          <button
+            type="button"
+            data-testid="language-toggle-btn"
+            aria-label={t.switchLanguageTitle}
+            title={t.switchLanguageTitle}
+            onClick={() =>
+              updatePreferences((p) => ({
+                ...p,
+                language: p.language === 'es' ? 'en' : 'es',
+              }))
+            }
+            className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-1 rounded text-[11px] font-semibold bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] shrink-0 cursor-pointer"
+          >
+            <Globe className="hidden sm:block w-3 h-3 text-[#2962FF]" />
+            <span>{t.languageLabel}</span>
+          </button>
+
           <div className="hidden lg:flex items-center gap-1 border-l border-[#2A2E39] pl-1.5">
             <button
               type="button"
               data-testid="export-json-btn"
-              title="Exportar workspace JSON"
-              aria-label="Exportar JSON"
+              title={t.exportJson}
+              aria-label={t.exportJson}
               onClick={() => void handleExportJson()}
               className="p-1.5 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
             >
@@ -1134,8 +1245,8 @@ export function App(): React.ReactElement {
             <button
               type="button"
               data-testid="import-json-btn"
-              title="Importar workspace JSON"
-              aria-label="Importar JSON"
+              title={t.importJson}
+              aria-label={t.importJson}
               onClick={() => importInputRef.current?.click()}
               className="p-1.5 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
             >
@@ -1146,7 +1257,7 @@ export function App(): React.ReactElement {
           <button
             type="button"
             data-testid="toggle-watchlist-btn"
-            aria-label="Mostrar u ocultar Watchlist"
+            aria-label={t.toggleWatchlist}
             aria-pressed={preferences.watchlistOpen}
             onClick={() =>
               updatePreferences((p) => ({
@@ -1227,6 +1338,7 @@ export function App(): React.ReactElement {
             onSelectDrawing={setSelectedDrawingId}
             onSaveDrawing={handleSaveDrawing}
             onDeleteDrawing={handleDeleteDrawing}
+            onDuplicateDrawing={handleDuplicateDrawing}
             onActiveToolComplete={() => setActiveTool(null)}
             onToggleIndicatorVisibility={handleToggleIndicatorVisibility}
             onEditIndicator={(instanceId) => {
@@ -1249,6 +1361,7 @@ export function App(): React.ReactElement {
                 drawing={selectedDrawing}
                 onUpdateDrawing={handleSaveDrawing}
                 onEditText={(d) => editTextTriggerRef.current?.(d)}
+                onDuplicate={(d) => handleDuplicateDrawing(d)}
                 onDelete={handleDeleteDrawing}
               />
             </div>
@@ -1261,11 +1374,11 @@ export function App(): React.ReactElement {
               className="absolute top-2 right-16 z-20 flex items-center gap-2 px-2.5 py-1 rounded bg-[#2962FF]/90 text-white text-[11px] font-medium shadow"
             >
               <span>
-                Herramienta: <strong className="uppercase">{activeTool}</strong>
+                {t.toolHintPrefix} <strong className="uppercase">{activeTool}</strong>
               </span>
               <button
                 type="button"
-                aria-label="Cancelar herramienta"
+                aria-label={t.cancelTool}
                 onClick={() => setActiveTool(null)}
                 className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
               >
@@ -1310,7 +1423,7 @@ export function App(): React.ReactElement {
           }`}
         >
           <List className="w-4 h-4" />
-          <span>Watchlist</span>
+          <span>{t.mobileWatchlist}</span>
         </button>
 
         <button
@@ -1326,7 +1439,7 @@ export function App(): React.ReactElement {
           }`}
         >
           <PencilRuler className="w-4 h-4" />
-          <span>Dibujos</span>
+          <span>{t.mobileDrawings}</span>
         </button>
 
         <button
@@ -1340,7 +1453,7 @@ export function App(): React.ReactElement {
           className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] text-[#8B949E]"
         >
           <SlidersHorizontal className="w-4 h-4" />
-          <span>Indicadores</span>
+          <span>{t.mobileIndicators}</span>
         </button>
 
         <button
@@ -1353,7 +1466,7 @@ export function App(): React.ReactElement {
           className="relative flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] text-[#8B949E]"
         >
           <Bell className="w-4 h-4" />
-          <span>Alertas</span>
+          <span>{t.mobileAlerts}</span>
           {unreadAlertsCount > 0 && (
             <span className="absolute top-0.5 right-1.5 w-2 h-2 rounded-full bg-[#F44336]" />
           )}
@@ -1369,7 +1482,7 @@ export function App(): React.ReactElement {
           className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] text-[#8B949E]"
         >
           <Code2 className="w-4 h-4" />
-          <span>Scripts</span>
+          <span>{t.mobileScripts}</span>
         </button>
       </nav>
 
@@ -1386,13 +1499,13 @@ export function App(): React.ReactElement {
           >
             <div className="px-4 py-2.5 border-b border-[#2A2E39] flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-[#E6EDF3]">
-                {mobileDrawer === 'watchlist' ? 'Watchlist' : 'Herramientas de Dibujo'}
+                {mobileDrawer === 'watchlist' ? t.watchlistTitle : t.mobileDrawings}
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void handleExportJson()}
-                  aria-label="Exportar JSON"
+                  aria-label={t.exportJson}
                   className="p-1 rounded bg-[#1E222D] text-[#8B949E]"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1400,7 +1513,7 @@ export function App(): React.ReactElement {
                 <button
                   type="button"
                   onClick={() => importInputRef.current?.click()}
-                  aria-label="Importar JSON"
+                  aria-label={t.importJson}
                   className="p-1 rounded bg-[#1E222D] text-[#8B949E]"
                 >
                   <Upload className="w-3.5 h-3.5" />
@@ -1493,6 +1606,7 @@ export function App(): React.ReactElement {
         onSelectEditingInstance={setEditingIndicatorInstanceId}
         onAddIndicator={handleAddIndicator}
         onUpdateParams={handleUpdateIndicatorParams}
+        onUpdateCustomTitle={handleUpdateIndicatorCustomTitle}
         onToggleVisibility={handleToggleIndicatorVisibility}
         onMoveIndicator={handleMoveIndicator}
         onMergeIndicator={handleMergeIndicator}
@@ -1530,7 +1644,7 @@ export function App(): React.ReactElement {
           const saved = await defaultSyncClient.saveAlert(rule);
           setAlerts((prev) => [saved, ...prev]);
           pushToast({
-            title: 'Alerta creada',
+            title: language === 'es' ? 'Alerta creada' : 'Alert created',
             body: `${saved.name} (${saved.symbol} · ${saved.timeframe})`,
             tone: 'info',
           });
@@ -1593,6 +1707,7 @@ export function App(): React.ReactElement {
         </div>
       )}
     </div>
+    </I18nProvider>
   );
 }
 

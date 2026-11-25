@@ -155,6 +155,7 @@ export interface UseAriesChartOptions {
   onSelectDrawing: (id: string | null) => void;
   onSaveDrawing: (drawing: DrawingObject) => void;
   onDeleteDrawing?: (id: string) => void;
+  onDuplicateDrawing?: (id: string) => void;
   onActiveToolComplete?: () => void;
   onToggleChartFullscreen?: () => void;
 }
@@ -402,6 +403,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     onSelectDrawing,
     onSaveDrawing,
     onDeleteDrawing,
+    onDuplicateDrawing,
     onActiveToolComplete,
     onToggleChartFullscreen,
   } = options;
@@ -453,6 +455,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     onSelectDrawing,
     onSaveDrawing,
     onDeleteDrawing,
+    onDuplicateDrawing,
     onActiveToolComplete,
     onToggleChartFullscreen,
   });
@@ -474,6 +477,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     onSelectDrawing,
     onSaveDrawing,
     onDeleteDrawing,
+    onDuplicateDrawing,
     onActiveToolComplete,
     onToggleChartFullscreen,
   };
@@ -599,7 +603,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
       nextIndLegends.push({
         instanceId: inst.instanceId,
         indicatorId: inst.indicatorId,
-        title: def?.shortName ?? def?.name ?? inst.indicatorId,
+        title: inst.customTitle?.trim() || def?.shortName || def?.name || inst.indicatorId,
         pane: def?.pane ?? 'separate',
         paneIndex: mounted?.paneIndex ?? 0,
         visible: inst.visible,
@@ -2194,6 +2198,14 @@ export function useAriesChart(options: UseAriesChartOptions) {
         cancelInteraction();
         setTextDraft(null);
         latestRef.current.onSelectDrawing(null);
+        return;
+      }
+
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'd') {
+        const selId = latestRef.current.selectedDrawingId;
+        if (!selId) return;
+        ev.preventDefault();
+        latestRef.current.onDuplicateDrawing?.(selId);
         return;
       }
 

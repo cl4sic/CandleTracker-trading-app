@@ -384,13 +384,13 @@ test.describe('Aries End-to-End Verification Suite', () => {
     expect(adxRealInitial).toBeGreaterThan(0);
     expect(Math.abs(adxVisualInitial - adxRealInitial * 2.0)).toBeLessThanOrEqual(0.05);
 
-    // Verify ML RSI + Div [BackQuant] legend also renders computed values
+    // Verify Cluster RSI legend also renders computed values
     const mlRsiPlotEl = page.getByTestId('legend-item-ml-rsi-backquant-rsi');
     await expect(mlRsiPlotEl).toBeVisible();
     await expect
       .poll(async () => {
         const text = (await mlRsiPlotEl.textContent()) ?? '';
-        return !text.includes('—') && /ML RSI:\s*\d/.test(text);
+        return !text.includes('—') && /Cluster RSI:\s*\d/.test(text);
       })
       .toBe(true);
 
@@ -464,8 +464,8 @@ test.describe('Aries End-to-End Verification Suite', () => {
 
     await expect(aoPaneLegend).toHaveAttribute('data-price-scale-side', 'right');
     await expect(mlRsiPaneLegend).toHaveAttribute('data-price-scale-side', 'left');
-    await expect(page.getByTestId(`pane-axis-badge-${aoInstanceId}`)).toHaveText('Der');
-    await expect(page.getByTestId(`pane-axis-badge-${mlInstanceId}`)).toHaveText('Izq');
+    await expect(page.getByTestId(`pane-axis-badge-${aoInstanceId}`)).toHaveText('Right');
+    await expect(page.getByTestId(`pane-axis-badge-${mlInstanceId}`)).toHaveText('Left');
 
     const mergedPaneGroups = await page.evaluate(() => {
       return document.querySelectorAll('[data-testid^="pane-legends-group-"]').length;
@@ -741,6 +741,16 @@ test.describe('Aries End-to-End Verification Suite', () => {
       ignoreCase: true,
     });
 
+    // Duplicate the selected trendline via context bar button and verify persistence
+    await page.getByTestId('drawing-duplicate-btn').click();
+    await expect
+      .poll(async () => {
+        const res = await request.get('/api/storage/drawings?symbol=BTCUSDT');
+        const list = (await res.json()) as Array<{ tool: string; deletedAt: number | null }>;
+        return list.filter((d) => d.deletedAt === null && d.tool === 'trendline').length;
+      })
+      .toBe(2);
+
     monitor.assertZeroErrors();
   });
 
@@ -832,11 +842,11 @@ test.describe('Aries End-to-End Verification Suite', () => {
     await expect(createdRuleRow).toBeVisible();
 
     const toggleBtn = createdRuleRow.locator('[data-testid^="alert-toggle-"]');
-    await expect(toggleBtn).toHaveText('Activa');
+    await expect(toggleBtn).toHaveText('Active');
     await toggleBtn.click();
-    await expect(toggleBtn).toHaveText('Pausada');
+    await expect(toggleBtn).toHaveText('Paused');
     await toggleBtn.click();
-    await expect(toggleBtn).toHaveText('Activa');
+    await expect(toggleBtn).toHaveText('Active');
     await page.getByTestId('alerts-modal-close').click();
 
     // 5d. Custom UserScript editor: validate, save, apply to chart, persist on reload
@@ -917,6 +927,32 @@ test.describe('Aries End-to-End Verification Suite', () => {
         .locator('[data-testid^="alert-rule-"]')
         .filter({ hasText: 'E2E BTC Alerta' })
     ).toBeVisible();
+    await page.getByTestId('alerts-modal-close').click();
+
+    // 5e. Multi-language support: English by default -> switch to Spanish -> persist -> restore English
+    const langBtn = page.getByTestId('language-toggle-btn');
+    await expect(langBtn).toContainText('EN');
+    if (isMobile) {
+      await expect(page.getByTestId('mobile-tab-indicators')).toContainText('Indicators');
+    } else {
+      await expect(page.getByTestId('open-indicators-btn')).toContainText('Indicators');
+    }
+
+    const langSyncPromise = page.waitForResponse(
+      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
+    );
+    await langBtn.click();
+    await langSyncPromise;
+    await expect(langBtn).toContainText('ES');
+    if (isMobile) {
+      await expect(page.getByTestId('mobile-tab-indicators')).toContainText('Indicadores');
+    } else {
+      await expect(page.getByTestId('open-indicators-btn')).toContainText('Indicadores');
+    }
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+    await expect(page.getByTestId('language-toggle-btn')).toContainText('ES');
 
     monitor.assertZeroErrors();
   });

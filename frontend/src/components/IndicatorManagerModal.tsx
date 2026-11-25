@@ -19,6 +19,7 @@ import {
   type IndicatorInputSchema,
   type IndicatorInstanceConfig,
 } from '@aries/shared';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface IndicatorManagerModalProps {
   open: boolean;
@@ -32,6 +33,7 @@ export interface IndicatorManagerModalProps {
     instanceId: string,
     params: Record<string, number | boolean | string>
   ) => void;
+  onUpdateCustomTitle?: (instanceId: string, customTitle: string) => void;
   onToggleVisibility: (instanceId: string) => void;
   onMoveIndicator: (instanceId: string, direction: 'up' | 'down') => void;
   onMergeIndicator: (instanceId: string, targetHostInstanceId: string | null) => void;
@@ -143,6 +145,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
   onSelectEditingInstance,
   onAddIndicator,
   onUpdateParams,
+  onUpdateCustomTitle,
   onToggleVisibility,
   onMoveIndicator,
   onMergeIndicator,
@@ -150,6 +153,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
   onRemoveIndicator,
   onOpenScriptsEditor,
 }) => {
+  const { t } = useI18n();
   const defById = useMemo(
     () => new Map(definitions.map((d) => [d.id, d])),
     [definitions]
@@ -170,7 +174,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
   const groupedInputs = new Map<string, IndicatorInputSchema[]>();
   if (editingDefinition) {
     for (const input of editingDefinition.inputs) {
-      const groupName = input.group ?? 'Parámetros Generales';
+      const groupName = input.group ?? t.generalParamsGroup;
       const arr = groupedInputs.get(groupName) ?? [];
       arr.push(input);
       groupedInputs.set(groupName, arr);
@@ -207,14 +211,14 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                 </button>
                 <SlidersHorizontal className="w-4 h-4 text-[#2962FF] shrink-0" />
                 <span className="font-semibold text-sm text-[#E6EDF3] truncate">
-                  Parámetros: {editingDefinition.shortName}
+                  {t.parametersTitle(editingInstance.customTitle?.trim() || editingDefinition.shortName)}
                 </span>
               </>
             ) : (
               <>
                 <SlidersHorizontal className="w-4 h-4 text-[#2962FF] shrink-0" />
                 <span className="font-semibold text-sm text-[#E6EDF3]">
-                  Indicadores y Scripts
+                  {t.indicatorsModalTitle}
                 </span>
               </>
             )}
@@ -232,13 +236,13 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
               >
                 <Code2 className="w-3.5 h-3.5 text-[#2962FF]" />
-                <span>Editor Scripts</span>
+                <span>{t.scriptsEditorBtn}</span>
               </button>
             )}
             <button
               type="button"
               data-testid="indicators-modal-close"
-              aria-label="Cerrar gestor de indicadores"
+              aria-label={t.indicatorsModalTitle}
               onClick={onClose}
               className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
             >
@@ -254,9 +258,27 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
               <p className="text-xs text-[#8B949E]">{editingDefinition.description}</p>
             )}
 
+            {onUpdateCustomTitle && (
+              <div className="rounded-lg bg-[#1E222D]/60 border border-[#2A2E39] p-3 space-y-1.5">
+                <label className="text-xs font-medium text-[#E6EDF3] block">
+                  {t.displayNameLabel}
+                </label>
+                <input
+                  type="text"
+                  data-testid="indicator-custom-title-input"
+                  value={editingInstance.customTitle ?? ''}
+                  placeholder={editingDefinition.shortName || t.displayNamePlaceholder}
+                  onChange={(e) =>
+                    onUpdateCustomTitle(editingInstance.instanceId, e.target.value)
+                  }
+                  className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
+                />
+              </div>
+            )}
+
             {editingDefinition.inputs.length === 0 ? (
               <div className="p-4 rounded bg-[#1E222D] border border-[#2A2E39] text-xs text-[#8B949E]">
-                Este indicador no define parámetros editables.
+                {t.noEditableParams}
               </div>
             ) : (
               Array.from(groupedInputs.entries()).map(([groupName, inputs]) => (
@@ -312,7 +334,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>Restablecer valores por defecto</span>
+                <span>{t.resetDefaultsBtn}</span>
               </button>
 
               <button
@@ -321,7 +343,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                 onClick={onClose}
                 className="px-3.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white cursor-pointer"
               >
-                Listo
+                {t.doneBtn}
               </button>
             </div>
           </div>
@@ -331,7 +353,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
             {activeInstances.length > 0 && (
               <section className="space-y-2">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-                  Activos en el gráfico ({activeInstances.length})
+                  {t.activeIndicatorsHeading(activeInstances.length)}
                 </h3>
                 <div className="space-y-1.5">
                   {activeInstances.map((inst, idx) => {
@@ -359,21 +381,21 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-semibold text-[#E6EDF3] truncate">
-                              {def?.name ?? inst.indicatorId}
+                              {inst.customTitle?.trim() || def?.name || inst.indicatorId}
                             </span>
                             <span className="text-[10px] uppercase px-1.5 py-0.2 rounded bg-[#0B0E14] text-[#8B949E] border border-[#2A2E39]">
                               {def?.pane === 'overlay'
-                                ? 'Overlay'
+                                ? t.overlayTag
                                 : inst.mergedIntoInstanceId
-                                  ? 'Solapado'
-                                  : 'Panel'}
+                                  ? t.mergedTag
+                                  : t.paneTag}
                             </span>
                           </div>
                           {isSeparate && hostCandidates.length > 0 && (
                             <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
                               <select
                                 data-testid={`merge-indicator-${inst.instanceId}`}
-                                aria-label={`Ubicación de panel para ${def?.shortName ?? inst.indicatorId}`}
+                                aria-label={`${def?.shortName ?? inst.indicatorId}`}
                                 value={inst.mergedIntoInstanceId ?? ''}
                                 onChange={(e) =>
                                   onMergeIndicator(
@@ -383,12 +405,12 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                                 }
                                 className="px-2 py-0.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-[11px] text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
                               >
-                                <option value="">Panel propio (eje Der)</option>
+                                <option value="">{t.ownPaneOption}</option>
                                 {hostCandidates.map((host) => {
                                   const hostDef = defById.get(host.indicatorId);
                                   return (
                                     <option key={host.instanceId} value={host.instanceId}>
-                                      Solapar en: {hostDef?.shortName ?? host.indicatorId}
+                                      {t.overlapOption(host.customTitle?.trim() || hostDef?.shortName || host.indicatorId)}
                                     </option>
                                   );
                                 })}
@@ -397,10 +419,10 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                                 type="button"
                                 data-testid={`toggle-scale-side-${inst.instanceId}`}
                                 onClick={() => onToggleIndicatorScaleSide(inst.instanceId)}
-                                title="Alternar eje Izquierdo / Derecho"
+                                title={t.flipScaleSideTitle}
                                 className="px-1.5 py-0.5 rounded bg-[#0B0E14] hover:bg-[#131722] border border-[#2A2E39] text-[10px] text-[#8AB4F8] cursor-pointer"
                               >
-                                Eje: {scaleSide === 'left' ? 'Izq' : 'Der'}
+                                {t.axisPrefix} {scaleSide === 'left' ? t.leftShort : t.rightShort}
                               </button>
                             </div>
                           )}
@@ -411,7 +433,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                             type="button"
                             onClick={() => onToggleVisibility(inst.instanceId)}
                             className="p-1.5 rounded hover:bg-[#131722] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
-                            title={inst.visible ? 'Ocultar' : 'Mostrar'}
+                            title={inst.visible ? t.hideIndicator : t.showIndicator}
                           >
                             {inst.visible ? (
                               <Eye className="w-3.5 h-3.5" />
@@ -424,7 +446,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                             data-testid={`active-indicator-config-${inst.instanceId}`}
                             onClick={() => onSelectEditingInstance(inst.instanceId)}
                             className="p-1.5 rounded hover:bg-[#131722] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
-                            title="Configurar parámetros"
+                            title={t.parameters}
                           >
                             <Settings className="w-3.5 h-3.5" />
                           </button>
@@ -433,7 +455,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                             disabled={idx === 0}
                             onClick={() => onMoveIndicator(inst.instanceId, 'up')}
                             className="p-1.5 rounded hover:bg-[#131722] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 cursor-pointer"
-                            title="Subir"
+                            title={t.moveUp}
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
                           </button>
@@ -442,7 +464,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                             disabled={idx === activeInstances.length - 1}
                             onClick={() => onMoveIndicator(inst.instanceId, 'down')}
                             className="p-1.5 rounded hover:bg-[#131722] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 cursor-pointer"
-                            title="Bajar"
+                            title={t.moveDown}
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
                           </button>
@@ -465,7 +487,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
             {/* Built-in Indicators */}
             <section className="space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-                Indicadores Cuantitativos y Estándar
+                {t.builtInSectionHeading}
               </h3>
               <div className="space-y-2">
                 {builtInDefs.map((def) => (
@@ -480,7 +502,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                           {def.name}
                         </span>
                         <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#0B0E14] border border-[#2A2E39] text-[#8B949E]">
-                          {def.pane === 'overlay' ? 'Precio' : 'Subpanel'}
+                          {def.pane === 'overlay' ? t.priceTag : t.subpaneTag}
                         </span>
                       </div>
                       {def.description && (
@@ -497,7 +519,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white shrink-0 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Añadir</span>
+                      <span>{t.addBtn}</span>
                     </button>
                   </div>
                 ))}
@@ -508,7 +530,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
             <section className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-                  Mis Scripts TypeScript ({customDefs.length})
+                  {t.customScriptsSectionHeading(customDefs.length)}
                 </h3>
                 <button
                   type="button"
@@ -518,12 +540,12 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                   }}
                   className="text-xs text-[#2962FF] hover:underline cursor-pointer"
                 >
-                  + Crear o editar scripts
+                  {t.createOrEditScripts}
                 </button>
               </div>
               {customDefs.length === 0 ? (
                 <div className="px-3 py-3 rounded-lg bg-[#0B0E14]/60 border border-dashed border-[#2A2E39] text-xs text-[#8B949E]">
-                  Aún no tienes scripts propios guardados. Abre el Editor de Scripts para crear indicadores en TypeScript con las primitivas de Aries.
+                  {t.noCustomScriptsHint}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -542,7 +564,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                             Custom TS
                           </span>
                           <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#0B0E14] border border-[#2A2E39] text-[#8B949E]">
-                            {def.pane === 'overlay' ? 'Overlay' : 'Subpanel'}
+                            {def.pane === 'overlay' ? t.overlayTag : t.subpaneTag}
                           </span>
                         </div>
                         {def.description && (
@@ -558,7 +580,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white shrink-0 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>Añadir</span>
+                        <span>{t.addBtn}</span>
                       </button>
                     </div>
                   ))}

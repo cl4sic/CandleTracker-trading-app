@@ -5,6 +5,7 @@ import {
   createDebouncedSymbolSearch,
   defaultMarketDataClient,
 } from '../market/marketDataClient';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface SymbolSearchModalProps {
   open: boolean;
@@ -21,6 +22,7 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
   onSelectSymbol,
   onToggleWatchlist,
 }) => {
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SymbolSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -102,8 +104,8 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
             ref={inputRef}
             type="text"
             data-testid="symbol-search-input"
-            aria-label="Buscar ticker cripto, índice o materia prima"
-            placeholder="Buscar símbolo (ej. ETHUSDT, SOLUSDT, GOLD, USOIL, NASDAQ, NVDA)..."
+            aria-label={t.searchPlaceholder}
+            placeholder={t.searchPlaceholder}
             value={query}
             onChange={(e) => handleQueryChange(e.target.value)}
             onKeyDown={(e) => {
@@ -118,7 +120,7 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
           <button
             type="button"
             data-testid="symbol-search-close"
-            aria-label="Cerrar buscador"
+            aria-label="Close"
             onClick={onClose}
             className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
           >
@@ -129,7 +131,7 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
         <div className="flex-1 overflow-y-auto divide-y divide-[#2A2E39]/60">
           {loading && results.length === 0 && (
             <div className="p-6 text-center text-xs text-[#8B949E]">
-              Buscando mercados...
+              {t.searchingMarkets}
             </div>
           )}
 
@@ -139,7 +141,7 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
 
           {!loading && !error && results.length === 0 && (
             <div className="p-6 text-center text-xs text-[#8B949E]">
-              No se encontraron símbolos para &ldquo;{query}&rdquo;.
+              {t.noSymbolsFound(query)}
             </div>
           )}
 
@@ -193,7 +195,7 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
                   {inWatchlist ? (
                     <>
                       <Check className="w-3.5 h-3.5" />
-                      <span>En Watchlist</span>
+                      <span>{t.inWatchlist}</span>
                     </>
                   ) : (
                     <>

@@ -23,6 +23,7 @@ import type {
   PriceScaleModeType,
   Timeframe,
 } from '@aries/shared';
+import { useI18n } from '../i18n/I18nContext';
 import { useAriesChart, type IndicatorLegendReadout } from './useAriesChart';
 
 export interface AriesChartProps {
@@ -48,6 +49,7 @@ export interface AriesChartProps {
   onSelectDrawing: (id: string | null) => void;
   onSaveDrawing: (drawing: DrawingObject) => void;
   onDeleteDrawing: (id: string) => void;
+  onDuplicateDrawing?: (id: string) => void;
   onActiveToolComplete?: () => void;
   onToggleIndicatorVisibility: (instanceId: string) => void;
   onEditIndicator: (instanceId: string) => void;
@@ -96,6 +98,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
   onSelectDrawing,
   onSaveDrawing,
   onDeleteDrawing,
+  onDuplicateDrawing,
   onActiveToolComplete,
   onToggleIndicatorVisibility,
   onEditIndicator,
@@ -107,6 +110,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
   onToggleChartFullscreen,
   onRequestEditTextRef,
 }) => {
+  const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const textInputRef = useRef<HTMLInputElement | null>(null);
   const [textInputValue, setTextInputValue] = useState('');
@@ -152,6 +156,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
     onSelectDrawing,
     onSaveDrawing,
     onDeleteDrawing,
+    onDuplicateDrawing,
     onActiveToolComplete,
     onToggleChartFullscreen,
   });
@@ -206,8 +211,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
         <button
           type="button"
           data-testid={`pane-toggle-visibility-${legend.instanceId}`}
-          aria-label={`${legend.visible ? 'Ocultar' : 'Mostrar'} ${legend.title}`}
-          title={legend.visible ? 'Ocultar indicador' : 'Mostrar indicador'}
+          aria-label={`${legend.visible ? t.hideIndicator : t.showIndicator} ${legend.title}`}
+          title={legend.visible ? t.hideIndicator : t.showIndicator}
           onClick={(e) => {
             e.stopPropagation();
             onToggleIndicatorVisibility(legend.instanceId);
@@ -219,8 +224,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
         <button
           type="button"
           data-testid={`pane-settings-${legend.instanceId}`}
-          aria-label={`Configurar ${legend.title}`}
-          title="Parámetros"
+          aria-label={`${t.parameters} ${legend.title}`}
+          title={t.parameters}
           onClick={(e) => {
             e.stopPropagation();
             onEditIndicator(legend.instanceId);
@@ -233,8 +238,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           <button
             type="button"
             data-testid={`pane-quick-merge-${legend.instanceId}`}
-            aria-label={`Solapar ${legend.title} en ${quickMergeTarget.title}`}
-            title={`Solapar con ${quickMergeTarget.title} (eje opuesto)`}
+            aria-label={`${legend.title} -> ${quickMergeTarget.title}`}
+            title={t.overlapWith(quickMergeTarget.title)}
             onClick={(e) => {
               e.stopPropagation();
               onMergeIndicator?.(legend.instanceId, quickMergeTarget.instanceId);
@@ -252,9 +257,9 @@ export const AriesChart: React.FC<AriesChartProps> = ({
             <button
               type="button"
               data-testid={`pane-quick-merge-${legend.instanceId}`}
-              aria-label={`Elegir panel para solapar ${legend.title}`}
+              aria-label={`${t.overlapMenuPrompt} ${legend.title}`}
               aria-expanded={openMergeMenuForId === legend.instanceId}
-              title="Solapar en otro panel..."
+              title={t.overlapMenuPrompt}
               onClick={(e) => {
                 e.stopPropagation();
                 setOpenMergeMenuForId((cur) =>
@@ -271,7 +276,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
                 className="absolute left-0 top-full mt-1 z-30 min-w-[168px] py-1 rounded-md bg-[#131722] border border-[#2A2E39] shadow-xl flex flex-col"
               >
                 <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#8B949E] border-b border-[#2A2E39]/70">
-                  Solapar en panel:
+                  {t.overlapInPanel}
                 </div>
                 {otherHosts.map((host) => (
                   <button
@@ -286,7 +291,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
                     className="w-full text-left px-2.5 py-1.5 text-[11px] text-[#E6EDF3] hover:bg-[#2962FF]/20 hover:text-white cursor-pointer flex items-center justify-between gap-2"
                   >
                     <span className="truncate">{host.title}</span>
-                    <span className="text-[10px] text-[#8AB4F8] shrink-0">Izq</span>
+                    <span className="text-[10px] text-[#8AB4F8] shrink-0">{t.leftShort}</span>
                   </button>
                 ))}
               </div>
@@ -297,15 +302,15 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           <button
             type="button"
             data-testid={`pane-quick-unmerge-${legend.instanceId}`}
-            aria-label={`Separar ${legend.title} a su propio panel`}
-            title="Separar a panel propio"
+            aria-label={`${t.separateToOwnPane} ${legend.title}`}
+            title={t.separateToOwnPane}
             onClick={(e) => {
               e.stopPropagation();
               onMergeIndicator?.(legend.instanceId, null);
             }}
             className="px-1 py-0.5 rounded bg-[#2962FF]/15 hover:bg-[#2962FF]/30 text-[10px] text-[#8AB4F8] transition-colors cursor-pointer"
           >
-            Separar
+            {t.separateBtn}
           </button>
         )}
         {legend.pane === 'separate' && !legend.mergedIntoInstanceId && paneRects.length > 1 && (
@@ -314,13 +319,13 @@ export const AriesChart: React.FC<AriesChartProps> = ({
             data-testid={`pane-maximize-${legend.instanceId}`}
             aria-label={
               maximizedPaneIndex === legend.paneIndex
-                ? `Restaurar panel ${legend.title}`
-                : `Maximizar panel ${legend.title}`
+                ? `${t.restoreNormalTitle} ${legend.title}`
+                : `${t.maximizePaneTitle} ${legend.title}`
             }
             title={
               maximizedPaneIndex === legend.paneIndex
-                ? 'Restaurar vista normal (o doble click)'
-                : 'Pantalla completa del indicador (o doble click)'
+                ? t.restoreNormalTitle
+                : t.maximizePaneTitle
             }
             onClick={(e) => {
               e.stopPropagation();
@@ -341,8 +346,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
               type="button"
               disabled={sepIdx === 0}
               data-testid={`pane-move-up-${legend.instanceId}`}
-              aria-label={`Subir panel ${legend.title}`}
-              title="Subir panel"
+              aria-label={`${t.moveUp} ${legend.title}`}
+              title={t.moveUp}
               onClick={(e) => {
                 e.stopPropagation();
                 onMoveIndicator(legend.instanceId, 'up');
@@ -355,8 +360,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
               type="button"
               disabled={sepIdx === sepTotal - 1}
               data-testid={`pane-move-down-${legend.instanceId}`}
-              aria-label={`Bajar panel ${legend.title}`}
-              title="Bajar panel"
+              aria-label={`${t.moveDown} ${legend.title}`}
+              title={t.moveDown}
               onClick={(e) => {
                 e.stopPropagation();
                 onMoveIndicator(legend.instanceId, 'down');
@@ -370,8 +375,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
         <button
           type="button"
           data-testid={`pane-remove-${legend.instanceId}`}
-          aria-label={`Eliminar ${legend.title}`}
-          title="Eliminar indicador"
+          aria-label={`${t.removeIndicator} ${legend.title}`}
+          title={t.removeIndicator}
           onClick={(e) => {
             e.stopPropagation();
             onRemoveIndicator(legend.instanceId);
@@ -458,8 +463,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           <button
             type="button"
             data-testid="chart-fit-content-btn"
-            aria-label="Ajustar vista del gráfico"
-            title="Ajustar vista"
+            aria-label={t.fitView}
+            title={t.fitView}
             onClick={fitChartContent}
             className="pointer-events-auto p-0.5 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
           >
@@ -469,13 +474,13 @@ export const AriesChart: React.FC<AriesChartProps> = ({
             <button
               type="button"
               data-testid="pane-0-restore-btn"
-              aria-label="Restaurar vista normal"
-              title="Restaurar vista normal (o doble click)"
+              aria-label={t.restoreNormalTitle}
+              title={t.restoreNormalTitle}
               onClick={() => toggleMaximizePane(0)}
               className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2962FF]/20 hover:bg-[#2962FF]/35 text-[#8AB4F8] text-[10px] font-medium cursor-pointer"
             >
               <Minimize2 className="w-3 h-3" />
-              <span>Normal</span>
+              <span>{t.normalViewBtn}</span>
             </button>
           )}
         </div>
@@ -563,19 +568,19 @@ export const AriesChart: React.FC<AriesChartProps> = ({
                       <button
                         type="button"
                         data-testid={`pane-axis-badge-${legend.instanceId}`}
-                        title="Cambiar eje Izquierdo / Derecho"
+                        title={t.flipScaleSideTitle}
                         onClick={(e) => {
                           e.stopPropagation();
                           onToggleIndicatorScaleSide?.(legend.instanceId);
                         }}
                         className="pointer-events-auto text-[10px] px-1 rounded bg-[#2962FF]/20 hover:bg-[#2962FF]/35 text-[#8AB4F8] border border-[#2962FF]/40 cursor-pointer"
                       >
-                        {legend.priceScaleSide === 'left' ? 'Izq' : 'Der'}
+                        {legend.priceScaleSide === 'left' ? t.leftShort : t.rightShort}
                       </button>
                     )}
                     {!legend.visible && (
                       <span className="text-[10px] px-1 rounded bg-[#1E222D] text-[#8B949E]">
-                        Oculto
+                        {t.hiddenBadge}
                       </span>
                     )}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
@@ -623,8 +628,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
             ref={textInputRef}
             type="text"
             data-testid="drawing-text-input"
-            aria-label="Texto de anotación"
-            placeholder="Escribe una nota..."
+            aria-label={t.annotationPlaceholder}
+            placeholder={t.annotationPlaceholder}
             value={textInputValue}
             onChange={(e) => setTextInputValue(e.target.value)}
             onKeyDown={(e) => {
@@ -641,7 +646,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           <button
             type="button"
             data-testid="drawing-text-save"
-            aria-label="Guardar texto"
+            aria-label={t.saveText}
             onClick={() => commitTextDraft(textInputValue)}
             className="p-1.5 rounded bg-[#2962FF] hover:bg-[#1E53E5] text-white cursor-pointer"
           >
@@ -650,7 +655,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           <button
             type="button"
             data-testid="drawing-text-cancel"
-            aria-label="Cancelar texto"
+            aria-label={t.cancelText}
             onClick={() => setTextDraft(null)}
             className="p-1.5 rounded bg-[#131722] hover:bg-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
           >
@@ -667,7 +672,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
         >
           <div className="flex items-center gap-2.5 px-4 py-2.5 rounded-lg bg-[#131722] border border-[#2A2E39] text-xs text-[#E6EDF3]">
             <span className="w-3.5 h-3.5 rounded-full border-2 border-[#2962FF] border-t-transparent animate-spin" />
-            Cargando {symbol} ({timeframe})...
+            {t.loadingSymbol(symbol, timeframe)}
           </div>
         </div>
       )}
@@ -679,7 +684,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
         >
           <div className="max-w-sm rounded-lg bg-[#131722] border border-[#F44336]/50 p-4 text-center space-y-1.5">
             <div className="text-sm font-semibold text-[#EF5350]">
-              No se pudieron cargar los datos de {symbol}
+              {t.loadErrorSymbol(symbol)}
             </div>
             <div className="text-xs text-[#8B949E]">{error}</div>
           </div>

@@ -20,6 +20,7 @@ import {
   type UserScript,
   type UserScriptError,
 } from '@aries/shared';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface UserScriptEditorModalProps {
   open: boolean;
@@ -51,6 +52,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
   onSaveAndApplyScript,
   onDeleteScript,
 }) => {
+  const { t } = useI18n();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<UserScript>(() =>
     createDefaultUserScriptTemplate(makeScriptId())
@@ -91,7 +93,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
     const copy: UserScript = {
       ...draft,
       id: makeScriptId(),
-      name: `${draft.name} (Copia)`,
+      name: `${draft.name} ${t.copySuffix}`,
       inputs: draft.inputs.map((i) => ({ ...i })),
       createdAt: now,
       updatedAt: now,
@@ -209,7 +211,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
           <div className="flex items-center gap-2">
             <Code2 className="w-4 h-4 text-[#2962FF]" />
             <span className="font-semibold text-sm text-[#E6EDF3]">
-              Editor TypeScript de Scripts Propios
+              {t.scriptsModalTitle}
             </span>
           </div>
 
@@ -221,7 +223,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 text-[#2962FF]" />
-              <span>Nuevo</span>
+              <span>{t.newScriptBtn}</span>
             </button>
             <button
               type="button"
@@ -230,7 +232,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
             >
               <Copy className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Duplicar</span>
+              <span className="hidden sm:inline">{t.duplicateBtn}</span>
             </button>
             {selectedId && (
               <button
@@ -243,13 +245,13 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs bg-[#F44336]/15 hover:bg-[#F44336]/25 border border-[#F44336]/40 text-[#EF5350] cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Eliminar</span>
+                <span className="hidden sm:inline">{t.deleteLabel}</span>
               </button>
             )}
             <button
               type="button"
               data-testid="script-modal-close"
-              aria-label="Cerrar editor de scripts"
+              aria-label={t.scriptsModalTitle}
               onClick={onClose}
               className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
             >
@@ -264,7 +266,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
           <aside className="md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-[#2A2E39] bg-[#0B0E14]/60 overflow-x-auto md:overflow-y-auto p-2 flex md:flex-col gap-1.5">
             {scripts.length === 0 ? (
               <div className="text-[11px] text-[#8B949E] px-2 py-1">
-                Sin scripts guardados aún.
+                {t.noSavedScripts}
               </div>
             ) : (
               scripts.map((s) => (
@@ -281,7 +283,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                 >
                   <div className="font-medium truncate">{s.name}</div>
                   <div className="text-[10px] text-[#8B949E] mt-0.5">
-                    {s.pane === 'overlay' ? 'Overlay' : 'Subpanel'} · {s.inputs.length} inputs
+                    {s.pane === 'overlay' ? t.overlayTag : t.subpaneTag} · {s.inputs.length} inputs
                   </div>
                 </button>
               ))
@@ -292,7 +294,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
           <div className="flex-1 min-w-0 flex flex-col min-h-0 p-3 sm:p-4 gap-3 overflow-y-auto">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
               <div className="space-y-1">
-                <label className="text-[11px] text-[#8B949E]">Nombre del Script</label>
+                <label className="text-[11px] text-[#8B949E]">{t.scriptNameLabel}</label>
                 <input
                   type="text"
                   data-testid="script-name-input"
@@ -302,7 +304,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] text-[#8B949E]">Descripción</label>
+                <label className="text-[11px] text-[#8B949E]">{t.scriptDescLabel}</label>
                 <input
                   type="text"
                   data-testid="script-description-input"
@@ -310,12 +312,12 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, description: e.target.value }))
                   }
-                  placeholder="Descripción breve..."
+                  placeholder={t.scriptDescPlaceholder}
                   className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] text-[#8B949E]">Panel de Destino</label>
+                <label className="text-[11px] text-[#8B949E]">{t.targetPaneLabel}</label>
                 <select
                   data-testid="script-pane-select"
                   value={draft.pane}
@@ -327,8 +329,8 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                   }
                   className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
                 >
-                  <option value="overlay">Overlay (sobre precio)</option>
-                  <option value="separate">Subpanel separado</option>
+                  <option value="overlay">{t.paneOverlayOption}</option>
+                  <option value="separate">{t.paneSeparateOption}</option>
                 </select>
               </div>
             </div>
@@ -337,7 +339,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
             <div className="rounded-lg bg-[#0B0E14]/70 border border-[#2A2E39] p-2.5 space-y-2 shrink-0">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-                  Inputs Parametrizables ({draft.inputs.length})
+                  {t.paramInputsHeading(draft.inputs.length)}
                 </span>
                 <button
                   type="button"
@@ -346,7 +348,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
                 >
                   <Plus className="w-3 h-3 text-[#2962FF]" />
-                  <span>Añadir Input</span>
+                  <span>{t.addInputBtn}</span>
                 </button>
               </div>
 
@@ -432,7 +434,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
             <div className="flex-1 min-h-[200px] flex flex-col gap-1">
               <div className="flex items-center justify-between text-[11px] text-[#8B949E]">
                 <span>
-                  Función requerida: <code className="text-[#E6EDF3]">export function compute(ctx, params)</code> (primitivas: <code className="text-[#E6EDF3]">sma, ema, wma, rma, hma, alma, rsi, adx, ao, crossover, crossunder</code>)
+                  {t.requiredFnHint}: <code className="text-[#E6EDF3]">export function compute(ctx, params)</code> (<code className="text-[#E6EDF3]">sma, ema, wma, rma, hma, alma, rsi, adx, ao, crossover, crossunder</code>)
                 </span>
               </div>
               <textarea
@@ -485,7 +487,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#E6EDF3] cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5 text-[#26A69A]" />
-                <span>Validar y Probar</span>
+                <span>{t.validateAndTestBtn}</span>
               </button>
 
               <button
@@ -496,7 +498,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white disabled:opacity-60 cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
-                <span>Guardar y Aplicar al gráfico</span>
+                <span>{t.saveAndApplyBtn}</span>
               </button>
             </div>
           </div>

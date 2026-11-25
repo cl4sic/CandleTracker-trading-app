@@ -1,6 +1,7 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { WatchlistItem } from '@aries/shared';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface WatchlistQuote {
   price: number;
@@ -36,28 +37,29 @@ export const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
   onRemoveItem,
   onOpenSearch,
 }) => {
+  const { t } = useI18n();
   return (
     <div className="flex flex-col h-full bg-[#131722]">
       <div className="h-10 px-3 border-b border-[#2A2E39] flex items-center justify-between shrink-0">
         <span className="text-xs font-semibold uppercase tracking-wider text-[#8B949E]">
-          Watchlist
+          {t.watchlistTitle}
         </span>
         <button
           type="button"
           data-testid="watchlist-add-btn"
-          aria-label="Añadir símbolo a watchlist"
+          aria-label={t.addBtn}
           onClick={onOpenSearch}
           className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-[#1E222D] hover:bg-[#2A2E39] text-[#E6EDF3] border border-[#2A2E39] transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5 text-[#2962FF]" />
-          <span>Añadir</span>
+          <span>{t.addBtn}</span>
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto divide-y divide-[#2A2E39]/60">
         {items.length === 0 ? (
           <div className="p-4 text-center text-xs text-[#8B949E]">
-            Watchlist vacía. Pulsa &ldquo;Añadir&rdquo; para buscar tickers.
+            {t.emptyWatchlist}
           </div>
         ) : (
           items.map((item) => {

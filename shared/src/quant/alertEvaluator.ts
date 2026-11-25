@@ -58,13 +58,13 @@ function formatRuleMessage(
     case 'price_cross_below':
       return `${rule.symbol} (${rule.timeframe}) crossed below ${rule.targetPrice ?? 'target'} (close: ${formattedPrice})`;
     case 'ml_rsi_long':
-      return `ML RSI [LONG] signal confirmed on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
+      return `Cluster RSI [LONG] signal confirmed on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
     case 'ml_rsi_short':
-      return `ML RSI [SHORT] signal confirmed on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
+      return `Cluster RSI [SHORT] signal confirmed on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
     case 'ml_rsi_div_bull':
-      return `ML RSI Bullish Divergence (DIV+) confirmed on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
+      return `Cluster RSI Bullish Divergence (DIV+) confirmed on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
     case 'ml_rsi_div_bear':
-      return `ML RSI Bearish Divergence (DIV-) confirmed on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
+      return `Cluster RSI Bearish Divergence (DIV-) confirmed on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
     case 'ao_change_green':
       return `AO_Norm+ADX changed to green on ${rule.symbol} (${rule.timeframe}) @ ${formattedPrice}`;
     case 'ao_change_red':

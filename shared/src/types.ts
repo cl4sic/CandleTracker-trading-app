@@ -186,6 +186,8 @@ export interface IndicatorInstanceConfig {
   instanceId: string;
   indicatorId: IndicatorId;
   visible: boolean;
+  /** Optional user-defined display title for the indicator legend/row. */
+  customTitle?: string;
   paneIndex?: number;
   paneHeight?: number;
   /** Optional host indicator instanceId to overlay in the same sub-pane (like TradingView). */
@@ -409,6 +411,8 @@ export interface UserScript {
   deletedAt: number | null;
 }
 
+export type AppLanguage = 'en' | 'es';
+
 export interface ChartPreferences {
   id: string;
   activeSymbol: string;
@@ -416,6 +420,7 @@ export interface ChartPreferences {
   seriesMode: ChartSeriesMode;
   priceScaleMode: PriceScaleModeType;
   autoScaleEnabled?: boolean;
+  language?: AppLanguage;
   magnetEnabled: boolean;
   drawingsVisible: boolean;
   watchlistOpen: boolean;

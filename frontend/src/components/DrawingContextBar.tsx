@@ -1,11 +1,13 @@
 import React from 'react';
-import { Lock, Pencil, Trash2, Unlock } from 'lucide-react';
+import { Copy, Lock, Pencil, Trash2, Unlock } from 'lucide-react';
 import type { DrawingLineStyle, DrawingObject } from '@aries/shared';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface DrawingContextBarProps {
   drawing: DrawingObject;
   onUpdateDrawing: (updated: DrawingObject) => void;
   onEditText: (drawing: DrawingObject) => void;
+  onDuplicate: (drawing: DrawingObject) => void;
   onDelete: (id: string) => void;
 }
 
@@ -18,18 +20,20 @@ const COLOR_SWATCHES = [
   '#E6EDF3',
 ] as const;
 
-const LINE_STYLES: ReadonlyArray<{ value: DrawingLineStyle; label: string }> = [
-  { value: 'solid', label: 'Sólida' },
-  { value: 'dashed', label: 'Guiones' },
-  { value: 'dotted', label: 'Punteada' },
-];
-
 export const DrawingContextBar: React.FC<DrawingContextBarProps> = ({
   drawing,
   onUpdateDrawing,
   onEditText,
+  onDuplicate,
   onDelete,
 }) => {
+  const { t } = useI18n();
+  const lineStyles: ReadonlyArray<{ value: DrawingLineStyle; label: string }> = [
+    { value: 'solid', label: t.lineSolid },
+    { value: 'dashed', label: t.lineDashed },
+    { value: 'dotted', label: t.lineDotted },
+  ];
+
   const updateStyle = (patch: Partial<DrawingObject['style']>) => {
     onUpdateDrawing({
       ...drawing,
@@ -68,7 +72,7 @@ export const DrawingContextBar: React.FC<DrawingContextBarProps> = ({
         <input
           type="color"
           data-testid="drawing-style-color"
-          aria-label="Color personalizado del dibujo"
+          aria-label="Color"
           value={drawing.style.color}
           onChange={(e) => updateStyle({ color: e.target.value })}
           className="w-5 h-5 bg-transparent border-0 cursor-pointer p-0"
@@ -84,7 +88,7 @@ export const DrawingContextBar: React.FC<DrawingContextBarProps> = ({
             key={w}
             type="button"
             data-testid={`drawing-style-width-${w}`}
-            aria-label={`Grosor ${w}px`}
+            aria-label={`${w}px`}
             onClick={() => updateStyle({ lineWidth: w })}
             className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums cursor-pointer ${
               drawing.style.lineWidth === w
@@ -101,12 +105,12 @@ export const DrawingContextBar: React.FC<DrawingContextBarProps> = ({
 
       {/* Line Style */}
       <div className="flex items-center gap-0.5">
-        {LINE_STYLES.map((st) => (
+        {lineStyles.map((st) => (
           <button
             key={st.value}
             type="button"
             data-testid={`drawing-style-line-${st.value}`}
-            aria-label={`Trazo ${st.label}`}
+            aria-label={st.label}
             onClick={() => updateStyle({ lineStyle: st.value })}
             className={`px-1.5 py-0.5 rounded text-[11px] cursor-pointer ${
               drawing.style.lineStyle === st.value
@@ -125,24 +129,36 @@ export const DrawingContextBar: React.FC<DrawingContextBarProps> = ({
           <button
             type="button"
             data-testid="drawing-edit-text"
-            aria-label="Editar texto"
+            aria-label={t.textEditBtn}
             onClick={() => onEditText(drawing)}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#131722] hover:bg-[#2A2E39] text-[#E6EDF3] cursor-pointer"
           >
             <Pencil className="w-3 h-3" />
-            <span>Texto</span>
+            <span>{t.textEditBtn}</span>
           </button>
         </>
       )}
 
       <div className="h-4 w-px bg-[#2A2E39]" />
 
+      {/* Duplicate */}
+      <button
+        type="button"
+        data-testid="drawing-duplicate-btn"
+        aria-label={t.duplicateDrawingTitle}
+        title={t.duplicateDrawingTitle}
+        onClick={() => onDuplicate(drawing)}
+        className="p-1 rounded text-[#8B949E] hover:bg-[#131722] hover:text-[#E6EDF3] cursor-pointer"
+      >
+        <Copy className="w-3.5 h-3.5" />
+      </button>
+
       {/* Lock Toggle */}
       <button
         type="button"
         data-testid="drawing-toggle-lock"
-        aria-label={drawing.locked ? 'Desbloquear dibujo' : 'Bloquear dibujo'}
-        title={drawing.locked ? 'Desbloquear dibujo' : 'Bloquear dibujo'}
+        aria-label={drawing.locked ? t.unlockDrawing : t.lockDrawing}
+        title={drawing.locked ? t.unlockDrawing : t.lockDrawing}
         onClick={() =>
           onUpdateDrawing({
             ...drawing,
@@ -163,8 +179,8 @@ export const DrawingContextBar: React.FC<DrawingContextBarProps> = ({
       <button
         type="button"
         data-testid="drawing-delete-btn"
-        aria-label="Eliminar dibujo"
-        title="Eliminar dibujo"
+        aria-label={t.deleteDrawing}
+        title={t.deleteDrawing}
         onClick={() => onDelete(drawing.id)}
         className="p-1 rounded text-[#EF5350] hover:bg-[#F44336]/20 cursor-pointer"
       >

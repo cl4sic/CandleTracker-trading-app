@@ -13,6 +13,7 @@ import {
   Type,
 } from 'lucide-react';
 import type { DrawingToolType } from '@aries/shared';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface DrawingToolbarProps {
   activeTool: DrawingToolType | null;
@@ -36,58 +37,6 @@ interface ToolItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-const TOOL_ITEMS: readonly ToolItem[] = [
-  {
-    id: 'pointer',
-    tool: null,
-    label: 'Puntero / Crosshair',
-    testId: 'tool-pointer',
-    icon: MousePointer,
-  },
-  {
-    id: 'trendline',
-    tool: 'trendline',
-    label: 'Línea de tendencia',
-    testId: 'tool-trendline',
-    icon: TrendingUp,
-  },
-  {
-    id: 'hline',
-    tool: 'hline',
-    label: 'Línea horizontal',
-    testId: 'tool-hline',
-    icon: Minus,
-  },
-  {
-    id: 'channel',
-    tool: 'channel',
-    label: 'Canal paralelo',
-    testId: 'tool-channel',
-    icon: Columns2,
-  },
-  {
-    id: 'brush',
-    tool: 'brush',
-    label: 'Pincel / Trazo libre',
-    testId: 'tool-brush',
-    icon: Brush,
-  },
-  {
-    id: 'ruler',
-    tool: 'ruler',
-    label: 'Regla de medición',
-    testId: 'tool-ruler',
-    icon: Ruler,
-  },
-  {
-    id: 'text',
-    tool: 'text',
-    label: 'Texto / Anotación',
-    testId: 'tool-text',
-    icon: Type,
-  },
-];
-
 export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   activeTool,
   magnetEnabled,
@@ -101,11 +50,22 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   onDeleteSelected,
   onClearAllDrawings,
 }) => {
+  const { t } = useI18n();
+  const toolItems: readonly ToolItem[] = [
+    { id: 'pointer', tool: null, label: t.toolPointer, testId: 'tool-pointer', icon: MousePointer },
+    { id: 'trendline', tool: 'trendline', label: t.toolTrendline, testId: 'tool-trendline', icon: TrendingUp },
+    { id: 'hline', tool: 'hline', label: t.toolHline, testId: 'tool-hline', icon: Minus },
+    { id: 'channel', tool: 'channel', label: t.toolChannel, testId: 'tool-channel', icon: Columns2 },
+    { id: 'brush', tool: 'brush', label: t.toolBrush, testId: 'tool-brush', icon: Brush },
+    { id: 'ruler', tool: 'ruler', label: t.toolRuler, testId: 'tool-ruler', icon: Ruler },
+    { id: 'text', tool: 'text', label: t.toolText, testId: 'tool-text', icon: Type },
+  ];
+
   if (orientation === 'grid') {
     return (
       <div className="space-y-3">
         <div className="grid grid-cols-3 gap-2">
-          {TOOL_ITEMS.map((item) => {
+          {toolItems.map((item) => {
             const Icon = item.icon;
             const active = activeTool === item.tool;
             return (
@@ -142,7 +102,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
             }`}
           >
             <Magnet className="w-4 h-4" />
-            <span>Imán</span>
+            <span>{t.magnetLabel}</span>
           </button>
 
           <button
@@ -157,7 +117,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
             }`}
           >
             {drawingsVisible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
-            <span>{drawingsVisible ? 'Visible' : 'Oculto'}</span>
+            <span>{drawingsVisible ? t.visibleLabel : t.hiddenLabel}</span>
           </button>
 
           <button
@@ -168,7 +128,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
             className="flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-lg border border-[#2A2E39] bg-[#1E222D] text-[#EF5350] disabled:opacity-40 text-xs cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
-            <span>{hasSelectedDrawing ? 'Borrar' : 'Limpiar'}</span>
+            <span>{hasSelectedDrawing ? t.deleteLabel : t.clearLabel}</span>
           </button>
         </div>
       </div>
@@ -177,11 +137,11 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
 
   return (
     <aside
-      aria-label="Barra de herramientas de dibujo"
+      aria-label="Drawing toolbar"
       data-testid="drawing-toolbar-desktop"
       className="hidden lg:flex w-11 shrink-0 bg-[#131722] border-r border-[#2A2E39] flex-col items-center py-2 gap-1"
     >
-      {TOOL_ITEMS.map((item) => {
+      {toolItems.map((item) => {
         const Icon = item.icon;
         const active = activeTool === item.tool;
         return (
@@ -209,9 +169,9 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
       <button
         type="button"
         data-testid="tool-magnet"
-        aria-label="Imán OHLC"
+        aria-label={t.magnetLabel}
         aria-pressed={magnetEnabled}
-        title="Imán OHLC (Snap a Open/High/Low/Close)"
+        title={t.magnetTitle}
         onClick={onToggleMagnet}
         className={`w-8 h-8 rounded flex items-center justify-center transition-colors cursor-pointer ${
           magnetEnabled
@@ -225,9 +185,9 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
       <button
         type="button"
         data-testid="tool-toggle-drawings"
-        aria-label={drawingsVisible ? 'Ocultar dibujos' : 'Mostrar dibujos'}
+        aria-label={drawingsVisible ? t.hideDrawingsTitle : t.showDrawingsTitle}
         aria-pressed={!drawingsVisible}
-        title={drawingsVisible ? 'Ocultar todos los dibujos' : 'Mostrar todos los dibujos'}
+        title={drawingsVisible ? t.hideDrawingsTitle : t.showDrawingsTitle}
         onClick={onToggleDrawingsVisible}
         className={`w-8 h-8 rounded flex items-center justify-center transition-colors cursor-pointer ${
           !drawingsVisible
@@ -243,13 +203,13 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         data-testid="tool-delete-selected"
         aria-label={
           hasSelectedDrawing
-            ? 'Borrar dibujo seleccionado'
-            : 'Borrar todos los dibujos del símbolo'
+            ? t.deleteSelectedTitle
+            : t.clearAllTitle
         }
         title={
           hasSelectedDrawing
-            ? 'Borrar dibujo seleccionado (Supr)'
-            : 'Borrar todos los dibujos'
+            ? t.deleteSelectedTitle
+            : t.clearAllTitle
         }
         disabled={!hasSelectedDrawing && !hasAnyDrawings}
         onClick={hasSelectedDrawing ? onDeleteSelected : onClearAllDrawings}

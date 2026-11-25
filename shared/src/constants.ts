@@ -106,6 +106,7 @@ export function createDefaultChartPreferences(now = Date.now()): ChartPreference
     seriesMode: 'candles',
     priceScaleMode: 'normal',
     autoScaleEnabled: false,
+    language: 'en',
     magnetEnabled: false,
     drawingsVisible: true,
     watchlistOpen: true,

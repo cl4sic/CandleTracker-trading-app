@@ -61,8 +61,8 @@ export const ML_RSI_MA_TYPES: readonly MlRsiMaType[] = [
 
 export const ML_RSI_BACKQUANT_DEFINITION: IndicatorDefinition = {
   id: 'ml-rsi-backquant',
-  name: 'Machine Learning RSI [BackQuant] + Div & Señales',
-  shortName: 'ML RSI + Div [BackQuant]',
+  name: 'Cluster RSI',
+  shortName: 'Cluster RSI',
   description:
     'Bar-by-bar 1D K-Means RSI thresholds with Long/Short signals and non-repainting divergences.',
   pane: 'separate',
@@ -71,23 +71,23 @@ export const ML_RSI_BACKQUANT_DEFINITION: IndicatorDefinition = {
   alertConditions: [
     {
       key: 'signalLong',
-      label: 'ML RSI: Cruce LONG',
-      description: 'Cruce alcista del RSI suavizado sobre umbral Long ML.',
+      label: 'Cluster RSI: Cross LONG',
+      description: 'Bullish cross of smoothed RSI above Long ML threshold.',
     },
     {
       key: 'signalShort',
-      label: 'ML RSI: Cruce SHORT',
-      description: 'Cruce bajista del RSI suavizado bajo umbral Short ML.',
+      label: 'Cluster RSI: Cross SHORT',
+      description: 'Bearish cross of smoothed RSI below Short ML threshold.',
     },
     {
       key: 'bullishDiv',
-      label: 'ML RSI: DIVERGENCIA ALCISTA (DIV+)',
-      description: 'Divergencia alcista confirmada en el pivote derecho.',
+      label: 'Cluster RSI: Bullish Divergence (DIV+)',
+      description: 'Confirmed bullish divergence at right pivot.',
     },
     {
       key: 'bearishDiv',
-      label: 'ML RSI: DIVERGENCIA BAJISTA (DIV-)',
-      description: 'Divergencia bajista confirmada en el pivote derecho.',
+      label: 'Cluster RSI: Bearish Divergence (DIV-)',
+      description: 'Confirmed bearish divergence at right pivot.',
     },
   ],
   inputs: [
@@ -976,7 +976,7 @@ export function computeMlRsiBackquant(
         color: neucol,
         lineWidth: linew,
         display: 'pane',
-        legendLabel: 'ML RSI',
+        legendLabel: 'Cluster RSI',
         data: rsiPoints,
       },
       {

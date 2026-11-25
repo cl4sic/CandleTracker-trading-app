@@ -16,6 +16,7 @@ import {
   type IndicatorDefinition,
   type Timeframe,
 } from '@aries/shared';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface AlertsModalProps {
   open: boolean;
@@ -34,23 +35,6 @@ export interface AlertsModalProps {
   onAcknowledgeAllEvents: () => Promise<void> | void;
 }
 
-const CONDITION_OPTIONS: ReadonlyArray<{
-  value: AlertConditionType;
-  label: string;
-}> = [
-  { value: 'price_cross_above', label: 'Precio cruza arriba de nivel' },
-  { value: 'price_cross_below', label: 'Precio cruza abajo de nivel' },
-  { value: 'ml_rsi_long', label: 'ML RSI: Señal LONG' },
-  { value: 'ml_rsi_short', label: 'ML RSI: Señal SHORT' },
-  { value: 'ml_rsi_div_bull', label: 'ML RSI: Divergencia Alcista (DIV+)' },
-  { value: 'ml_rsi_div_bear', label: 'ML RSI: Divergencia Bajista (DIV-)' },
-  { value: 'ao_change_green', label: 'AO_Norm+ADX: Cambio a Verde' },
-  { value: 'ao_change_red', label: 'AO_Norm+ADX: Cambio a Rojo' },
-  { value: 'ao_cross_up', label: 'AO_Norm+ADX: Cruce Cero Arriba' },
-  { value: 'ao_cross_down', label: 'AO_Norm+ADX: Cruce Cero Abajo' },
-  { value: 'custom_indicator', label: 'Indicador / Script Personalizado' },
-];
-
 export const AlertsModal: React.FC<AlertsModalProps> = ({
   open,
   activeSymbol,
@@ -67,6 +51,24 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
   onDeleteRule,
   onAcknowledgeAllEvents,
 }) => {
+  const { t } = useI18n();
+
+  const conditionOptions: ReadonlyArray<{
+    value: AlertConditionType;
+    label: string;
+  }> = [
+    { value: 'price_cross_above', label: t.condPriceAbove },
+    { value: 'price_cross_below', label: t.condPriceBelow },
+    { value: 'ml_rsi_long', label: t.condClusterLong },
+    { value: 'ml_rsi_short', label: t.condClusterShort },
+    { value: 'ml_rsi_div_bull', label: t.condClusterDivBull },
+    { value: 'ml_rsi_div_bear', label: t.condClusterDivBear },
+    { value: 'ao_change_green', label: t.condAoGreen },
+    { value: 'ao_change_red', label: t.condAoRed },
+    { value: 'ao_cross_up', label: t.condAoCrossUp },
+    { value: 'ao_cross_down', label: t.condAoCrossDown },
+    { value: 'custom_indicator', label: t.condCustomIndicator },
+  ];
   const [name, setName] = useState('');
   const [symbol, setSymbol] = useState(activeSymbol);
   const [timeframe, setTimeframe] = useState<Timeframe>(activeTimeframe);
@@ -109,7 +111,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
     try {
       const now = Date.now();
       const condLabel =
-        CONDITION_OPTIONS.find((c) => c.value === condition)?.label ?? condition;
+        conditionOptions.find((c) => c.value === condition)?.label ?? condition;
       const rule: AlertRule = {
         id:
           typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -154,7 +156,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
           <div className="flex items-center gap-2">
             <Bell className="w-4 h-4 text-[#2962FF]" />
             <span className="font-semibold text-sm text-[#E6EDF3]">
-              Centro de Alertas
+              {t.alertsCenterTitle}
             </span>
             {unreadCount > 0 && (
               <span className="px-1.5 py-0.2 rounded-full bg-[#F44336] text-white text-[10px] font-semibold tabular-nums">
@@ -179,13 +181,13 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
               ) : (
                 <VolumeX className="w-3.5 h-3.5" />
               )}
-              <span>{soundAlertsEnabled ? 'Sonido ON' : 'Silenciado'}</span>
+              <span>{soundAlertsEnabled ? t.soundOn : t.soundMuted}</span>
             </button>
 
             <button
               type="button"
               data-testid="alerts-modal-close"
-              aria-label="Cerrar alertas"
+              aria-label={t.alerts}
               onClick={onClose}
               className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
             >
@@ -201,12 +203,12 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
             className="rounded-lg bg-[#1E222D]/60 border border-[#2A2E39] p-3 space-y-3"
           >
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-              Nueva Regla de Alerta
+              {t.newAlertRule}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div className="space-y-1">
-                <label className="text-[11px] text-[#8B949E]">Símbolo</label>
+                <label className="text-[11px] text-[#8B949E]">{t.symbolLabel}</label>
                 <input
                   type="text"
                   data-testid="alert-symbol-input"
@@ -217,7 +219,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] text-[#8B949E]">Temporalidad</label>
+                <label className="text-[11px] text-[#8B949E]">{t.timeframeLabel}</label>
                 <select
                   data-testid="alert-timeframe-select"
                   value={timeframe}
@@ -233,12 +235,12 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] text-[#8B949E]">Nombre (opcional)</label>
+                <label className="text-[11px] text-[#8B949E]">{t.nameOptionalLabel}</label>
                 <input
                   type="text"
                   data-testid="alert-name-input"
                   value={name}
-                  placeholder="Ej. BTC Ruptura"
+                  placeholder={t.nameOptionalPlaceholder}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
                 />
@@ -247,7 +249,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="space-y-1">
-                <label className="text-[11px] text-[#8B949E]">Condición</label>
+                <label className="text-[11px] text-[#8B949E]">{t.conditionLabel}</label>
                 <select
                   data-testid="alert-condition-select"
                   value={condition}
@@ -256,7 +258,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                   }
                   className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
                 >
-                  {CONDITION_OPTIONS.map((opt) => (
+                  {conditionOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
                       {opt.label}
                     </option>
@@ -266,7 +268,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
 
               {isPriceCross ? (
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#8B949E]">Precio Objetivo</label>
+                  <label className="text-[11px] text-[#8B949E]">{t.targetPriceLabel}</label>
                   <input
                     type="number"
                     step="any"
@@ -278,14 +280,14 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                 </div>
               ) : condition === 'custom_indicator' ? (
                 <div className="space-y-1">
-                  <label className="text-[11px] text-[#8B949E]">Indicador / Script</label>
+                  <label className="text-[11px] text-[#8B949E]">{t.indicatorScriptLabel}</label>
                   <select
                     data-testid="alert-custom-indicator-select"
                     value={customIndicatorId}
                     onChange={(e) => setCustomIndicatorId(e.target.value)}
                     className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
                   >
-                    <option value="">Seleccionar...</option>
+                    <option value="">{t.selectPlaceholder}</option>
                     {indicatorDefinitions.map((d) => (
                       <option key={d.id} value={d.id}>
                         {d.name}
@@ -296,7 +298,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
               ) : (
                 <div className="space-y-1">
                   <label className="text-[11px] text-[#8B949E]">
-                    Webhook Discord / Telegram (opcional)
+                    {t.webhookLabel}
                   </label>
                   <input
                     type="url"
@@ -317,7 +319,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white cursor-pointer disabled:opacity-60"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Crear Alerta</span>
+                <span>{t.createAlertBtn}</span>
               </button>
             </div>
           </form>
@@ -325,11 +327,11 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
           {/* Active Rules */}
           <section className="space-y-2">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-              Reglas Configuradas ({rules.length})
+              {t.configuredRulesHeading(rules.length)}
             </h3>
             {rules.length === 0 ? (
               <div className="p-3 rounded-lg bg-[#0B0E14]/50 border border-dashed border-[#2A2E39] text-xs text-[#8B949E]">
-                No hay alertas activas.
+                {t.noActiveAlerts}
               </div>
             ) : (
               <div className="space-y-1.5">
@@ -371,7 +373,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                             : 'bg-[#0B0E14] text-[#8B949E] border border-[#2A2E39]'
                         }`}
                       >
-                        {rule.enabled ? 'Activa' : 'Pausada'}
+                        {rule.enabled ? t.activeState : t.pausedState}
                       </button>
 
                       <button
@@ -393,7 +395,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
           <section className="space-y-2">
             <div className="flex items-center justify-between">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-                Historial de Disparos ({events.length})
+                {t.triggerHistoryHeading(events.length)}
               </h3>
               {unreadCount > 0 && (
                 <button
@@ -403,14 +405,14 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                   className="inline-flex items-center gap-1 text-xs text-[#2962FF] hover:underline cursor-pointer"
                 >
                   <CheckCheck className="w-3.5 h-3.5" />
-                  <span>Marcar todas leídas</span>
+                  <span>{t.markAllReadBtn}</span>
                 </button>
               )}
             </div>
 
             {events.length === 0 ? (
               <div className="p-3 rounded-lg bg-[#0B0E14]/50 border border-dashed border-[#2A2E39] text-xs text-[#8B949E]">
-                Aún no se ha disparado ninguna alerta.
+                {t.noTriggeredAlerts}
               </div>
             ) : (
               <div className="space-y-1.5 max-h-52 overflow-y-auto">
