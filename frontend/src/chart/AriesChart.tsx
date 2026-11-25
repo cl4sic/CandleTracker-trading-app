@@ -5,7 +5,9 @@ import {
   Check,
   Eye,
   EyeOff,
+  Layers,
   Maximize2,
+  Minimize2,
   Settings,
   X,
 } from 'lucide-react';
@@ -51,6 +53,10 @@ export interface AriesChartProps {
   onEditIndicator: (instanceId: string) => void;
   onMoveIndicator: (instanceId: string, direction: 'up' | 'down') => void;
   onRemoveIndicator: (instanceId: string) => void;
+  onMergeIndicator?: (instanceId: string, targetHostInstanceId: string | null) => void;
+  onToggleIndicatorScaleSide?: (instanceId: string) => void;
+  chartFullscreen?: boolean;
+  onToggleChartFullscreen?: () => void;
   onRequestEditTextRef?: React.MutableRefObject<((drawing: DrawingObject) => void) | null>;
 }
 
@@ -95,6 +101,10 @@ export const AriesChart: React.FC<AriesChartProps> = ({
   onEditIndicator,
   onMoveIndicator,
   onRemoveIndicator,
+  onMergeIndicator,
+  onToggleIndicatorScaleSide,
+  chartFullscreen = false,
+  onToggleChartFullscreen,
   onRequestEditTextRef,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -110,6 +120,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
     commitTextDraft,
     openTextEditorForDrawing,
     fitChartContent,
+    maximizedPaneIndex,
+    toggleMaximizePane,
     cursorStyle,
   } = useAriesChart({
     containerRef,
@@ -133,6 +145,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
     onSaveDrawing,
     onDeleteDrawing,
     onActiveToolComplete,
+    onToggleChartFullscreen,
   });
 
   useEffect(() => {
@@ -153,6 +166,12 @@ export const AriesChart: React.FC<AriesChartProps> = ({
 
   const overlayLegends = indicatorLegends.filter((l) => l.pane === 'overlay');
   const separateLegends = indicatorLegends.filter((l) => l.pane === 'separate');
+  const separateHostLegends = separateLegends.filter((l) => !l.mergedIntoInstanceId);
+  const hostIdsWithChildren = new Set(
+    separateLegends
+      .map((l) => l.mergedIntoInstanceId)
+      .filter((id): id is string => Boolean(id))
+  );
 
   const isPositiveBar =
     (priceLegend.change ?? 0) >= 0;
@@ -161,81 +180,152 @@ export const AriesChart: React.FC<AriesChartProps> = ({
     legend: IndicatorLegendReadout,
     sepIdx?: number,
     sepTotal?: number
-  ) => (
-    <div className="inline-flex items-center gap-0.5 ml-1 pointer-events-auto">
-      <button
-        type="button"
-        data-testid={`pane-toggle-visibility-${legend.instanceId}`}
-        aria-label={`${legend.visible ? 'Ocultar' : 'Mostrar'} ${legend.title}`}
-        title={legend.visible ? 'Ocultar indicador' : 'Mostrar indicador'}
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleIndicatorVisibility(legend.instanceId);
-        }}
-        className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
-      >
-        {legend.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-      </button>
-      <button
-        type="button"
-        data-testid={`pane-settings-${legend.instanceId}`}
-        aria-label={`Configurar ${legend.title}`}
-        title="Parámetros"
-        onClick={(e) => {
-          e.stopPropagation();
-          onEditIndicator(legend.instanceId);
-        }}
-        className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
-      >
-        <Settings className="w-3.5 h-3.5" />
-      </button>
-      {sepIdx !== undefined && sepTotal !== undefined && sepTotal > 1 && (
-        <>
+  ) => {
+    const canQuickUnmerge = Boolean(legend.mergedIntoInstanceId) && Boolean(onMergeIndicator);
+    const otherHosts = separateHostLegends.filter((h) => h.instanceId !== legend.instanceId);
+    const canQuickMerge =
+      legend.pane === 'separate' &&
+      !legend.mergedIntoInstanceId &&
+      !hostIdsWithChildren.has(legend.instanceId) &&
+      otherHosts.length > 0 &&
+      Boolean(onMergeIndicator);
+    const quickMergeTarget = canQuickMerge
+      ? otherHosts[0]!
+      : null;
+
+    return (
+      <div className="inline-flex items-center gap-0.5 ml-1 pointer-events-auto">
+        <button
+          type="button"
+          data-testid={`pane-toggle-visibility-${legend.instanceId}`}
+          aria-label={`${legend.visible ? 'Ocultar' : 'Mostrar'} ${legend.title}`}
+          title={legend.visible ? 'Ocultar indicador' : 'Mostrar indicador'}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleIndicatorVisibility(legend.instanceId);
+          }}
+          className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
+        >
+          {legend.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          data-testid={`pane-settings-${legend.instanceId}`}
+          aria-label={`Configurar ${legend.title}`}
+          title="Parámetros"
+          onClick={(e) => {
+            e.stopPropagation();
+            onEditIndicator(legend.instanceId);
+          }}
+          className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
+        >
+          <Settings className="w-3.5 h-3.5" />
+        </button>
+        {canQuickMerge && quickMergeTarget && (
           <button
             type="button"
-            disabled={sepIdx === 0}
-            data-testid={`pane-move-up-${legend.instanceId}`}
-            aria-label={`Subir panel ${legend.title}`}
-            title="Subir panel"
+            data-testid={`pane-quick-merge-${legend.instanceId}`}
+            aria-label={`Solapar ${legend.title} en ${quickMergeTarget.title}`}
+            title={`Solapar con ${quickMergeTarget.title} (eje opuesto)`}
             onClick={(e) => {
               e.stopPropagation();
-              onMoveIndicator(legend.instanceId, 'up');
+              onMergeIndicator?.(legend.instanceId, quickMergeTarget.instanceId);
             }}
-            className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+            className="p-1 rounded hover:bg-[#1E222D] text-[#8AB4F8] hover:text-[#E6EDF3] transition-colors cursor-pointer"
           >
-            <ArrowUp className="w-3.5 h-3.5" />
+            <Layers className="w-3.5 h-3.5" />
           </button>
+        )}
+        {canQuickUnmerge && (
           <button
             type="button"
-            disabled={sepIdx === sepTotal - 1}
-            data-testid={`pane-move-down-${legend.instanceId}`}
-            aria-label={`Bajar panel ${legend.title}`}
-            title="Bajar panel"
+            data-testid={`pane-quick-unmerge-${legend.instanceId}`}
+            aria-label={`Separar ${legend.title} a su propio panel`}
+            title="Separar a panel propio"
             onClick={(e) => {
               e.stopPropagation();
-              onMoveIndicator(legend.instanceId, 'down');
+              onMergeIndicator?.(legend.instanceId, null);
             }}
-            className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+            className="px-1 py-0.5 rounded bg-[#2962FF]/15 hover:bg-[#2962FF]/30 text-[10px] text-[#8AB4F8] transition-colors cursor-pointer"
           >
-            <ArrowDown className="w-3.5 h-3.5" />
+            Separar
           </button>
-        </>
-      )}
-      <button
-        type="button"
-        data-testid={`pane-remove-${legend.instanceId}`}
-        aria-label={`Eliminar ${legend.title}`}
-        title="Eliminar indicador"
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemoveIndicator(legend.instanceId);
-        }}
-        className="p-1 rounded hover:bg-[#F44336]/20 text-[#8B949E] hover:text-[#EF5350] transition-colors cursor-pointer"
-      >
-        <X className="w-3.5 h-3.5" />
-      </button>
-    </div>
-  );
+        )}
+        {legend.pane === 'separate' && !legend.mergedIntoInstanceId && paneRects.length > 1 && (
+          <button
+            type="button"
+            data-testid={`pane-maximize-${legend.instanceId}`}
+            aria-label={
+              maximizedPaneIndex === legend.paneIndex
+                ? `Restaurar panel ${legend.title}`
+                : `Maximizar panel ${legend.title}`
+            }
+            title={
+              maximizedPaneIndex === legend.paneIndex
+                ? 'Restaurar vista normal (o doble click)'
+                : 'Pantalla completa del indicador (o doble click)'
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleMaximizePane(legend.paneIndex);
+            }}
+            className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] transition-colors cursor-pointer"
+          >
+            {maximizedPaneIndex === legend.paneIndex ? (
+              <Minimize2 className="w-3.5 h-3.5 text-[#2962FF]" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
+          </button>
+        )}
+        {sepIdx !== undefined && sepTotal !== undefined && sepTotal > 1 && (
+          <>
+            <button
+              type="button"
+              disabled={sepIdx === 0}
+              data-testid={`pane-move-up-${legend.instanceId}`}
+              aria-label={`Subir panel ${legend.title}`}
+              title="Subir panel"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMoveIndicator(legend.instanceId, 'up');
+              }}
+              className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+            >
+              <ArrowUp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              disabled={sepIdx === sepTotal - 1}
+              data-testid={`pane-move-down-${legend.instanceId}`}
+              aria-label={`Bajar panel ${legend.title}`}
+              title="Bajar panel"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMoveIndicator(legend.instanceId, 'down');
+              }}
+              className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E] hover:text-[#E6EDF3] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+            >
+              <ArrowDown className="w-3.5 h-3.5" />
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          data-testid={`pane-remove-${legend.instanceId}`}
+          aria-label={`Eliminar ${legend.title}`}
+          title="Eliminar indicador"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemoveIndicator(legend.instanceId);
+          }}
+          className="p-1 rounded hover:bg-[#F44336]/20 text-[#8B949E] hover:text-[#EF5350] transition-colors cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  };
 
   const pane0Rect = paneRects[0];
   const pane0Left = (pane0Rect?.leftOffset ?? 0) + 8;
@@ -243,6 +333,8 @@ export const AriesChart: React.FC<AriesChartProps> = ({
   return (
     <div
       data-testid="aries-chart-wrapper"
+      data-maximized-pane={maximizedPaneIndex !== null ? String(maximizedPaneIndex) : ''}
+      data-chart-fullscreen={chartFullscreen ? 'true' : 'false'}
       className="relative w-full h-full bg-[#0B0E14] select-none overflow-hidden"
       style={{ touchAction: activeTool !== null ? 'none' : 'pan-y' }}
     >
@@ -255,6 +347,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
       />
 
       {/* Panel 0 Legend (Symbol, OHLCV & Overlay Indicators) */}
+      {(maximizedPaneIndex === null || maximizedPaneIndex === 0) && (
       <div
         data-testid="pane-0-legend"
         data-pane-scale={pane0Rect?.scaleMode ?? priceScaleMode}
@@ -315,6 +408,19 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           >
             <Maximize2 className="w-3 h-3" />
           </button>
+          {(maximizedPaneIndex === 0 || chartFullscreen) && (
+            <button
+              type="button"
+              data-testid="pane-0-restore-btn"
+              aria-label="Restaurar vista normal"
+              title="Restaurar vista normal (o doble click)"
+              onClick={() => toggleMaximizePane(0)}
+              className="pointer-events-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#2962FF]/20 hover:bg-[#2962FF]/35 text-[#8AB4F8] text-[10px] font-medium cursor-pointer"
+            >
+              <Minimize2 className="w-3 h-3" />
+              <span>Normal</span>
+            </button>
+          )}
         </div>
 
         {/* Overlay Indicators Legend Rows */}
@@ -347,6 +453,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           </div>
         ))}
       </div>
+      )}
 
       {/* Separate Indicator Panes Legends & Controls (Panes 1..N, supports merged left/right indicators) */}
       {(() => {
@@ -357,6 +464,9 @@ export const AriesChart: React.FC<AriesChartProps> = ({
           groupedByPane.set(leg.paneIndex, list);
         }
         return Array.from(groupedByPane.entries()).map(([paneIndex, paneLegs]) => {
+          if (maximizedPaneIndex !== null && maximizedPaneIndex !== paneIndex) {
+            return null;
+          }
           const rect = paneRects[paneIndex];
           if (!rect) return null;
           const isMergedPane = paneLegs.length > 1;
@@ -393,12 +503,18 @@ export const AriesChart: React.FC<AriesChartProps> = ({
                       {legend.title}
                     </span>
                     {isMergedPane && (
-                      <span
+                      <button
+                        type="button"
                         data-testid={`pane-axis-badge-${legend.instanceId}`}
-                        className="text-[10px] px-1 rounded bg-[#2962FF]/20 text-[#8AB4F8] border border-[#2962FF]/40"
+                        title="Cambiar eje Izquierdo / Derecho"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onToggleIndicatorScaleSide?.(legend.instanceId);
+                        }}
+                        className="pointer-events-auto text-[10px] px-1 rounded bg-[#2962FF]/20 hover:bg-[#2962FF]/35 text-[#8AB4F8] border border-[#2962FF]/40 cursor-pointer"
                       >
                         {legend.priceScaleSide === 'left' ? 'Izq' : 'Der'}
-                      </span>
+                      </button>
                     )}
                     {!legend.visible && (
                       <span className="text-[10px] px-1 rounded bg-[#1E222D] text-[#8B949E]">

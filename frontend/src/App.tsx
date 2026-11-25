@@ -119,6 +119,18 @@ export function App(): React.ReactElement {
   >(null);
   const [scriptsModalOpen, setScriptsModalOpen] = useState(false);
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
+  const [chartFullscreen, setChartFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (!chartFullscreen) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setChartFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [chartFullscreen]);
   const [mobileDrawer, setMobileDrawer] = useState<'watchlist' | 'drawings' | null>(
     null
   );
@@ -1185,7 +1197,13 @@ export function App(): React.ReactElement {
         />
 
         {/* Center Chart Canvas Area */}
-        <main className="flex-1 min-w-0 min-h-0 relative flex flex-col">
+        <main
+          className={
+            chartFullscreen
+              ? 'fixed inset-0 z-40 bg-[#0B0E14] flex flex-col'
+              : 'flex-1 min-w-0 min-h-0 relative flex flex-col'
+          }
+        >
           <AriesChart
             symbol={activeAsset.symbol}
             displayName={activeAsset.displayName}
@@ -1217,6 +1235,10 @@ export function App(): React.ReactElement {
             }}
             onMoveIndicator={handleMoveIndicator}
             onRemoveIndicator={handleRemoveIndicator}
+            onMergeIndicator={handleMergeIndicator}
+            onToggleIndicatorScaleSide={handleToggleIndicatorScaleSide}
+            chartFullscreen={chartFullscreen}
+            onToggleChartFullscreen={() => setChartFullscreen((prev) => !prev)}
             onRequestEditTextRef={editTextTriggerRef}
           />
 

@@ -475,6 +475,33 @@ test.describe('Aries End-to-End Verification Suite', () => {
     await expect(sharedGroup.locator(`[data-testid="indicator-pane-legend-${aoInstanceId}"]`)).toBeVisible();
     await expect(sharedGroup.locator(`[data-testid="indicator-pane-legend-${mlInstanceId}"]`)).toBeVisible();
 
+    if (!isMobile) {
+      // Double-click indicator pane (Pane 1) -> maximize to fullscreen, double-click again -> restore
+      const wrapper = page.getByTestId('aries-chart-wrapper');
+      const hostBox = await page.getByTestId('aries-chart-canvas-host').boundingBox();
+      expect(hostBox).not.toBeNull();
+      const pane1CenterX = Math.round(hostBox!.x + hostBox!.width * 0.5);
+      const pane1CenterY = Math.round(hostBox!.y + hostBox!.height - 100);
+      await page.mouse.dblclick(pane1CenterX, pane1CenterY);
+      await expect(wrapper).toHaveAttribute('data-maximized-pane', '1');
+      await expect(page.getByTestId('pane-0-legend')).toBeHidden();
+      await expect(sharedGroup).toBeVisible();
+
+      await page.mouse.dblclick(pane1CenterX, Math.round(hostBox!.y + hostBox!.height * 0.5));
+      await expect(wrapper).toHaveAttribute('data-maximized-pane', '');
+      await expect(page.getByTestId('pane-0-legend')).toBeVisible();
+
+      // Double-click main price chart (Pane 0) -> maximize to fullscreen, double-click again -> restore
+      const pane0CenterY = Math.round(hostBox!.y + 180);
+      await page.mouse.dblclick(pane1CenterX, pane0CenterY);
+      await expect(wrapper).toHaveAttribute('data-maximized-pane', '0');
+      await expect(sharedGroup).toBeHidden();
+
+      await page.mouse.dblclick(pane1CenterX, pane0CenterY);
+      await expect(wrapper).toHaveAttribute('data-maximized-pane', '');
+      await expect(sharedGroup).toBeVisible();
+    }
+
     monitor.assertZeroErrors();
   });
 

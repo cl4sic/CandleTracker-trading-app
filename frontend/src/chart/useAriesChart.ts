@@ -156,6 +156,7 @@ export interface UseAriesChartOptions {
   onSaveDrawing: (drawing: DrawingObject) => void;
   onDeleteDrawing?: (id: string) => void;
   onActiveToolComplete?: () => void;
+  onToggleChartFullscreen?: () => void;
 }
 
 function mapLineStyle(style?: DrawingLineStyle): LineStyle {
@@ -326,15 +327,18 @@ function syncPanePriceScales(
   autoScaleDefault: boolean,
   panesWithLeftScale: ReadonlySet<number>,
   lastSigRef?: React.MutableRefObject<string>,
-  autoScaleOncePanes?: ReadonlySet<number>
+  autoScaleOnceScales?: ReadonlySet<string>
 ): void {
   const panes = chart.panes();
   if (panes.length === 0) return;
 
   const sigParts: string[] = [`len:${panes.length}`, `log:${isLog ? 1 : 0}`];
   for (let i = 0; i < panes.length; i += 1) {
-    const auto = autoScaleOncePanes?.has(i) ? true : autoScaleDefault;
-    sigParts.push(`${i}:${auto ? 1 : 0}:${panesWithLeftScale.has(i) ? 1 : 0}`);
+    const leftAuto = autoScaleOnceScales?.has(`${i}:left`) ? true : autoScaleDefault;
+    const rightAuto = autoScaleOnceScales?.has(`${i}:right`) ? true : autoScaleDefault;
+    sigParts.push(
+      `${i}:L${leftAuto ? 1 : 0}R${rightAuto ? 1 : 0}:${panesWithLeftScale.has(i) ? 1 : 0}`
+    );
   }
   const nextSig = sigParts.join('|');
   if (lastSigRef && lastSigRef.current === nextSig) {
@@ -346,29 +350,31 @@ function syncPanePriceScales(
 
   // Apply sub-panes (1..N) FIRST so LWC's global chart rightPriceScale options remain aligned with Pane 0.
   for (let i = 1; i < panes.length; i += 1) {
-    const paneAuto = autoScaleOncePanes?.has(i) ? true : autoScaleDefault;
+    const rightAuto = autoScaleOnceScales?.has(`${i}:right`) ? true : autoScaleDefault;
+    const leftAuto = autoScaleOnceScales?.has(`${i}:left`) ? true : autoScaleDefault;
     chart.priceScale('right', i).applyOptions({
       mode: PriceScaleMode.Normal,
-      autoScale: paneAuto,
+      autoScale: rightAuto,
     });
     chart.priceScale('left', i).applyOptions({
       mode: PriceScaleMode.Normal,
-      autoScale: paneAuto,
+      autoScale: leftAuto,
       visible: panesWithLeftScale.has(i),
       borderColor: ARIES_THEME.border,
     });
   }
 
-  const pane0Auto = autoScaleOncePanes?.has(0) ? true : autoScaleDefault;
+  const pane0LeftAuto = autoScaleOnceScales?.has('0:left') ? true : autoScaleDefault;
+  const pane0RightAuto = autoScaleOnceScales?.has('0:right') ? true : autoScaleDefault;
   chart.priceScale('left', 0).applyOptions({
     mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
-    autoScale: pane0Auto,
+    autoScale: pane0LeftAuto,
     visible: panesWithLeftScale.has(0),
     borderColor: ARIES_THEME.border,
   });
   chart.priceScale('right', 0).applyOptions({
     mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
-    autoScale: pane0Auto,
+    autoScale: pane0RightAuto,
   });
 }
 
@@ -395,6 +401,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     onSaveDrawing,
     onDeleteDrawing,
     onActiveToolComplete,
+    onToggleChartFullscreen,
   } = options;
 
   const chartRef = useRef<IChartApi | null>(null);
@@ -409,7 +416,9 @@ export function useAriesChart(options: UseAriesChartOptions) {
   const prevSeriesModeRef = useRef<ChartSeriesMode>(seriesMode);
   const prevColorSigRef = useRef<string>('none');
   const lastScaleSyncSigRef = useRef<string>('');
-  const initializedPanesRef = useRef<Set<number>>(new Set());
+  const pendingViewportFitRef = useRef<boolean>(false);
+  const pendingViewportOldCandlesRef = useRef<readonly Candle[] | null>(null);
+  const initializedScalesRef = useRef<Set<string>>(new Set());
   const panesWithLeftScaleRef = useRef<Set<number>>(new Set());
   const pointerDownInChartRef = useRef<boolean>(false);
   const pendingDeferredSyncRef = useRef<boolean>(false);
@@ -418,6 +427,10 @@ export function useAriesChart(options: UseAriesChartOptions) {
   const rafLegendRef = useRef<number | null>(null);
   const lastSeparateOrderSigRef = useRef<string>('');
   const [deferredSyncSeq, setDeferredSyncSeq] = useState(0);
+  const [maximizedPaneIndex, setMaximizedPaneIndex] = useState<number | null>(null);
+  const maximizedPaneIndexRef = useRef<number | null>(null);
+  maximizedPaneIndexRef.current = maximizedPaneIndex;
+  const preMaximizeStretchFactorsRef = useRef<number[] | null>(null);
 
   // Keep latest props in refs for DOM event handlers without re-binding listeners
   const latestRef = useRef({
@@ -439,6 +452,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     onSaveDrawing,
     onDeleteDrawing,
     onActiveToolComplete,
+    onToggleChartFullscreen,
   });
   latestRef.current = {
     symbol,
@@ -459,6 +473,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     onSaveDrawing,
     onDeleteDrawing,
     onActiveToolComplete,
+    onToggleChartFullscreen,
   };
 
   const [paneRects, setPaneRects] = useState<PaneOverlayRect[]>([]);
@@ -692,20 +707,22 @@ export function useAriesChart(options: UseAriesChartOptions) {
     const onPointerUpForPaneDrag = () => {
       if (!pointerDownInChartRef.current) return;
       pointerDownInChartRef.current = false;
-      // Save user-adjusted pane heights and re-align overlay headers after pane divider drag
-      const panes = chart.panes();
-      const instById = new Map(latestRef.current.indicators.map((i) => [i.instanceId, i]));
-      for (const mounted of mountedIndicatorsRef.current.values()) {
-        const inst = instById.get(mounted.instanceId);
-        if (
-          mounted.paneTarget === 'separate' &&
-          !inst?.mergedIntoInstanceId &&
-          panes[mounted.paneIndex]
-        ) {
-          paneHeightsRef.current.set(
-            mounted.instanceId,
-            panes[mounted.paneIndex]!.getHeight()
-          );
+      // Save user-adjusted pane heights only when not in maximized-pane mode
+      if (maximizedPaneIndexRef.current === null) {
+        const panes = chart.panes();
+        const instById = new Map(latestRef.current.indicators.map((i) => [i.instanceId, i]));
+        for (const mounted of mountedIndicatorsRef.current.values()) {
+          const inst = instById.get(mounted.instanceId);
+          if (
+            mounted.paneTarget === 'separate' &&
+            !inst?.mergedIntoInstanceId &&
+            panes[mounted.paneIndex]
+          ) {
+            paneHeightsRef.current.set(
+              mounted.instanceId,
+              panes[mounted.paneIndex]!.getHeight()
+            );
+          }
         }
       }
       if (pendingDeferredSyncRef.current) {
@@ -776,9 +793,20 @@ export function useAriesChart(options: UseAriesChartOptions) {
     if (!chart || !primitive) return;
 
     const viewportKey = `${symbol}::${timeframe}`;
-    const isViewportSwitch = prevViewportKeyRef.current !== viewportKey;
+    if (prevViewportKeyRef.current !== viewportKey) {
+      prevViewportKeyRef.current = viewportKey;
+      pendingViewportFitRef.current = true;
+      pendingViewportOldCandlesRef.current = prevCandlesRef.current;
+      initializedScalesRef.current.clear();
+      lastScaleSyncSigRef.current = '';
+    }
+
+    const newDataArrivedForViewport =
+      pendingViewportFitRef.current &&
+      candles.length > 0 &&
+      candles !== pendingViewportOldCandlesRef.current;
     const isInitialDataLoad = prevCandlesLenRef.current === 0 && candles.length > 0;
-    const shouldAutoFitInitial = isViewportSwitch || isInitialDataLoad;
+    const shouldAutoFitInitial = newDataArrivedForViewport || isInitialDataLoad;
 
     if (pointerDownInChartRef.current && !shouldAutoFitInitial) {
       pendingDeferredSyncRef.current = true;
@@ -861,13 +889,9 @@ export function useAriesChart(options: UseAriesChartOptions) {
     const colorChanged = prevColorSigRef.current !== colorSig;
     const prevCandles = prevCandlesRef.current;
 
-    if (isViewportSwitch) {
-      initializedPanesRef.current.clear();
-      lastScaleSyncSigRef.current = '';
-    }
-
     const isTailUpdate =
       !shouldAutoFitInitial &&
+      !pendingViewportFitRef.current &&
       !seriesRecreated &&
       !seriesModeChanged &&
       !colorChanged &&
@@ -913,13 +937,19 @@ export function useAriesChart(options: UseAriesChartOptions) {
     }
 
     // Full setData path (viewport switch, initial load, series mode change, color change, or full history reload)
-    const savedRange = isViewportSwitch
+    const savedRange = shouldAutoFitInitial
       ? null
       : chart.timeScale().getVisibleLogicalRange();
 
     const isLog = latestRef.current.priceScaleMode === 'logarithmic';
     if (shouldAutoFitInitial) {
-      const fitOnce = new Set<number>([0]);
+      pendingViewportFitRef.current = false;
+      pendingViewportOldCandlesRef.current = null;
+      const fitOnce = new Set<string>(['0:right', '0:left']);
+      for (let i = 1; i < chart.panes().length; i += 1) {
+        fitOnce.add(`${i}:right`);
+        fitOnce.add(`${i}:left`);
+      }
       syncPanePriceScales(
         chart,
         isLog,
@@ -928,7 +958,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
         lastScaleSyncSigRef,
         fitOnce
       );
-      initializedPanesRef.current.add(0);
+      initializedScalesRef.current.add('0:right');
+      initializedScalesRef.current.add('0:left');
     }
 
     if (targetKind === 'line') {
@@ -951,8 +982,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     prevColorSigRef.current = colorSig;
 
     if (candles.length > 0) {
-      if (isViewportSwitch || isInitialDataLoad) {
-        prevViewportKeyRef.current = viewportKey;
+      if (shouldAutoFitInitial) {
         const visibleBars = Math.min(candles.length, 160);
         chart.timeScale().setVisibleLogicalRange({
           from: Math.max(-2, candles.length - visibleBars),
@@ -1011,7 +1041,9 @@ export function useAriesChart(options: UseAriesChartOptions) {
 
     const savedRangeBeforeIndicators = chart.timeScale().getVisibleLogicalRange();
     let didUseFullSetData = false;
-    const newlyCreatedPanes = new Set<number>();
+    const newlyCreatedScales = new Set<string>();
+    const currentLastCandleTime =
+      candles.length > 0 ? candles[candles.length - 1]!.time : null;
 
     const mountedMap = mountedIndicatorsRef.current;
 
@@ -1268,8 +1300,17 @@ export function useAriesChart(options: UseAriesChartOptions) {
         }
       }
 
-      if (paneIndex > 0 && !initializedPanesRef.current.has(paneIndex) && canvasPlots.some((p) => p.data.length > 0)) {
-        newlyCreatedPanes.add(paneIndex);
+      const scaleKey = `${paneIndex}:${priceScaleId}`;
+      const resultMatchesCurrentCandles =
+        !pendingViewportFitRef.current &&
+        currentLastCandleTime !== null &&
+        canvasPlots.some(
+          (p) =>
+            p.data.length > 0 &&
+            p.data[p.data.length - 1]?.time === currentLastCandleTime
+        );
+      if (paneIndex > 0 && resultMatchesCurrentCandles && !initializedScalesRef.current.has(scaleKey)) {
+        newlyCreatedScales.add(scaleKey);
       }
 
       // Update plot data incrementally when only the tail bar changed; avoid full setData resets
@@ -1484,20 +1525,29 @@ export function useAriesChart(options: UseAriesChartOptions) {
       chart.timeScale().setVisibleLogicalRange(savedRangeBeforeIndicators);
     }
 
+    if (
+      maximizedPaneIndexRef.current !== null &&
+      (separateOrderChanged || maximizedPaneIndexRef.current >= chart.panes().length)
+    ) {
+      preMaximizeStretchFactorsRef.current = null;
+      maximizedPaneIndexRef.current = null;
+      setMaximizedPaneIndex(null);
+    }
+
     syncPanePriceScales(
       chart,
       latestRef.current.priceScaleMode === 'logarithmic',
       latestRef.current.autoScaleEnabled,
       panesWithLeftScale,
       lastScaleSyncSigRef,
-      newlyCreatedPanes.size > 0 ? newlyCreatedPanes : undefined
+      newlyCreatedScales.size > 0 ? newlyCreatedScales : undefined
     );
-    for (const p of newlyCreatedPanes) {
-      initializedPanesRef.current.add(p);
+    for (const sKey of newlyCreatedScales) {
+      initializedScalesRef.current.add(sKey);
     }
 
     requestAnimationFrame(() => {
-      if (newlyCreatedPanes.size > 0 && !latestRef.current.autoScaleEnabled) {
+      if (newlyCreatedScales.size > 0 && !latestRef.current.autoScaleEnabled) {
         syncPanePriceScales(
           chart,
           latestRef.current.priceScaleMode === 'logarithmic',
@@ -2002,22 +2052,75 @@ export function useAriesChart(options: UseAriesChartOptions) {
     };
 
     const onDoubleClick = (ev: MouseEvent) => {
-      const primitive = drawingsPrimitiveRef.current;
-      if (!primitive || latestRef.current.activeTool !== null) return;
-      const local = getPane0LocalPoint(ev.clientX, ev.clientY);
-      if (!local || !local.inside) return;
+      const chart = chartRef.current;
+      if (!chart) return;
 
-      const hit = primitive.hitTest(local.point.x, local.point.y);
-      if (!hit) return;
-      const drawing = latestRef.current.drawings.find((d) => d.id === hit.externalId);
-      if (!drawing || drawing.tool !== 'text' || drawing.locked) return;
+      const panes = chart.panes();
+      let clickedPane = -1;
+      for (let i = 0; i < panes.length; i += 1) {
+        const paneEl = panes[i]?.getHTMLElement();
+        if (!paneEl) continue;
+        const rect = paneEl.getBoundingClientRect();
+        const size = chart.paneSize(i);
+        const leftW = chart.priceScale('left', i).width();
+        const x = ev.clientX - rect.left - leftW;
+        const y = ev.clientY - rect.top;
+        if (x >= 0 && x <= size.width && y >= 0 && y <= size.height) {
+          clickedPane = i;
+          break;
+        }
+      }
+      if (clickedPane < 0) return;
 
-      setTextDraft({
-        anchor: drawing.anchors[0]!,
-        screenPoint: local.point,
-        existingDrawingId: drawing.id,
-        initialText: drawing.text ?? '',
-      });
+      // Preserve inline editing for text drawings on Pane 0 when double-clicking a text label
+      if (clickedPane === 0 && latestRef.current.activeTool === null) {
+        const primitive = drawingsPrimitiveRef.current;
+        const local = getPane0LocalPoint(ev.clientX, ev.clientY);
+        if (primitive && local?.inside) {
+          const hit = primitive.hitTest(local.point.x, local.point.y);
+          if (hit) {
+            const drawing = latestRef.current.drawings.find(
+              (d) => d.id === hit.externalId
+            );
+            if (drawing && drawing.tool === 'text' && !drawing.locked) {
+              setTextDraft({
+                anchor: drawing.anchors[0]!,
+                screenPoint: local.point,
+                existingDrawingId: drawing.id,
+                initialText: drawing.text ?? '',
+              });
+              return;
+            }
+          }
+        }
+      }
+
+      if (panes.length <= 1) {
+        latestRef.current.onToggleChartFullscreen?.();
+        requestAnimationFrame(() => measurePaneRects());
+        return;
+      }
+
+      if (maximizedPaneIndexRef.current === clickedPane) {
+        const savedFactors = preMaximizeStretchFactorsRef.current;
+        for (let k = 0; k < panes.length; k += 1) {
+          const fallbackFactor = k === 0 ? 2 : 1;
+          panes[k]!.setStretchFactor(savedFactors?.[k] ?? fallbackFactor);
+        }
+        preMaximizeStretchFactorsRef.current = null;
+        maximizedPaneIndexRef.current = null;
+        setMaximizedPaneIndex(null);
+      } else {
+        if (maximizedPaneIndexRef.current === null) {
+          preMaximizeStretchFactorsRef.current = panes.map((p) => p.getStretchFactor());
+        }
+        for (let k = 0; k < panes.length; k += 1) {
+          panes[k]!.setStretchFactor(k === clickedPane ? 10000 : 0);
+        }
+        maximizedPaneIndexRef.current = clickedPane;
+        setMaximizedPaneIndex(clickedPane);
+      }
+      requestAnimationFrame(() => measurePaneRects());
     };
 
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -2030,6 +2133,19 @@ export function useAriesChart(options: UseAriesChartOptions) {
       if (isEditingInput) return;
 
       if (ev.key === 'Escape') {
+        if (maximizedPaneIndexRef.current !== null) {
+          const chart = chartRef.current;
+          const panes = chart?.panes() ?? [];
+          const savedFactors = preMaximizeStretchFactorsRef.current;
+          for (let k = 0; k < panes.length; k += 1) {
+            panes[k]!.setStretchFactor(savedFactors?.[k] ?? (k === 0 ? 2 : 1));
+          }
+          preMaximizeStretchFactorsRef.current = null;
+          maximizedPaneIndexRef.current = null;
+          setMaximizedPaneIndex(null);
+          requestAnimationFrame(() => measurePaneRects());
+          return;
+        }
         cancelInteraction();
         setTextDraft(null);
         latestRef.current.onSelectDrawing(null);
@@ -2133,6 +2249,41 @@ export function useAriesChart(options: UseAriesChartOptions) {
     });
   }, []);
 
+  const toggleMaximizePane = useCallback(
+    (targetPaneIndex: number) => {
+      const chart = chartRef.current;
+      if (!chart) return;
+      const panes = chart.panes();
+      if (panes.length <= 1) {
+        latestRef.current.onToggleChartFullscreen?.();
+        requestAnimationFrame(() => measurePaneRects());
+        return;
+      }
+      if (targetPaneIndex < 0 || targetPaneIndex >= panes.length) return;
+
+      if (maximizedPaneIndexRef.current === targetPaneIndex) {
+        const savedFactors = preMaximizeStretchFactorsRef.current;
+        for (let k = 0; k < panes.length; k += 1) {
+          panes[k]!.setStretchFactor(savedFactors?.[k] ?? (k === 0 ? 2 : 1));
+        }
+        preMaximizeStretchFactorsRef.current = null;
+        maximizedPaneIndexRef.current = null;
+        setMaximizedPaneIndex(null);
+      } else {
+        if (maximizedPaneIndexRef.current === null) {
+          preMaximizeStretchFactorsRef.current = panes.map((p) => p.getStretchFactor());
+        }
+        for (let k = 0; k < panes.length; k += 1) {
+          panes[k]!.setStretchFactor(k === targetPaneIndex ? 10000 : 0);
+        }
+        maximizedPaneIndexRef.current = targetPaneIndex;
+        setMaximizedPaneIndex(targetPaneIndex);
+      }
+      requestAnimationFrame(() => measurePaneRects());
+    },
+    [measurePaneRects]
+  );
+
   return {
     paneRects,
     priceLegend,
@@ -2142,6 +2293,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
     commitTextDraft,
     openTextEditorForDrawing,
     fitChartContent,
+    maximizedPaneIndex,
+    toggleMaximizePane,
     cursorStyle,
     resolveXToTimeForTest: resolveXToTime,
   };
