@@ -270,8 +270,8 @@ const EN: Translations = {
   paneTag: 'Panel',
   priceTag: 'Price',
   subpaneTag: 'Subpanel',
-  builtInSectionHeading: 'Quantitative & Standard Indicators',
-  customScriptsSectionHeading: (count) => `My TypeScript Scripts (${count})`,
+  builtInSectionHeading: 'Base Indicators',
+  customScriptsSectionHeading: (count) => `My Indicators & Scripts (${count})`,
   createOrEditScripts: '+ Create or edit scripts',
   noCustomScriptsHint:
     'No custom scripts saved yet. Open the Script Editor to build TypeScript indicators using Aries primitives.',
@@ -433,8 +433,8 @@ const ES: Translations = {
   paneTag: 'Panel',
   priceTag: 'Precio',
   subpaneTag: 'Subpanel',
-  builtInSectionHeading: 'Indicadores Cuantitativos y Estándar',
-  customScriptsSectionHeading: (count) => `Mis Scripts TypeScript (${count})`,
+  builtInSectionHeading: 'Indicadores Base',
+  customScriptsSectionHeading: (count) => `Mis Indicadores y Scripts (${count})`,
   createOrEditScripts: '+ Crear o editar scripts',
   noCustomScriptsHint:
     'Aún no tienes scripts propios guardados. Abre el Editor de Scripts para crear indicadores en TypeScript con las primitivas de Aries.',

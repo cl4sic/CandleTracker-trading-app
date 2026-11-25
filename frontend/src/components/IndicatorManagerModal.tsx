@@ -484,7 +484,69 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
               </section>
             )}
 
-            {/* Built-in Indicators */}
+            {/* My Personal Indicators & Scripts (separate from Base Repo Indicators) */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8AB4F8]">
+                  {t.customScriptsSectionHeading(customDefs.length)}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenScriptsEditor();
+                  }}
+                  className="text-xs text-[#2962FF] hover:underline cursor-pointer"
+                >
+                  {t.createOrEditScripts}
+                </button>
+              </div>
+              {customDefs.length === 0 ? (
+                <div className="px-3 py-3 rounded-lg bg-[#0B0E14]/60 border border-dashed border-[#2A2E39] text-xs text-[#8B949E]">
+                  {t.noCustomScriptsHint}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {customDefs.map((def) => (
+                    <div
+                      key={def.id}
+                      data-testid={`catalog-indicator-${def.id}`}
+                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-[#1E222D]/60 hover:bg-[#1E222D] border border-[#2962FF]/30"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold text-[#E6EDF3]">
+                            {def.name}
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#2962FF]/20 text-[#8AB4F8]">
+                            Personal TS
+                          </span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#0B0E14] border border-[#2A2E39] text-[#8B949E]">
+                            {def.pane === 'overlay' ? t.overlayTag : t.subpaneTag}
+                          </span>
+                        </div>
+                        {def.description && (
+                          <p className="text-[11px] text-[#8B949E] mt-0.5 truncate">
+                            {def.description}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`add-indicator-${def.id}`}
+                        onClick={() => onAddIndicator(def)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white shrink-0 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{t.addBtn}</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Built-in Base Indicators */}
             <section className="space-y-2">
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
                 {t.builtInSectionHeading}
@@ -524,68 +586,6 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                   </div>
                 ))}
               </div>
-            </section>
-
-            {/* User Scripts */}
-            <section className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#8B949E]">
-                  {t.customScriptsSectionHeading(customDefs.length)}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenScriptsEditor();
-                  }}
-                  className="text-xs text-[#2962FF] hover:underline cursor-pointer"
-                >
-                  {t.createOrEditScripts}
-                </button>
-              </div>
-              {customDefs.length === 0 ? (
-                <div className="px-3 py-3 rounded-lg bg-[#0B0E14]/60 border border-dashed border-[#2A2E39] text-xs text-[#8B949E]">
-                  {t.noCustomScriptsHint}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {customDefs.map((def) => (
-                    <div
-                      key={def.id}
-                      data-testid={`catalog-indicator-${def.id}`}
-                      className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg bg-[#1E222D]/60 hover:bg-[#1E222D] border border-[#2A2E39]"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs font-semibold text-[#E6EDF3]">
-                            {def.name}
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#2962FF]/20 text-[#2962FF]">
-                            Custom TS
-                          </span>
-                          <span className="text-[10px] px-1.5 py-0.2 rounded bg-[#0B0E14] border border-[#2A2E39] text-[#8B949E]">
-                            {def.pane === 'overlay' ? t.overlayTag : t.subpaneTag}
-                          </span>
-                        </div>
-                        {def.description && (
-                          <p className="text-[11px] text-[#8B949E] mt-0.5 truncate">
-                            {def.description}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        data-testid={`add-indicator-${def.id}`}
-                        onClick={() => onAddIndicator(def)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium bg-[#2962FF] hover:bg-[#1E53E5] text-white shrink-0 cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>{t.addBtn}</span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
             </section>
           </div>
         )}

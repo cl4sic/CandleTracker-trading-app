@@ -63,11 +63,11 @@ describe('frontend/src/quant/QuantClient & Worker protocol', () => {
     const candles = makeCandles(80);
 
     const p1 = client.computeBuiltIn('ao-norm-adx', candles, {}, { cancelKey: 'pane-1' });
-    const p2 = client.computeBuiltIn('ml-rsi-backquant', candles, {}, { cancelKey: 'pane-1' });
+    const p2 = client.computeBuiltIn('rsi', candles, {}, { cancelKey: 'pane-1' });
 
     await expect(p1).rejects.toBeInstanceOf(QuantCancelledError);
     const res2 = await p2;
-    expect(res2.indicatorId).toBe('ml-rsi-backquant');
+    expect(res2.indicatorId).toBe('rsi');
 
     const script = createDefaultUserScriptTemplate();
     const scriptRes = await client.computeUserScript(script, candles);
@@ -97,7 +97,7 @@ describe('frontend/src/quant/QuantClient & Worker protocol', () => {
       { cancelKey: 'chart-active' }
     );
     const fastNew = client.computeBuiltIn(
-      'ml-rsi-backquant',
+      'rsi',
       candlesB,
       {},
       { cancelKey: 'chart-active' }
@@ -105,7 +105,7 @@ describe('frontend/src/quant/QuantClient & Worker protocol', () => {
 
     await expect(slowOld).rejects.toBeInstanceOf(QuantCancelledError);
     const latest = await fastNew;
-    expect(latest.indicatorId).toBe('ml-rsi-backquant');
+    expect(latest.indicatorId).toBe('rsi');
     expect(latest.plots[0]!.data).toHaveLength(70);
 
     // Wait long enough for slowOld's mock worker timer to finish and confirm it causes zero unhandled issues

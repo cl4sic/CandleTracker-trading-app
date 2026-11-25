@@ -1284,3 +1284,123 @@ export function barssince(condition: readonly boolean[]): Float64Array {
 
   return out;
 }
+
+/**
+ * Volume-Weighted Moving Average (`ta.vwma(src, len)`).
+ */
+export function vwma(
+  src: ArrayLike<number>,
+  volume: ArrayLike<number>,
+  len: number
+): Float64Array {
+  const n = Math.min(src.length, volume.length);
+  const length = Math.floor(len);
+  const out = nanArray(n);
+  if (!Number.isFinite(len) || length < 1 || n === 0) return out;
+
+  const weighted = nanArray(n);
+  for (let i = 0; i < n; i += 1) {
+    const s = src[i]!;
+    const v = volume[i]!;
+    if (Number.isFinite(s) && Number.isFinite(v)) {
+      weighted[i] = s * v;
+    }
+  }
+  const num = sma(weighted, length);
+  const den = sma(volume, length);
+  for (let i = 0; i < n; i += 1) {
+    const a = num[i]!;
+    const b = den[i]!;
+    if (Number.isFinite(a) && Number.isFinite(b) && b !== 0) {
+      out[i] = a / b;
+    }
+  }
+  return out;
+}
+
+/**
+ * Money Flow Index (`ta.mfi(hlc3, len)`), returning values in `[0, 100]`.
+ */
+export function mfi(
+  high: ArrayLike<number>,
+  low: ArrayLike<number>,
+  close: ArrayLike<number>,
+  volume: ArrayLike<number>,
+  len: number
+): Float64Array {
+  const n = Math.min(high.length, low.length, close.length, volume.length);
+  const length = Math.floor(len);
+  const out = nanArray(n);
+  if (!Number.isFinite(len) || length < 1 || n === 0) return out;
+
+  const tp = nanArray(n);
+  for (let i = 0; i < n; i += 1) {
+    const h = high[i]!;
+    const l = low[i]!;
+    const c = close[i]!;
+    if (Number.isFinite(h) && Number.isFinite(l) && Number.isFinite(c)) {
+      tp[i] = (h + l + c) / 3;
+    }
+  }
+
+  const posFlow = new Float64Array(n);
+  const negFlow = new Float64Array(n);
+  for (let i = 1; i < n; i += 1) {
+    const curr = tp[i]!;
+    const prev = tp[i - 1]!;
+    const vol = volume[i]!;
+    if (!Number.isFinite(curr) || !Number.isFinite(prev) || !Number.isFinite(vol)) {
+      continue;
+    }
+    const raw = curr * vol;
+    if (curr > prev) {
+      posFlow[i] = raw;
+    } else if (curr < prev) {
+      negFlow[i] = raw;
+    }
+  }
+
+  for (let i = length; i < n; i += 1) {
+    let posSum = 0;
+    let negSum = 0;
+    for (let j = i - length + 1; j <= i; j += 1) {
+      posSum += posFlow[j]!;
+      negSum += negFlow[j]!;
+    }
+    if (negSum === 0) {
+      out[i] = posSum > 0 ? 100 : 50;
+    } else {
+      out[i] = 100 - 100 / (1 + posSum / negSum);
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Raw Stochastic Oscillator (`ta.stoch(src, high, low, len)`), returning values in `[0, 100]`.
+ */
+export function stoch(
+  src: ArrayLike<number>,
+  high: ArrayLike<number>,
+  low: ArrayLike<number>,
+  len: number
+): Float64Array {
+  const n = Math.min(src.length, high.length, low.length);
+  const length = Math.floor(len);
+  const out = nanArray(n);
+  if (!Number.isFinite(len) || length < 1 || n === 0) return out;
+
+  const hh = highest(high, length);
+  const ll = lowest(low, length);
+  for (let i = 0; i < n; i += 1) {
+    const s = src[i]!;
+    const h = hh[i]!;
+    const l = ll[i]!;
+    if (Number.isFinite(s) && Number.isFinite(h) && Number.isFinite(l)) {
+      const range = h - l;
+      out[i] = range > 0 ? ((s - l) / range) * 100 : 50;
+    }
+  }
+  return out;
+}

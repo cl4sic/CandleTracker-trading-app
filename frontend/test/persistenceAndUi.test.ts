@@ -171,10 +171,10 @@ describe('Persistence across simulated page reloads (Drawings, Preferences, Watc
       watchlistOpen: false,
       activeIndicators: [
         {
-          instanceId: 'ind-ml-rsi-1',
-          indicatorId: 'ml-rsi-backquant',
+          instanceId: 'ind-rsi-1',
+          indicatorId: 'rsi',
           visible: true,
-          params: { rsiLength: 21, maType: 'ALMA' },
+          params: { length: 21 },
         },
         {
           instanceId: 'ind-ao-adx-1',

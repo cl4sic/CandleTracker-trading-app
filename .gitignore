@@ -5,6 +5,7 @@ dist/
 *.sqlite3
 *.sqlite-*
 data/
+personal/
 .env
 .env.*
 !.env.example

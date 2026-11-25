@@ -294,4 +294,37 @@ describe('Fastify API Routes (/api/health & /api/storage)', () => {
 
     await app.close();
   });
+
+  it('optionally seeds personal scripts from disk without overwriting user deletions', () => {
+    const dbPath = createTempDbPath('aries.sqlite');
+    const personalPath = path.join(path.dirname(dbPath), 'personal-scripts.json');
+    fs.writeFileSync(
+      personalPath,
+      JSON.stringify([
+        {
+          id: 'personal-sample-1',
+          name: 'Personal Sample',
+          pane: 'separate',
+          code: 'export function compute(ctx) { return { pane: "separate", plots: [] }; }',
+          inputs: [],
+          enabled: true,
+          createdAt: 10,
+          updatedAt: 10,
+          deletedAt: null,
+        },
+      ]),
+      'utf8'
+    );
+
+    const store1 = new SqliteStore({ dbPath, personalScriptsPath: personalPath });
+    expect(store1.listUserScripts().map((s) => s.id)).toContain('personal-sample-1');
+
+    // User deletes it -> reopen must NOT resurrect deleted personal script
+    store1.softDeleteUserScript('personal-sample-1');
+    store1.close();
+
+    const store2 = new SqliteStore({ dbPath, personalScriptsPath: personalPath });
+    expect(store2.listUserScripts()).toHaveLength(0);
+    store2.close();
+  });
 });

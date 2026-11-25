@@ -53,16 +53,24 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
 }) => {
   const { t } = useI18n();
 
+  const hasClusterRsi = indicatorDefinitions.some(
+    (d) => d.id === 'personal-cluster-rsi' || d.id === 'ml-rsi-backquant'
+  );
+
   const conditionOptions: ReadonlyArray<{
     value: AlertConditionType;
     label: string;
   }> = [
     { value: 'price_cross_above', label: t.condPriceAbove },
     { value: 'price_cross_below', label: t.condPriceBelow },
-    { value: 'ml_rsi_long', label: t.condClusterLong },
-    { value: 'ml_rsi_short', label: t.condClusterShort },
-    { value: 'ml_rsi_div_bull', label: t.condClusterDivBull },
-    { value: 'ml_rsi_div_bear', label: t.condClusterDivBear },
+    ...(hasClusterRsi
+      ? ([
+          { value: 'ml_rsi_long', label: t.condClusterLong },
+          { value: 'ml_rsi_short', label: t.condClusterShort },
+          { value: 'ml_rsi_div_bull', label: t.condClusterDivBull },
+          { value: 'ml_rsi_div_bear', label: t.condClusterDivBear },
+        ] as const)
+      : []),
     { value: 'ao_change_green', label: t.condAoGreen },
     { value: 'ao_change_red', label: t.condAoRed },
     { value: 'ao_cross_up', label: t.condAoCrossUp },

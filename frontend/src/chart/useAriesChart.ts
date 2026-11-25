@@ -231,6 +231,23 @@ function toLineData(plot: PlotSeriesOutput): Array<LineData<Time> | WhitespaceDa
   return plot.data.map(toSingleLinePoint);
 }
 
+function withHexAlpha(color: string, hexAlpha: string): string {
+  const c = color.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(c)) {
+    return `${c}${hexAlpha}`;
+  }
+  if (/^#[0-9a-fA-F]{8}$/.test(c)) {
+    return `${c.slice(0, 7)}${hexAlpha}`;
+  }
+  if (/^#[0-9a-fA-F]{3}$/.test(c)) {
+    const r = c[1]!;
+    const g = c[2]!;
+    const b = c[3]!;
+    return `#${r}${r}${g}${g}${b}${b}${hexAlpha}`;
+  }
+  return c;
+}
+
 function toHistogramData(
   plot: PlotSeriesOutput
 ): Array<HistogramData<Time> | WhitespaceData<Time>> {
@@ -1231,6 +1248,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
           let series: ISeriesApi<'Line' | 'Histogram' | 'Area', Time>;
 
           if (plot.style === 'columns' || plot.style === 'histogram') {
+            const hideAxisTag = plot.legendLabel === '';
             series = chart.addSeries(
               HistogramSeries,
               {
@@ -1238,7 +1256,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
                 base: 0,
                 priceScaleId,
                 visible: isPlotVisible,
-                lastValueVisible: isPlotVisible && paneIndex > 0,
+                lastValueVisible: isPlotVisible && paneIndex > 0 && !hideAxisTag,
                 priceLineVisible: false,
               },
               paneIndex
@@ -1248,8 +1266,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
               AreaSeries,
               {
                 lineColor: plot.color,
-                topColor: `${plot.color}44`,
-                bottomColor: `${plot.color}05`,
+                topColor: withHexAlpha(plot.color, '99'),
+                bottomColor: withHexAlpha(plot.color, '14'),
                 lineWidth,
                 lineStyle,
                 priceScaleId,
@@ -1353,16 +1371,17 @@ export function useAriesChart(options: UseAriesChartOptions) {
         if (visualChanged) {
           entry.lastVisualSig = visualSig;
           if (plot.style === 'columns' || plot.style === 'histogram') {
+            const hideAxisTag = plot.legendLabel === '';
             (entry.series as ISeriesApi<'Histogram', Time>).applyOptions({
               color: plot.color,
               visible: isPlotVisible,
-              lastValueVisible: isPlotVisible && paneIndex > 0,
+              lastValueVisible: isPlotVisible && paneIndex > 0 && !hideAxisTag,
             });
           } else if (plot.style === 'area') {
             (entry.series as ISeriesApi<'Area', Time>).applyOptions({
               lineColor: plot.color,
-              topColor: `${plot.color}44`,
-              bottomColor: `${plot.color}05`,
+              topColor: withHexAlpha(plot.color, '99'),
+              bottomColor: withHexAlpha(plot.color, '14'),
               lineWidth,
               lineStyle,
               visible: isPlotVisible,
@@ -1530,7 +1549,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
       // 5) Build legend value lookup maps (including display === 'data-window' like ADX Real!)
       mounted.valueMaps.clear();
       for (const plot of res.plots) {
-        if (plot.style === 'hline' || plot.style === 'circles') continue;
+        if (plot.style === 'hline' || plot.style === 'circles' || plot.legendLabel === '') continue;
         const byTime = new Map<number, number | null>();
         for (const pt of plot.data) {
           byTime.set(pt.time, pt.value);

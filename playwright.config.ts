@@ -64,6 +64,7 @@ export default defineConfig({
         PORT: backendPort,
         HOST: '127.0.0.1',
         ARIES_DB_PATH: e2eDbPath,
+        ARIES_DISABLE_PERSONAL_SEED: '1',
       },
     },
     {

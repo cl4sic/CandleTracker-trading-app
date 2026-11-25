@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
@@ -19,6 +20,7 @@ import {
 export interface SqliteStoreOptions {
   dbPath?: string;
   seedDefaults?: boolean;
+  personalScriptsPath?: string;
 }
 
 interface ExistingTimestampRow {
@@ -74,6 +76,7 @@ export class SqliteStore {
 
     if (options.seedDefaults !== false) {
       this.ensureDefaultWatchlist();
+      this.ensurePersonalScriptsFromDisk(options.personalScriptsPath);
     }
   }
 
@@ -191,6 +194,57 @@ export class SqliteStore {
       .get() as { count: number } | undefined;
     if ((prefRow?.count ?? 0) === 0) {
       this.upsertPreferences(createDefaultChartPreferences(1));
+    }
+  }
+
+  private ensurePersonalScriptsFromDisk(explicitPath?: string): void {
+    if (!explicitPath && process.env.ARIES_DISABLE_PERSONAL_SEED === '1') {
+      return;
+    }
+
+    const candidates: string[] = [];
+    if (explicitPath) {
+      candidates.push(path.resolve(explicitPath));
+    } else {
+      if (this.dbPath !== ':memory:') {
+        candidates.push(path.resolve(path.dirname(this.dbPath), 'personal-scripts.json'));
+      }
+      const inTmpDir =
+        this.dbPath !== ':memory:' && this.dbPath.startsWith(os.tmpdir());
+      if (!inTmpDir) {
+        candidates.push(path.resolve(process.cwd(), 'personal/scripts.json'));
+        candidates.push(path.resolve(process.cwd(), '../personal/scripts.json'));
+      }
+    }
+
+    const filePath = candidates.find((p) => fs.existsSync(p));
+    if (!filePath) return;
+
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return;
+
+      for (const item of parsed) {
+        if (!item || typeof item !== 'object') continue;
+        const script = item as UserScript;
+        if (typeof script.id !== 'string' || typeof script.code !== 'string') continue;
+
+        // Only insert when never seen before (including tombstones), preserving user edits/deletions
+        const existing = this.db
+          .prepare('SELECT id FROM user_scripts WHERE id = ?')
+          .get(script.id) as { id: string } | undefined;
+        if (!existing) {
+          this.upsertUserScript({
+            ...script,
+            createdAt: script.createdAt || 1,
+            updatedAt: script.updatedAt || 1,
+            deletedAt: null,
+          });
+        }
+      }
+    } catch {
+      // Ignore malformed optional personal scripts bundle
     }
   }
 

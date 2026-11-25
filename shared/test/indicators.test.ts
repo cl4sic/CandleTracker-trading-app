@@ -2,13 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '../src/types.js';
 import {
   BUILT_IN_INDICATOR_DEFINITIONS,
-  ML_RSI_MA_TYPES,
   computeAoNormAdx,
-  computeMlRsiBackquant,
-  nowMs,
-  percentileLinearSorted,
   runBuiltInIndicator,
-  runKMeans1DReference,
 } from '../src/quant/index.js';
 
 function generateSyntheticMarket(count: number, seed = 42): Candle[] {
@@ -108,9 +103,8 @@ function generateDivergenceDataset(): Candle[] {
 }
 
 describe('shared/quant/indicators Quality Gate 3 verification', () => {
-  it('runs standard indicators (RSI, AO, ADX) with zero uncontrolled NaNs', () => {
+  it('runs base standard indicators cleanly with zero uncontrolled NaNs', () => {
     expect(BUILT_IN_INDICATOR_DEFINITIONS.map((d) => d.id)).toEqual([
-      'ml-rsi-backquant',
       'ao-norm-adx',
       'sma',
       'ema',
@@ -140,196 +134,6 @@ describe('shared/quant/indicators Quality Gate 3 verification', () => {
         }
       }
     }
-  });
-
-  it('verifies exact parity between optimized O(log N) K-Means and element-by-element brute-force reference', () => {
-    const testCases: number[][] = [
-      // Bimodal distribution
-      [12, 14, 15, 18, 19, 22, 75, 78, 81, 83, 84, 88],
-      // Skewed + ties
-      [0, 50, 50, 50, 50, 50, 90, 95],
-      // Realistic RSI-like continuous series
-      Array.from({ length: 150 }, (_, i) => 50 + Math.sin(i * 0.27) * 28 + Math.cos(i * 0.11) * 10),
-    ];
-
-    for (const values of testCases) {
-      const sorted = Float64Array.from(values).sort();
-      expect(percentileLinearSorted(sorted, sorted.length, 50)).toBeDefined();
-
-      const ref = runKMeans1DReference(values, 1000, 1e-9);
-      expect(Number.isFinite(ref[0])).toBe(true);
-      expect(Number.isFinite(ref[1])).toBe(true);
-      expect(Number.isFinite(ref[2])).toBe(true);
-    }
-
-    // Compare bar-by-bar thresholds on 120 candles with sliding maxData = 40
-    const candles = generateSyntheticMarket(120, 123);
-    const res = computeMlRsiBackquant(candles, {
-      smooth: false,
-      rsiLength: 14,
-      maxData: 40,
-      maxIter: 1000,
-      thresholdMode: 'K-Means',
-    });
-
-    const rsiPlot = res.plots.find((p) => p.id === 'rsi')!;
-    const longPlot = res.plots.find((p) => p.id === 'long_threshold')!;
-    const shortPlot = res.plots.find((p) => p.id === 'short_threshold')!;
-
-    const validWindow: number[] = [];
-    for (let i = 0; i < candles.length; i += 1) {
-      const r = rsiPlot.data[i]!.value;
-      if (r === null) {
-        expect(longPlot.data[i]!.value).toBeNull();
-        expect(shortPlot.data[i]!.value).toBeNull();
-        continue;
-      }
-      validWindow.push(r);
-      if (validWindow.length > 40) {
-        validWindow.shift();
-      }
-      if (validWindow.length <= 3) {
-        expect(longPlot.data[i]!.value).toBeNull();
-        expect(shortPlot.data[i]!.value).toBeNull();
-      } else {
-        const [refShort, , refLong] = runKMeans1DReference(validWindow, 1000, 1e-9);
-        expect(shortPlot.data[i]!.value!).toBeCloseTo(refShort, 8);
-        expect(longPlot.data[i]!.value!).toBeCloseTo(refLong, 8);
-      }
-    }
-  });
-
-  it('supports all 10 MA smoothing types and UI toggles in ML RSI + Div [BackQuant]', () => {
-    const candles = generateSyntheticMarket(160, 99);
-    for (const maType of ML_RSI_MA_TYPES) {
-      const res = computeMlRsiBackquant(candles, {
-        smooth: true,
-        maType,
-        smoothP: 4,
-        sig: 1,
-        paintCandles: true,
-        showShapes: true,
-        showthres: true,
-      });
-      expect(res.plots[0]!.data).toHaveLength(candles.length);
-      for (const plot of res.plots) {
-        for (const pt of plot.data) {
-          if (pt.value !== null) {
-            expect(Number.isFinite(pt.value)).toBe(true);
-          }
-        }
-      }
-      expect(res.candleColors?.length).toBeGreaterThan(0);
-    }
-
-    const hiddenUi = computeMlRsiBackquant(candles, {
-      showthres: false,
-      paintCandles: false,
-      showShapes: false,
-      showDiv: false,
-    });
-    expect(hiddenUi.candleColors).toBeUndefined();
-    expect(hiddenUi.markers).toHaveLength(0);
-    expect(hiddenUi.divergences).toHaveLength(0);
-    expect(
-      hiddenUi.plots.find((p) => p.id === 'long_threshold')!.data.every((p) => p.value === null)
-    ).toBe(true);
-  });
-
-  it('guarantees zero false repainting for divergences and ML RSI thresholds when future bars arrive', () => {
-    const fullCandles = generateDivergenceDataset();
-    const lbR = 5;
-    const fullRes = computeMlRsiBackquant(fullCandles, {
-      rsiLength: 14,
-      smooth: true,
-      maType: 'ALMA',
-      smoothP: 4,
-      sig: 1,
-      lbL: 4,
-      lbR,
-      rangeMin: 4,
-      rangeMax: 60,
-    });
-
-    // Confirm dataset actually produced at least one divergence
-    expect(fullRes.divergences.length).toBeGreaterThan(0);
-
-    // Truncate at multiple cutoffs k and verify every already-confirmed divergence & plot value matches
-    for (const cutoff of [70, 95, Math.floor(fullCandles.length * 0.75)]) {
-      const truncated = fullCandles.slice(0, cutoff + 1);
-      const truncRes = computeMlRsiBackquant(truncated, {
-        rsiLength: 14,
-        smooth: true,
-        maType: 'ALMA',
-        smoothP: 4,
-        sig: 1,
-        lbL: 4,
-        lbR,
-        rangeMin: 4,
-        rangeMax: 60,
-      });
-
-      const cutoffTime = fullCandles[cutoff]!.time;
-      const expectedConfirmed = fullRes.divergences.filter(
-        (d) => (d.confirmedAtTime ?? 0) <= cutoffTime
-      );
-      expect(truncRes.divergences).toEqual(expectedConfirmed);
-
-      for (const div of truncRes.divergences) {
-        expect(div.endTime).toBeLessThanOrEqual(fullCandles[cutoff - lbR]!.time);
-      }
-
-      // Check RSI & ML thresholds up to cutoff bar remain bit-identical
-      for (let plotIdx = 0; plotIdx < fullRes.plots.length; plotIdx += 1) {
-        const fullPlot = fullRes.plots[plotIdx]!.data;
-        const truncPlot = truncRes.plots[plotIdx]!.data;
-        for (let i = 0; i <= cutoff; i += 1) {
-          expect(truncPlot[i]!.value).toBe(fullPlot[i]!.value);
-        }
-      }
-    }
-  });
-
-  it('supports default Percentiles (p25/p75) threshold mode without lookahead', () => {
-    const candles = generateSyntheticMarket(120, 77);
-    const res = computeMlRsiBackquant(candles);
-    const rsiPlot = res.plots.find((p) => p.id === 'rsi')!;
-    const longPlot = res.plots.find((p) => p.id === 'long_threshold')!;
-    const shortPlot = res.plots.find((p) => p.id === 'short_threshold')!;
-
-    const valid: number[] = [];
-    for (let i = 0; i < candles.length; i += 1) {
-      const r = rsiPlot.data[i]!.value;
-      if (r !== null) valid.push(r);
-      if (valid.length > 3 && r !== null) {
-        const sorted = Float64Array.from(valid).sort();
-        expect(shortPlot.data[i]!.value!).toBeCloseTo(
-          percentileLinearSorted(sorted, sorted.length, 25),
-          8
-        );
-        expect(longPlot.data[i]!.value!).toBeCloseTo(
-          percentileLinearSorted(sorted, sorted.length, 70),
-          8
-        );
-      }
-    }
-  });
-
-  it('meets < 150ms performance benchmark on 3,000 candles for ML RSI + Div [BackQuant]', () => {
-    const candles = generateSyntheticMarket(3000, 2026);
-    // Warm up JIT once on small slice, then measure full 3,000 bars in K-Means mode
-    computeMlRsiBackquant(candles.slice(0, 100), { thresholdMode: 'K-Means' });
-
-    const start = nowMs();
-    const res = computeMlRsiBackquant(candles, { thresholdMode: 'K-Means' });
-    const elapsedMs = nowMs() - start;
-
-    console.info(
-      `[Benchmark] ML RSI + Div [BackQuant] on 3,000 candles: ${elapsedMs.toFixed(2)} ms`
-    );
-
-    expect(res.plots[0]!.data).toHaveLength(3000);
-    expect(elapsedMs).toBeLessThan(150);
   });
 
   it('verifies AO_Norm+ADX uses max_ao_raw[1] (allowing temporary spikes > +/-75), separates adxReal & adxVisual, and emits cross circles', () => {

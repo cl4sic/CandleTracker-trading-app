@@ -251,11 +251,28 @@ export function evaluateAlertRules(
       } else {
         const mapping = getIndicatorConditionMapping(rule.condition);
         if (mapping) {
-          const result = getOrComputeBuiltIn(
-            mapping.indicatorId,
-            rule.indicatorParams
-          );
-          triggered = result.signals?.[mapping.signalKey]?.[barIndex] === true;
+          if (getIndicatorPlugin(mapping.indicatorId)) {
+            const result = getOrComputeBuiltIn(
+              mapping.indicatorId,
+              rule.indicatorParams
+            );
+            triggered = result.signals?.[mapping.signalKey]?.[barIndex] === true;
+          } else {
+            const personalScript =
+              scriptById.get('personal-cluster-rsi') ??
+              scriptById.get(mapping.indicatorId);
+            if (personalScript) {
+              const run = runUserScript(
+                personalScript,
+                candles,
+                rule.indicatorParams
+              );
+              if (run.ok) {
+                triggered =
+                  run.result.signals?.[mapping.signalKey]?.[barIndex] === true;
+              }
+            }
+          }
         }
       }
     } catch (err) {

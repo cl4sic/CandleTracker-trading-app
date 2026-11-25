@@ -339,9 +339,9 @@ test.describe('Aries End-to-End Verification Suite', () => {
     }
     await expect(page.getByTestId('indicators-modal')).toBeVisible();
 
-    // Activate both indicators simultaneously
+    // Activate both base indicators simultaneously
     await page.getByTestId('add-indicator-ao-norm-adx').click();
-    await page.getByTestId('add-indicator-ml-rsi-backquant').click();
+    await page.getByTestId('add-indicator-rsi').click();
     await page.getByTestId('indicators-modal-close').click();
     if (!isMobile) {
       // Ensure pointer is off chart canvas so legend consistently shows the latest bar
@@ -351,11 +351,11 @@ test.describe('Aries End-to-End Verification Suite', () => {
 
     // Verify both separate panes are mounted and rendered
     const aoPaneLegend = page.locator('[data-indicator-id="ao-norm-adx"]');
-    const mlRsiPaneLegend = page.locator('[data-indicator-id="ml-rsi-backquant"]');
+    const rsiPaneLegend = page.locator('[data-indicator-id="rsi"]');
     await expect(aoPaneLegend).toBeVisible();
-    await expect(mlRsiPaneLegend).toBeVisible();
+    await expect(rsiPaneLegend).toBeVisible();
 
-    // Verify DOM/canvas contains multiple panes (Price + AO_Norm+ADX + ML RSI)
+    // Verify DOM/canvas contains multiple panes (Price + AO_Norm+ADX + RSI)
     const paneCanvasCount = await page.evaluate(() => {
       const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
       return host ? host.querySelectorAll('canvas').length : 0;
@@ -384,13 +384,13 @@ test.describe('Aries End-to-End Verification Suite', () => {
     expect(adxRealInitial).toBeGreaterThan(0);
     expect(Math.abs(adxVisualInitial - adxRealInitial * 2.0)).toBeLessThanOrEqual(0.05);
 
-    // Verify Cluster RSI legend also renders computed values
-    const mlRsiPlotEl = page.getByTestId('legend-item-ml-rsi-backquant-rsi');
-    await expect(mlRsiPlotEl).toBeVisible();
+    // Verify RSI legend also renders computed values
+    const rsiPlotEl = page.getByTestId('legend-item-rsi-rsi');
+    await expect(rsiPlotEl).toBeVisible();
     await expect
       .poll(async () => {
-        const text = (await mlRsiPlotEl.textContent()) ?? '';
-        return !text.includes('—') && /Cluster RSI:\s*\d/.test(text);
+        const text = (await rsiPlotEl.textContent()) ?? '';
+        return !text.includes('—') && /RSI \(\d+\):\s*\d/.test(text);
       })
       .toBe(true);
 
@@ -427,14 +427,13 @@ test.describe('Aries End-to-End Verification Suite', () => {
     expect(adxVisualAfter).toBeGreaterThan(adxVisualInitial * 1.3);
 
     // Regression: switching Pane 0 to Logarithmic must NEVER bleed into oscillator sub-panes
-    // (AO / AO_Norm+ADX / ML RSI must remain in Normal linear scale)
     await page.getByTestId('scale-toggle-btn').click();
     await expect(page.getByTestId('pane-0-legend')).toHaveAttribute(
       'data-pane-scale',
       'logarithmic'
     );
     await expect(aoPaneLegend).toHaveAttribute('data-pane-scale', 'normal');
-    await expect(mlRsiPaneLegend).toHaveAttribute('data-pane-scale', 'normal');
+    await expect(rsiPaneLegend).toHaveAttribute('data-pane-scale', 'normal');
 
     // Verify Auto-Scale toggle defaults to OFF (false) and toggles cleanly
     const autoBtn = page.getByTestId('autoscale-toggle-btn');
@@ -444,12 +443,12 @@ test.describe('Aries End-to-End Verification Suite', () => {
     await autoBtn.click();
     await expect(autoBtn).toHaveAttribute('aria-pressed', 'false');
 
-    // Merge ML RSI onto AO_Norm+ADX pane (left & right Y-axes in same pane)
+    // Merge RSI onto AO_Norm+ADX pane (left & right Y-axes in same pane)
     const aoInstanceId = (await aoPaneLegend.getAttribute('data-testid'))!.replace(
       'indicator-pane-legend-',
       ''
     );
-    const mlInstanceId = (await mlRsiPaneLegend.getAttribute('data-testid'))!.replace(
+    const rsiInstanceId = (await rsiPaneLegend.getAttribute('data-testid'))!.replace(
       'indicator-pane-legend-',
       ''
     );
@@ -459,13 +458,13 @@ test.describe('Aries End-to-End Verification Suite', () => {
       await page.getByTestId('open-indicators-btn').click();
     }
     await expect(page.getByTestId('indicators-modal')).toBeVisible();
-    await page.getByTestId(`merge-indicator-${mlInstanceId}`).selectOption(aoInstanceId);
+    await page.getByTestId(`merge-indicator-${rsiInstanceId}`).selectOption(aoInstanceId);
     await page.getByTestId('indicators-modal-close').click();
 
     await expect(aoPaneLegend).toHaveAttribute('data-price-scale-side', 'right');
-    await expect(mlRsiPaneLegend).toHaveAttribute('data-price-scale-side', 'left');
+    await expect(rsiPaneLegend).toHaveAttribute('data-price-scale-side', 'left');
     await expect(page.getByTestId(`pane-axis-badge-${aoInstanceId}`)).toHaveText('Right');
-    await expect(page.getByTestId(`pane-axis-badge-${mlInstanceId}`)).toHaveText('Left');
+    await expect(page.getByTestId(`pane-axis-badge-${rsiInstanceId}`)).toHaveText('Left');
 
     const mergedPaneGroups = await page.evaluate(() => {
       return document.querySelectorAll('[data-testid^="pane-legends-group-"]').length;
@@ -473,7 +472,7 @@ test.describe('Aries End-to-End Verification Suite', () => {
     expect(mergedPaneGroups).toBe(1);
     const sharedGroup = page.getByTestId('pane-legends-group-1');
     await expect(sharedGroup.locator(`[data-testid="indicator-pane-legend-${aoInstanceId}"]`)).toBeVisible();
-    await expect(sharedGroup.locator(`[data-testid="indicator-pane-legend-${mlInstanceId}"]`)).toBeVisible();
+    await expect(sharedGroup.locator(`[data-testid="indicator-pane-legend-${rsiInstanceId}"]`)).toBeVisible();
 
     if (!isMobile) {
       // Double-click indicator pane (Pane 1) -> maximize to fullscreen, double-click again -> restore

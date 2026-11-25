@@ -110,7 +110,6 @@ export type ChartSeriesMode = 'candles' | 'heikin-ashi' | 'line';
 export type PriceScaleModeType = 'normal' | 'logarithmic';
 
 export type IndicatorId =
-  | 'ml-rsi-backquant'
   | 'ao-norm-adx'
   | 'sma'
   | 'ema'

@@ -20,17 +20,21 @@ import {
   isNa,
   linreg,
   lowest,
+  mfi,
   nz,
   pivothigh,
   pivotlow,
   rma,
   rsi,
   sma,
+  stdev,
+  stoch,
   t3,
   tema,
   toChartValues,
   tr,
   valuewhen,
+  vwma,
   wma,
 } from '../src/quant/primitives.js';
 
@@ -352,5 +356,32 @@ describe('shared/quant/primitives Pine Script v5/v6 mathematical parity', () => 
       200,
     ]);
     expect(toChartValues(barssince(cond))).toEqual([null, 0, 1, 2, 0, 1]);
+  });
+
+  it('computes vwma, stdev, mfi, and stoch accurately without NaNs after warmup', () => {
+    const closes = [10, 12, 11, 14, 13, 16, 15, 18, 17, 20];
+    const candles = makeCandlesFromCloses(closes);
+    const highs = candles.map((c) => c.high);
+    const lows = candles.map((c) => c.low);
+    const vols = candles.map((c) => c.volume);
+
+    const sd = stdev([2, 4, 4, 4, 5, 5, 7, 9], 8);
+    expect(sd[7]).toBeCloseTo(2.0, 10);
+
+    const vw = vwma(closes, vols, 3);
+    const expectedLastVw =
+      (18 * vols[7]! + 17 * vols[8]! + 20 * vols[9]!) /
+      (vols[7]! + vols[8]! + vols[9]!);
+    expect(vw[9]).toBeCloseTo(expectedLastVw, 10);
+
+    const m = mfi(highs, lows, closes, vols, 4);
+    expect(Number.isNaN(m[3])).toBe(true);
+    expect(m[9]).toBeGreaterThanOrEqual(0);
+    expect(m[9]).toBeLessThanOrEqual(100);
+
+    const st = stoch(closes, highs, lows, 4);
+    expect(Number.isNaN(st[2])).toBe(true);
+    expect(st[9]).toBeGreaterThanOrEqual(0);
+    expect(st[9]).toBeLessThanOrEqual(100);
   });
 });

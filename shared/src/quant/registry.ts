@@ -7,7 +7,6 @@ import type {
 } from '../types.js';
 import { nowMs } from './primitives.js';
 import { aoNormAdxPlugin } from './indicators/aoNormAdx.js';
-import { mlRsiBackquantPlugin } from './indicators/mlRsiBackquant.js';
 import {
   adxPlugin,
   aoPlugin,
@@ -23,7 +22,6 @@ import {
 } from './indicators/standard.js';
 
 export const BUILT_IN_INDICATORS: readonly IndicatorPlugin[] = [
-  mlRsiBackquantPlugin,
   aoNormAdxPlugin,
   smaPlugin,
   emaPlugin,

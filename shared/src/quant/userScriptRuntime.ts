@@ -32,6 +32,7 @@ import {
   isNa,
   linreg,
   lowest,
+  mfi,
   nowMs,
   nz,
   pivothigh,
@@ -41,11 +42,14 @@ import {
   shift,
   shiftBool,
   sma,
+  stdev,
+  stoch,
   t3,
   tema,
   toChartValues,
   tr,
   valuewhen,
+  vwma,
   wma,
 } from './primitives.js';
 import { resolveIndicatorParams } from './registry.js';
@@ -66,6 +70,10 @@ export const USER_SCRIPT_PRIMITIVES = {
   alma,
   linreg,
   rsi,
+  stdev,
+  vwma,
+  mfi,
+  stoch,
   tr,
   dirmov,
   adx,
@@ -456,6 +464,9 @@ function validateAndNormalizeResult(
   };
 }
 
+const COMPILE_CACHE = new Map<string, CompileUserScriptResult>();
+const MAX_COMPILE_CACHE_ENTRIES = 64;
+
 /**
  * Compiles and validates a TypeScript `UserScript` using Sucrase + isolated Function scope.
  */
@@ -463,6 +474,10 @@ export function compileUserScript(
   script: Pick<UserScript, 'id' | 'name' | 'pane' | 'code' | 'inputs'>
 ): CompileUserScriptResult {
   const code = typeof script.code === 'string' ? script.code : '';
+  const cached = COMPILE_CACHE.get(code);
+  if (cached) {
+    return cached;
+  }
   if (code.trim().length === 0) {
     return {
       ok: false,
@@ -565,12 +580,18 @@ export function compileUserScript(
   const primitiveValues = PRIMITIVE_KEYS.map((k) => USER_SCRIPT_PRIMITIVES[k]);
   const undefinedGlobals = SHADOWED_GLOBALS.map(() => undefined);
 
-  return {
+  const compileOk: CompileUserScriptResult = {
     ok: true,
     compiledCode,
     execute: (ctx, params) =>
       compiledFn(ctx, params, USER_SCRIPT_PRIMITIVES, ...primitiveValues, ...undefinedGlobals),
   };
+  if (COMPILE_CACHE.size >= MAX_COMPILE_CACHE_ENTRIES) {
+    const oldestKey = COMPILE_CACHE.keys().next().value;
+    if (oldestKey !== undefined) COMPILE_CACHE.delete(oldestKey);
+  }
+  COMPILE_CACHE.set(code, compileOk);
+  return compileOk;
 }
 
 /**
