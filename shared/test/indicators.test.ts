@@ -300,7 +300,7 @@ describe('shared/quant/indicators Quality Gate 3 verification', () => {
           8
         );
         expect(longPlot.data[i]!.value!).toBeCloseTo(
-          percentileLinearSorted(sorted, sorted.length, 75),
+          percentileLinearSorted(sorted, sorted.length, 70),
           8
         );
       }

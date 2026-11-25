@@ -90,6 +90,8 @@ export interface IndicatorLegendReadout {
   pane: 'overlay' | 'separate';
   paneIndex: number;
   visible: boolean;
+  mergedIntoInstanceId?: string;
+  priceScaleSide: 'left' | 'right';
   items: IndicatorPlotLegendItem[];
 }
 
@@ -110,6 +112,7 @@ interface MountedIndicator {
   indicatorId: string;
   paneTarget: 'overlay' | 'separate';
   paneIndex: number;
+  priceScaleId: 'left' | 'right';
   visible: boolean;
   plots: Map<string, MountedPlotEntry>;
   priceLines: Array<{ series: ISeriesApi<SeriesType, Time>; line: IPriceLine }>;
@@ -136,6 +139,7 @@ export interface UseAriesChartOptions {
   candles: readonly Candle[];
   seriesMode: ChartSeriesMode;
   priceScaleMode: PriceScaleModeType;
+  autoScaleEnabled?: boolean;
   activeTool: DrawingToolType | null;
   magnetEnabled: boolean;
   drawingsVisible: boolean;
@@ -229,14 +233,15 @@ function toCandlestickData(
 
 function buildLayoutSignature(
   paneIndex: number,
+  priceScaleId: 'left' | 'right',
   result: IndicatorResult | undefined
 ): string {
-  if (!result) return `pane:${paneIndex}:empty`;
+  if (!result) return `pane:${paneIndex}:${priceScaleId}:empty`;
   const plotKeys = result.plots
     .filter((p) => p.style !== 'hline' && p.display !== 'data-window')
     .map((p) => `${p.id}:${p.style}`)
     .join('|');
-  return `pane:${paneIndex}:${plotKeys}`;
+  return `pane:${paneIndex}:${priceScaleId}:${plotKeys}`;
 }
 
 function getLatestFinitePlotValue(plot: PlotSeriesOutput): number | null {
@@ -288,20 +293,31 @@ function createId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-function syncPanePriceScales(chart: IChartApi, isLog: boolean): void {
+function syncPanePriceScales(
+  chart: IChartApi,
+  isLog: boolean,
+  autoScalePane0: boolean,
+  panesWithLeftScale: ReadonlySet<number>
+): void {
   const panes = chart.panes();
   if (panes.length === 0) return;
 
   chart.priceScale('right', 0).applyOptions({
     mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+    autoScale: autoScalePane0,
   });
 
   // LWC v5 stores rightPriceScale options on the chart when pane 0 is updated;
-  // explicitly pin every indicator sub-pane (1..N) to linear Normal mode so
-  // oscillators crossing zero (like AO and AO_Norm+ADX) are never log-compressed.
+  // explicitly pin every indicator sub-pane (1..N) to linear Normal mode and
+  // show the left price scale only on panes with merged left-axis indicators.
   for (let i = 1; i < panes.length; i += 1) {
     chart.priceScale('right', i).applyOptions({
       mode: PriceScaleMode.Normal,
+    });
+    chart.priceScale('left', i).applyOptions({
+      mode: PriceScaleMode.Normal,
+      visible: panesWithLeftScale.has(i),
+      borderColor: ARIES_THEME.border,
     });
   }
 }
@@ -314,6 +330,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     candles,
     seriesMode,
     priceScaleMode,
+    autoScaleEnabled = false,
     activeTool,
     magnetEnabled,
     drawingsVisible,
@@ -337,6 +354,9 @@ export function useAriesChart(options: UseAriesChartOptions) {
   const mountedIndicatorsRef = useRef<Map<string, MountedIndicator>>(new Map());
   const paneHeightsRef = useRef<Map<string, number>>(new Map());
   const prevViewportKeyRef = useRef<string>('');
+  const prevCandlesLenRef = useRef<number>(0);
+  const panesWithLeftScaleRef = useRef<Set<number>>(new Set());
+  const pointerDownInChartRef = useRef<boolean>(false);
   const candlesByTimeRef = useRef<Map<number, { candle: Candle; index: number }>>(new Map());
   const hoveredTimeRef = useRef<number | null>(null);
   const rafLegendRef = useRef<number | null>(null);
@@ -348,6 +368,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     candles,
     seriesMode,
     priceScaleMode,
+    autoScaleEnabled,
     activeTool,
     magnetEnabled,
     drawingsVisible,
@@ -367,6 +388,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     candles,
     seriesMode,
     priceScaleMode,
+    autoScaleEnabled,
     activeTool,
     magnetEnabled,
     drawingsVisible,
@@ -507,6 +529,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
         pane: def?.pane ?? 'separate',
         paneIndex: mounted?.paneIndex ?? 0,
         visible: inst.visible,
+        mergedIntoInstanceId: inst.mergedIntoInstanceId,
+        priceScaleSide: mounted?.priceScaleId ?? inst.priceScaleSide ?? 'right',
         items,
       });
     }
@@ -597,11 +621,21 @@ export function useAriesChart(options: UseAriesChartOptions) {
         : null;
     resizeObserver?.observe(container);
 
+    const onPointerDownForPaneDrag = () => {
+      pointerDownInChartRef.current = true;
+    };
+
     const onPointerUpForPaneDrag = () => {
+      if (!pointerDownInChartRef.current) return;
+      pointerDownInChartRef.current = false;
       // Save user-adjusted pane heights and re-align overlay headers after pane divider drag
       const panes = chart.panes();
       for (const mounted of mountedIndicatorsRef.current.values()) {
-        if (mounted.paneTarget === 'separate' && panes[mounted.paneIndex]) {
+        if (
+          mounted.paneTarget === 'separate' &&
+          mounted.priceScaleId === 'right' &&
+          panes[mounted.paneIndex]
+        ) {
           paneHeightsRef.current.set(
             mounted.instanceId,
             panes[mounted.paneIndex]!.getHeight()
@@ -610,9 +644,11 @@ export function useAriesChart(options: UseAriesChartOptions) {
       }
       requestAnimationFrame(() => measurePaneRects());
     };
+    container.addEventListener('pointerdown', onPointerDownForPaneDrag, { capture: true });
     window.addEventListener('pointerup', onPointerUpForPaneDrag);
 
     return () => {
+      container.removeEventListener('pointerdown', onPointerDownForPaneDrag, { capture: true });
       window.removeEventListener('pointerup', onPointerUpForPaneDrag);
       resizeObserver?.disconnect();
       chart.unsubscribeCrosshairMove(onCrosshairMove);
@@ -702,9 +738,23 @@ export function useAriesChart(options: UseAriesChartOptions) {
 
     const priceSeries = priceSeriesRef.current;
 
-    // Apply Normal / Logarithmic ONLY to Pane 0 priceScale and keep indicator panes Normal
+    const viewportKey = `${symbol}::${timeframe}`;
+    const isViewportSwitch = prevViewportKeyRef.current !== viewportKey;
+    const isInitialDataLoad = prevCandlesLenRef.current === 0 && candles.length > 0;
+    const shouldAutoFitInitial = isViewportSwitch || isInitialDataLoad;
+    const savedRange = isViewportSwitch
+      ? null
+      : chart.timeScale().getVisibleLogicalRange();
+
+    // Allow initial frame auto-fit when switching symbol/timeframe so bars appear in view,
+    // then honor `autoScaleEnabled` (default false: manual vertical zoom/pan without snapping back).
     const isLog = priceScaleMode === 'logarithmic';
-    syncPanePriceScales(chart, isLog);
+    syncPanePriceScales(
+      chart,
+      isLog,
+      shouldAutoFitInitial ? true : autoScaleEnabled,
+      panesWithLeftScaleRef.current
+    );
     primitive.setIsLogarithmic(isLog);
 
     // Resolve optional candleColors from visible indicators (e.g., ML RSI paintCandles)
@@ -721,12 +771,6 @@ export function useAriesChart(options: UseAriesChartOptions) {
       }
     }
 
-    const viewportKey = `${symbol}::${timeframe}`;
-    const isViewportSwitch = prevViewportKeyRef.current !== viewportKey;
-    const savedRange = isViewportSwitch
-      ? null
-      : chart.timeScale().getVisibleLogicalRange();
-
     if (targetKind === 'line') {
       const lineSeries = priceSeries as ISeriesApi<'Line', Time>;
       lineSeries.setData(
@@ -741,8 +785,10 @@ export function useAriesChart(options: UseAriesChartOptions) {
       candleSeries.setData(toCandlestickData(sourceBars, colorMap));
     }
 
+    prevCandlesLenRef.current = candles.length;
+
     if (candles.length > 0) {
-      if (isViewportSwitch) {
+      if (isViewportSwitch || isInitialDataLoad) {
         prevViewportKeyRef.current = viewportKey;
         const visibleBars = Math.min(candles.length, 160);
         chart.timeScale().setVisibleLogicalRange({
@@ -756,13 +802,24 @@ export function useAriesChart(options: UseAriesChartOptions) {
 
     primitive.requestUpdate();
     computeLegendSnapshot(hoveredTimeRef.current);
-    requestAnimationFrame(() => measurePaneRects());
+    requestAnimationFrame(() => {
+      if (shouldAutoFitInitial && !latestRef.current.autoScaleEnabled) {
+        syncPanePriceScales(
+          chart,
+          latestRef.current.priceScaleMode === 'logarithmic',
+          false,
+          panesWithLeftScaleRef.current
+        );
+      }
+      measurePaneRects();
+    });
   }, [
     symbol,
     timeframe,
     candles,
     seriesMode,
     priceScaleMode,
+    autoScaleEnabled,
     pricePrecision,
     indicators,
     indicatorResults,
@@ -819,20 +876,50 @@ export function useAriesChart(options: UseAriesChartOptions) {
 
     const separateOrderList: string[] = [];
     const targetPaneIndexById = new Map<string, number>();
+    const targetScaleById = new Map<string, 'left' | 'right'>();
+    const panesWithLeftScale = new Set<number>();
     let nextSeparatePane = 1;
 
+    // Pass 1: assign panes to overlay (0) and standalone separate indicators (1..N)
     for (const inst of indicators) {
       const def = indicatorDefinitions.get(inst.indicatorId);
       const res = indicatorResults.get(inst.instanceId);
       const paneTarget = res?.pane ?? def?.pane ?? 'separate';
-      if (paneTarget === 'separate') {
-        targetPaneIndexById.set(inst.instanceId, nextSeparatePane);
-        separateOrderList.push(inst.instanceId);
-        nextSeparatePane += 1;
-      } else {
+      if (paneTarget === 'overlay') {
         targetPaneIndexById.set(inst.instanceId, 0);
+        targetScaleById.set(inst.instanceId, inst.priceScaleSide ?? 'right');
+      } else if (!inst.mergedIntoInstanceId) {
+        targetPaneIndexById.set(inst.instanceId, nextSeparatePane);
+        const side = inst.priceScaleSide ?? 'right';
+        targetScaleById.set(inst.instanceId, side);
+        if (side === 'left') panesWithLeftScale.add(nextSeparatePane);
+        separateOrderList.push(`${inst.instanceId}:${nextSeparatePane}:${side}`);
+        nextSeparatePane += 1;
       }
     }
+
+    // Pass 2: assign merged separate indicators into their host's pane (defaulting to left Y-axis)
+    for (const inst of indicators) {
+      if (targetPaneIndexById.has(inst.instanceId)) continue;
+      const hostId = inst.mergedIntoInstanceId;
+      const hostPane = hostId ? targetPaneIndexById.get(hostId) : undefined;
+      if (hostPane !== undefined && hostPane > 0) {
+        targetPaneIndexById.set(inst.instanceId, hostPane);
+        const side = inst.priceScaleSide ?? 'left';
+        targetScaleById.set(inst.instanceId, side);
+        if (side === 'left') panesWithLeftScale.add(hostPane);
+        separateOrderList.push(`${inst.instanceId}:${hostPane}:${side}`);
+      } else {
+        targetPaneIndexById.set(inst.instanceId, nextSeparatePane);
+        const side = inst.priceScaleSide ?? 'right';
+        targetScaleById.set(inst.instanceId, side);
+        if (side === 'left') panesWithLeftScale.add(nextSeparatePane);
+        separateOrderList.push(`${inst.instanceId}:${nextSeparatePane}:${side}`);
+        nextSeparatePane += 1;
+      }
+    }
+
+    panesWithLeftScaleRef.current = panesWithLeftScale;
 
     const newSeparateOrderSig = separateOrderList.join('|');
     const separateOrderChanged =
@@ -846,7 +933,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
       const inst = indicators.find((i) => i.instanceId === id);
       const res = indicatorResults.get(id);
       const targetPane = targetPaneIndexById.get(id);
-      const nextSig = buildLayoutSignature(targetPane ?? -1, res);
+      const targetScale = targetScaleById.get(id) ?? 'right';
+      const nextSig = buildLayoutSignature(targetPane ?? -1, targetScale, res);
 
       const shouldUnmount =
         !activeIds.has(id) ||
@@ -868,7 +956,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
       const res = indicatorResults.get(inst.instanceId);
       const paneTarget = res?.pane ?? def?.pane ?? 'separate';
       const paneIndex = targetPaneIndexById.get(inst.instanceId) ?? 0;
-      const layoutSignature = buildLayoutSignature(paneIndex, res);
+      const priceScaleId = targetScaleById.get(inst.instanceId) ?? 'right';
+      const layoutSignature = buildLayoutSignature(paneIndex, priceScaleId, res);
 
       let mounted = mountedMap.get(inst.instanceId);
       const needsCreate = !mounted;
@@ -879,6 +968,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
           indicatorId: inst.indicatorId,
           paneTarget,
           paneIndex,
+          priceScaleId,
           visible: inst.visible,
           plots: new Map(),
           priceLines: [],
@@ -915,6 +1005,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
               {
                 color: plot.color,
                 base: 0,
+                priceScaleId,
                 visible: isPlotVisible,
                 lastValueVisible: isPlotVisible && paneIndex > 0,
                 priceLineVisible: false,
@@ -930,6 +1021,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
                 bottomColor: `${plot.color}05`,
                 lineWidth,
                 lineStyle,
+                priceScaleId,
                 visible: isPlotVisible,
                 lastValueVisible: isPlotVisible && paneIndex > 0,
                 priceLineVisible: false,
@@ -944,6 +1036,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
                 lineVisible: false,
                 pointMarkersVisible: true,
                 pointMarkersRadius: Math.max(3, Math.round((plot.lineWidth ?? 4) * 1.1)),
+                priceScaleId,
                 visible: isPlotVisible,
                 lastValueVisible: false,
                 priceLineVisible: false,
@@ -958,6 +1051,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
                 color: plot.color,
                 lineWidth,
                 lineStyle,
+                priceScaleId,
                 visible: isPlotVisible,
                 lastValueVisible: isPlotVisible && paneIndex > 0,
                 priceLineVisible: false,
@@ -979,6 +1073,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
             {
               color: 'transparent',
               lineVisible: false,
+              priceScaleId,
               lastValueVisible: false,
               priceLineVisible: false,
               crosshairMarkerVisible: false,
@@ -1042,19 +1137,20 @@ export function useAriesChart(options: UseAriesChartOptions) {
         }
       }
 
-      // Ensure pane height is reasonable when creating a new separate pane
-      if (needsCreate && paneTarget === 'separate') {
+      // Preserve user-resized pane heights; only cap initial default height
+      if (needsCreate && paneTarget === 'separate' && !inst.mergedIntoInstanceId) {
         const paneApi = chart.panes()[paneIndex];
         if (paneApi) {
-          const desired =
-            paneHeightsRef.current.get(inst.instanceId) ??
-            inst.paneHeight ??
-            def?.defaultHeight ??
-            170;
-          const maxAllowed = Math.max(105, Math.floor(containerHeight * 0.28));
-          const appliedHeight = Math.min(desired, maxAllowed);
-          paneApi.setHeight(appliedHeight);
-          paneHeightsRef.current.set(inst.instanceId, appliedHeight);
+          const userSavedHeight = paneHeightsRef.current.get(inst.instanceId);
+          if (userSavedHeight !== undefined) {
+            paneApi.setHeight(userSavedHeight);
+          } else {
+            const desired = inst.paneHeight ?? def?.defaultHeight ?? 170;
+            const maxAllowed = Math.max(105, Math.floor(containerHeight * 0.28));
+            const appliedHeight = Math.min(desired, maxAllowed);
+            paneApi.setHeight(appliedHeight);
+            paneHeightsRef.current.set(inst.instanceId, appliedHeight);
+          }
         }
       }
 
@@ -1145,7 +1241,12 @@ export function useAriesChart(options: UseAriesChartOptions) {
       mounted.layoutSignature = layoutSignature;
     }
 
-    syncPanePriceScales(chart, latestRef.current.priceScaleMode === 'logarithmic');
+    syncPanePriceScales(
+      chart,
+      latestRef.current.priceScaleMode === 'logarithmic',
+      latestRef.current.autoScaleEnabled,
+      panesWithLeftScale
+    );
 
     requestAnimationFrame(() => {
       measurePaneRects();

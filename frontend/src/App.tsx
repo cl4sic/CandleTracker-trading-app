@@ -731,9 +731,55 @@ export function App(): React.ReactElement {
     (instanceId: string) => {
       updatePreferences((prev) => ({
         ...prev,
-        activeIndicators: prev.activeIndicators.filter(
-          (i) => i.instanceId !== instanceId
-        ),
+        activeIndicators: prev.activeIndicators
+          .filter((i) => i.instanceId !== instanceId)
+          .map((i) =>
+            i.mergedIntoInstanceId === instanceId
+              ? { ...i, mergedIntoInstanceId: undefined, priceScaleSide: 'right' }
+              : i
+          ),
+      }));
+    },
+    [updatePreferences]
+  );
+
+  const handleMergeIndicator = useCallback(
+    (instanceId: string, targetHostInstanceId: string | null) => {
+      updatePreferences((prev) => ({
+        ...prev,
+        activeIndicators: prev.activeIndicators.map((i) => {
+          if (i.instanceId !== instanceId) return i;
+          if (!targetHostInstanceId) {
+            return {
+              ...i,
+              mergedIntoInstanceId: undefined,
+              priceScaleSide: 'right',
+            };
+          }
+          return {
+            ...i,
+            mergedIntoInstanceId: targetHostInstanceId,
+            priceScaleSide: 'left',
+          };
+        }),
+      }));
+    },
+    [updatePreferences]
+  );
+
+  const handleToggleIndicatorScaleSide = useCallback(
+    (instanceId: string) => {
+      updatePreferences((prev) => ({
+        ...prev,
+        activeIndicators: prev.activeIndicators.map((i) => {
+          if (i.instanceId !== instanceId) return i;
+          const current =
+            i.priceScaleSide ?? (i.mergedIntoInstanceId ? 'left' : 'right');
+          return {
+            ...i,
+            priceScaleSide: current === 'left' ? 'right' : 'left',
+          };
+        }),
       }));
     },
     [updatePreferences]
@@ -989,6 +1035,28 @@ export function App(): React.ReactElement {
           >
             {preferences.priceScaleMode === 'logarithmic' ? 'Log' : 'Normal'}
           </button>
+
+          {/* Vertical Auto-Scale Toggle (OFF by default) */}
+          <button
+            type="button"
+            data-testid="autoscale-toggle-btn"
+            aria-label="Alternar autoajuste vertical del precio"
+            aria-pressed={Boolean(preferences.autoScaleEnabled)}
+            title="Autoajuste vertical (desactivado por defecto para zoom libre)"
+            onClick={() =>
+              updatePreferences((p) => ({
+                ...p,
+                autoScaleEnabled: !Boolean(p.autoScaleEnabled),
+              }))
+            }
+            className={`px-2 py-1 rounded text-[11px] font-semibold border shrink-0 transition-colors cursor-pointer ${
+              preferences.autoScaleEnabled
+                ? 'bg-[#2962FF]/20 border-[#2962FF] text-[#E6EDF3]'
+                : 'bg-[#1E222D] border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3]'
+            }`}
+          >
+            Auto
+          </button>
         </div>
 
         {/* Right: Indicators, Scripts, Alerts, JSON, Watchlist */}
@@ -1127,6 +1195,7 @@ export function App(): React.ReactElement {
             error={candlesError}
             seriesMode={preferences.seriesMode}
             priceScaleMode={preferences.priceScaleMode}
+            autoScaleEnabled={Boolean(preferences.autoScaleEnabled)}
             activeTool={activeTool}
             magnetEnabled={preferences.magnetEnabled}
             drawingsVisible={preferences.drawingsVisible}
@@ -1404,6 +1473,8 @@ export function App(): React.ReactElement {
         onUpdateParams={handleUpdateIndicatorParams}
         onToggleVisibility={handleToggleIndicatorVisibility}
         onMoveIndicator={handleMoveIndicator}
+        onMergeIndicator={handleMergeIndicator}
+        onToggleIndicatorScaleSide={handleToggleIndicatorScaleSide}
         onRemoveIndicator={handleRemoveIndicator}
         onOpenScriptsEditor={() => setScriptsModalOpen(true)}
       />

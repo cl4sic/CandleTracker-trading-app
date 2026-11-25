@@ -32,6 +32,7 @@ export interface AriesChartProps {
   error?: string | null;
   seriesMode: ChartSeriesMode;
   priceScaleMode: PriceScaleModeType;
+  autoScaleEnabled?: boolean;
   activeTool: DrawingToolType | null;
   magnetEnabled: boolean;
   drawingsVisible: boolean;
@@ -75,6 +76,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
   error = null,
   seriesMode,
   priceScaleMode,
+  autoScaleEnabled = false,
   activeTool,
   magnetEnabled,
   drawingsVisible,
@@ -116,6 +118,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
     candles,
     seriesMode,
     priceScaleMode,
+    autoScaleEnabled,
     activeTool,
     magnetEnabled,
     drawingsVisible,
@@ -345,62 +348,93 @@ export const AriesChart: React.FC<AriesChartProps> = ({
         ))}
       </div>
 
-      {/* Separate Indicator Panes Legends & Controls (Panes 1..N) */}
-      {separateLegends.map((legend, sepIdx) => {
-        const rect = paneRects[legend.paneIndex];
-        if (!rect) return null;
+      {/* Separate Indicator Panes Legends & Controls (Panes 1..N, supports merged left/right indicators) */}
+      {(() => {
+        const groupedByPane = new Map<number, IndicatorLegendReadout[]>();
+        for (const leg of separateLegends) {
+          const list = groupedByPane.get(leg.paneIndex) ?? [];
+          list.push(leg);
+          groupedByPane.set(leg.paneIndex, list);
+        }
+        return Array.from(groupedByPane.entries()).map(([paneIndex, paneLegs]) => {
+          const rect = paneRects[paneIndex];
+          if (!rect) return null;
+          const isMergedPane = paneLegs.length > 1;
 
-        return (
-          <div
-            key={legend.instanceId}
-            data-testid={`indicator-pane-legend-${legend.instanceId}`}
-            data-indicator-id={legend.indicatorId}
-            data-pane-scale={rect.scaleMode}
-            style={{
-              left: `${rect.leftOffset + 8}px`,
-              top: `${rect.top + 4}px`,
-              maxWidth: 'calc(100% - 88px)',
-            }}
-            className="absolute z-10 pointer-events-none flex items-center flex-wrap gap-x-2 gap-y-0.5 px-2 py-0.5 rounded bg-[#0B0E14]/80 backdrop-blur-[2px] border border-[#2A2E39]/60 text-[11px]"
-          >
-            <span
-              className={`font-semibold ${
-                legend.visible ? 'text-[#E6EDF3]' : 'text-[#8B949E]'
-              }`}
+          return (
+            <div
+              key={`pane-legends-${paneIndex}`}
+              data-testid={`pane-legends-group-${paneIndex}`}
+              style={{
+                left: `${rect.leftOffset + 8}px`,
+                top: `${rect.top + 4}px`,
+                maxWidth: 'calc(100% - 96px)',
+              }}
+              className="absolute z-10 pointer-events-none flex flex-col gap-1"
             >
-              {legend.title}
-            </span>
-            {!legend.visible && (
-              <span className="text-[10px] px-1 rounded bg-[#1E222D] text-[#8B949E]">
-                Oculto
-              </span>
-            )}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-              {legend.items.map((item) => (
-                <span
-                  key={item.id}
-                  data-testid={`legend-item-${legend.indicatorId}-${item.id}`}
-                  className={`inline-flex items-center gap-1 ${
-                    item.display === 'data-window'
-                      ? 'px-1.5 py-0.2 rounded bg-[#1E222D] border border-[#2A2E39]'
-                      : ''
-                  }`}
-                >
-                  <span
-                    className="w-1.5 h-1.5 rounded-full inline-block"
-                    style={{ backgroundColor: item.color }}
-                  />
-                  <span className="text-[#8B949E]">{item.label}:</span>
-                  <span className="text-[#E6EDF3] font-medium">
-                    {formatReadoutNumber(item.value, 2)}
-                  </span>
-                </span>
-              ))}
+              {paneLegs.map((legend) => {
+                const sepIdx = separateLegends.findIndex(
+                  (s) => s.instanceId === legend.instanceId
+                );
+                return (
+                  <div
+                    key={legend.instanceId}
+                    data-testid={`indicator-pane-legend-${legend.instanceId}`}
+                    data-indicator-id={legend.indicatorId}
+                    data-pane-scale={rect.scaleMode}
+                    data-price-scale-side={legend.priceScaleSide}
+                    className="w-fit flex items-center flex-wrap gap-x-2 gap-y-0.5 px-2 py-0.5 rounded bg-[#0B0E14]/80 backdrop-blur-[2px] border border-[#2A2E39]/60 text-[11px]"
+                  >
+                    <span
+                      className={`font-semibold ${
+                        legend.visible ? 'text-[#E6EDF3]' : 'text-[#8B949E]'
+                      }`}
+                    >
+                      {legend.title}
+                    </span>
+                    {isMergedPane && (
+                      <span
+                        data-testid={`pane-axis-badge-${legend.instanceId}`}
+                        className="text-[10px] px-1 rounded bg-[#2962FF]/20 text-[#8AB4F8] border border-[#2962FF]/40"
+                      >
+                        {legend.priceScaleSide === 'left' ? 'Izq' : 'Der'}
+                      </span>
+                    )}
+                    {!legend.visible && (
+                      <span className="text-[10px] px-1 rounded bg-[#1E222D] text-[#8B949E]">
+                        Oculto
+                      </span>
+                    )}
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                      {legend.items.map((item) => (
+                        <span
+                          key={item.id}
+                          data-testid={`legend-item-${legend.indicatorId}-${item.id}`}
+                          className={`inline-flex items-center gap-1 ${
+                            item.display === 'data-window'
+                              ? 'px-1.5 py-0.2 rounded bg-[#1E222D] border border-[#2A2E39]'
+                              : ''
+                          }`}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full inline-block"
+                            style={{ backgroundColor: item.color }}
+                          />
+                          <span className="text-[#8B949E]">{item.label}:</span>
+                          <span className="text-[#E6EDF3] font-medium">
+                            {formatReadoutNumber(item.value, 2)}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                    {renderIndicatorControls(legend, sepIdx, separateLegends.length)}
+                  </div>
+                );
+              })}
             </div>
-            {renderIndicatorControls(legend, sepIdx, separateLegends.length)}
-          </div>
-        );
-      })}
+          );
+        });
+      })()}
 
       {/* In-Place HTML Popover for Text Drawing Tool (Never window.prompt) */}
       {textDraft && (

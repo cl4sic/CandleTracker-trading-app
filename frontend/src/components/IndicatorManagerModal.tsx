@@ -34,6 +34,8 @@ export interface IndicatorManagerModalProps {
   ) => void;
   onToggleVisibility: (instanceId: string) => void;
   onMoveIndicator: (instanceId: string, direction: 'up' | 'down') => void;
+  onMergeIndicator: (instanceId: string, targetHostInstanceId: string | null) => void;
+  onToggleIndicatorScaleSide: (instanceId: string) => void;
   onRemoveIndicator: (instanceId: string) => void;
   onOpenScriptsEditor: () => void;
 }
@@ -143,6 +145,8 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
   onUpdateParams,
   onToggleVisibility,
   onMoveIndicator,
+  onMergeIndicator,
+  onToggleIndicatorScaleSide,
   onRemoveIndicator,
   onOpenScriptsEditor,
 }) => {
@@ -332,21 +336,74 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                 <div className="space-y-1.5">
                   {activeInstances.map((inst, idx) => {
                     const def = defById.get(inst.indicatorId);
+                    const isSeparate = (def?.pane ?? 'separate') === 'separate';
+                    const hostCandidates = isSeparate
+                      ? activeInstances.filter((other) => {
+                          if (other.instanceId === inst.instanceId) return false;
+                          const otherDef = defById.get(other.indicatorId);
+                          return (
+                            (otherDef?.pane ?? 'separate') === 'separate' &&
+                            !other.mergedIntoInstanceId
+                          );
+                        })
+                      : [];
+                    const scaleSide =
+                      inst.priceScaleSide ?? (inst.mergedIntoInstanceId ? 'left' : 'right');
+
                     return (
                       <div
                         key={inst.instanceId}
                         data-testid={`active-indicator-row-${inst.instanceId}`}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#1E222D] border border-[#2A2E39]"
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#1E222D] border border-[#2A2E39]"
                       >
                         <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="text-xs font-semibold text-[#E6EDF3] truncate">
                               {def?.name ?? inst.indicatorId}
                             </span>
                             <span className="text-[10px] uppercase px-1.5 py-0.2 rounded bg-[#0B0E14] text-[#8B949E] border border-[#2A2E39]">
-                              {def?.pane === 'overlay' ? 'Overlay' : 'Panel'}
+                              {def?.pane === 'overlay'
+                                ? 'Overlay'
+                                : inst.mergedIntoInstanceId
+                                  ? 'Solapado'
+                                  : 'Panel'}
                             </span>
                           </div>
+                          {isSeparate && hostCandidates.length > 0 && (
+                            <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                              <select
+                                data-testid={`merge-indicator-${inst.instanceId}`}
+                                aria-label={`Ubicación de panel para ${def?.shortName ?? inst.indicatorId}`}
+                                value={inst.mergedIntoInstanceId ?? ''}
+                                onChange={(e) =>
+                                  onMergeIndicator(
+                                    inst.instanceId,
+                                    e.target.value ? e.target.value : null
+                                  )
+                                }
+                                className="px-2 py-0.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-[11px] text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
+                              >
+                                <option value="">Panel propio (eje Der)</option>
+                                {hostCandidates.map((host) => {
+                                  const hostDef = defById.get(host.indicatorId);
+                                  return (
+                                    <option key={host.instanceId} value={host.instanceId}>
+                                      Solapar en: {hostDef?.shortName ?? host.indicatorId}
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                              <button
+                                type="button"
+                                data-testid={`toggle-scale-side-${inst.instanceId}`}
+                                onClick={() => onToggleIndicatorScaleSide(inst.instanceId)}
+                                title="Alternar eje Izquierdo / Derecho"
+                                className="px-1.5 py-0.5 rounded bg-[#0B0E14] hover:bg-[#131722] border border-[#2A2E39] text-[10px] text-[#8AB4F8] cursor-pointer"
+                              >
+                                Eje: {scaleSide === 'left' ? 'Izq' : 'Der'}
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-1">

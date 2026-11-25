@@ -180,6 +180,10 @@ export interface IndicatorInstanceConfig {
   visible: boolean;
   paneIndex?: number;
   paneHeight?: number;
+  /** Optional host indicator instanceId to overlay in the same sub-pane (like TradingView). */
+  mergedIntoInstanceId?: string;
+  /** Which Y-axis scale this indicator uses within its pane ('right' default, 'left' when merged). */
+  priceScaleSide?: 'left' | 'right';
   params: Record<string, number | boolean | string>;
 }
 
@@ -403,6 +407,7 @@ export interface ChartPreferences {
   timeframe: Timeframe;
   seriesMode: ChartSeriesMode;
   priceScaleMode: PriceScaleModeType;
+  autoScaleEnabled?: boolean;
   magnetEnabled: boolean;
   drawingsVisible: boolean;
   watchlistOpen: boolean;

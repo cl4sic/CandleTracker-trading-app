@@ -152,7 +152,29 @@ export const ML_RSI_BACKQUANT_DEFINITION: IndicatorDefinition = {
       defaultValue: 'Percentiles (p25/p75)',
       options: ['Percentiles (p25/p75)', 'K-Means'],
       group: 'Machine Learning Thresholds',
-      tooltip: 'Percentiles (p25/p75) o clustering K-Means iterativo.',
+      tooltip: 'Percentiles configurables o clustering K-Means iterativo.',
+    },
+    {
+      key: 'longPercentile',
+      label: 'Long Percentile',
+      type: 'number',
+      defaultValue: 70,
+      min: 50,
+      max: 95,
+      step: 1,
+      group: 'Machine Learning Thresholds',
+      tooltip: 'Percentil superior para el umbral Long en modo Percentiles.',
+    },
+    {
+      key: 'shortPercentile',
+      label: 'Short Percentile',
+      type: 'number',
+      defaultValue: 25,
+      min: 5,
+      max: 50,
+      step: 1,
+      group: 'Machine Learning Thresholds',
+      tooltip: 'Percentil inferior para el umbral Short en modo Percentiles.',
     },
     {
       key: 'minThresh',
@@ -631,6 +653,8 @@ export function computeMlRsiBackquant(
   const srcField = strParam(params, 'src', 'low') as IndicatorSourceField;
   const rsiLength = Math.max(2, Math.floor(numParam(params, 'rsiLength', 28)));
   const thresholdMode = strParam(params, 'thresholdMode', 'Percentiles (p25/p75)');
+  const longPercentile = Math.min(99, Math.max(50, numParam(params, 'longPercentile', 70)));
+  const shortPercentile = Math.min(50, Math.max(1, numParam(params, 'shortPercentile', 25)));
   const smooth = boolParam(params, 'smooth', true);
   const rawMaType = strParam(params, 'maType', 'ALMA');
   const maType: MlRsiMaType = (ML_RSI_MA_TYPES as readonly string[]).includes(rawMaType)
@@ -726,8 +750,8 @@ export function computeMlRsiBackquant(
         shortS[i] = c0;
         longS[i] = c2;
       } else {
-        shortS[i] = percentileLinearSorted(sorted, winSize, 25);
-        longS[i] = percentileLinearSorted(sorted, winSize, 75);
+        shortS[i] = percentileLinearSorted(sorted, winSize, shortPercentile);
+        longS[i] = percentileLinearSorted(sorted, winSize, longPercentile);
       }
     }
   }

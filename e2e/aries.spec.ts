@@ -112,42 +112,40 @@ async function waitForChartDataLoaded(
 
   expect(parsedClose).toBeLessThanOrEqual(maxPrice);
 
-  // Confirm Lightweight Charts canvas is mounted with real non-empty pixels
-  const canvasStats = await page.evaluate(() => {
-    const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
-    if (!host) return { count: 0, width: 0, height: 0, nonBgPixels: 0 };
-    const canvases = Array.from(host.querySelectorAll('canvas'));
-    const primary = canvases[0];
-    if (!primary) return { count: canvases.length, width: 0, height: 0, nonBgPixels: 0 };
-    const rect = primary.getBoundingClientRect();
-    const ctx = primary.getContext('2d');
-    let nonBgPixels = 0;
-    if (ctx && primary.width > 0 && primary.height > 0) {
-      const sampleW = Math.min(primary.width, 400);
-      const sampleH = Math.min(primary.height, 300);
-      const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
-      for (let i = 0; i < data.length; i += 16) {
-        const r = data[i]!;
-        const g = data[i + 1]!;
-        const b = data[i + 2]!;
-        const a = data[i + 3]!;
-        if (a > 0 && (Math.abs(r - 11) > 4 || Math.abs(g - 14) > 4 || Math.abs(b - 20) > 4)) {
-          nonBgPixels += 1;
-        }
-      }
-    }
-    return {
-      count: canvases.length,
-      width: rect.width,
-      height: rect.height,
-      nonBgPixels,
-    };
-  });
-
-  expect(canvasStats.count).toBeGreaterThanOrEqual(1);
-  expect(canvasStats.width).toBeGreaterThan(200);
-  expect(canvasStats.height).toBeGreaterThan(150);
-  expect(canvasStats.nonBgPixels).toBeGreaterThan(0);
+  // Confirm Lightweight Charts canvas is mounted and painted with real non-empty pixels
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
+          if (!host) return 0;
+          const canvases = Array.from(host.querySelectorAll('canvas'));
+          const primary = canvases[0];
+          if (!primary) return 0;
+          const rect = primary.getBoundingClientRect();
+          if (rect.width <= 200 || rect.height <= 150) return 0;
+          const ctx = primary.getContext('2d');
+          if (!ctx || primary.width <= 0 || primary.height <= 0) return 0;
+          const data = ctx.getImageData(0, 0, primary.width, primary.height).data;
+          let nonBgPixels = 0;
+          for (let i = 0; i < data.length; i += 32) {
+            const r = data[i]!;
+            const g = data[i + 1]!;
+            const b = data[i + 2]!;
+            const a = data[i + 3]!;
+            if (
+              a > 0 &&
+              (Math.abs(r - 11) > 4 || Math.abs(g - 14) > 4 || Math.abs(b - 20) > 4)
+            ) {
+              nonBgPixels += 1;
+              if (nonBgPixels >= 10) break;
+            }
+          }
+          return nonBgPixels;
+        }),
+      { timeout: 10_000 }
+    )
+    .toBeGreaterThan(0);
 
   return parsedClose;
 }
@@ -437,6 +435,45 @@ test.describe('Aries End-to-End Verification Suite', () => {
     );
     await expect(aoPaneLegend).toHaveAttribute('data-pane-scale', 'normal');
     await expect(mlRsiPaneLegend).toHaveAttribute('data-pane-scale', 'normal');
+
+    // Verify Auto-Scale toggle defaults to OFF (false) and toggles cleanly
+    const autoBtn = page.getByTestId('autoscale-toggle-btn');
+    await expect(autoBtn).toHaveAttribute('aria-pressed', 'false');
+    await autoBtn.click();
+    await expect(autoBtn).toHaveAttribute('aria-pressed', 'true');
+    await autoBtn.click();
+    await expect(autoBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Merge ML RSI onto AO_Norm+ADX pane (left & right Y-axes in same pane)
+    const aoInstanceId = (await aoPaneLegend.getAttribute('data-testid'))!.replace(
+      'indicator-pane-legend-',
+      ''
+    );
+    const mlInstanceId = (await mlRsiPaneLegend.getAttribute('data-testid'))!.replace(
+      'indicator-pane-legend-',
+      ''
+    );
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-indicators').click();
+    } else {
+      await page.getByTestId('open-indicators-btn').click();
+    }
+    await expect(page.getByTestId('indicators-modal')).toBeVisible();
+    await page.getByTestId(`merge-indicator-${mlInstanceId}`).selectOption(aoInstanceId);
+    await page.getByTestId('indicators-modal-close').click();
+
+    await expect(aoPaneLegend).toHaveAttribute('data-price-scale-side', 'right');
+    await expect(mlRsiPaneLegend).toHaveAttribute('data-price-scale-side', 'left');
+    await expect(page.getByTestId(`pane-axis-badge-${aoInstanceId}`)).toHaveText('Der');
+    await expect(page.getByTestId(`pane-axis-badge-${mlInstanceId}`)).toHaveText('Izq');
+
+    const mergedPaneGroups = await page.evaluate(() => {
+      return document.querySelectorAll('[data-testid^="pane-legends-group-"]').length;
+    });
+    expect(mergedPaneGroups).toBe(1);
+    const sharedGroup = page.getByTestId('pane-legends-group-1');
+    await expect(sharedGroup.locator(`[data-testid="indicator-pane-legend-${aoInstanceId}"]`)).toBeVisible();
+    await expect(sharedGroup.locator(`[data-testid="indicator-pane-legend-${mlInstanceId}"]`)).toBeVisible();
 
     monitor.assertZeroErrors();
   });
