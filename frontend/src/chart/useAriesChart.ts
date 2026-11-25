@@ -105,6 +105,8 @@ export interface TextDraftState {
 interface MountedPlotEntry {
   style: PlotSeriesOutput['style'];
   series: ISeriesApi<'Line' | 'Histogram' | 'Area', Time>;
+  lastPoints: Array<{ time: number; value: number | null; color?: string }>;
+  lastVisualSig: string;
 }
 
 interface MountedIndicator {
@@ -182,30 +184,55 @@ function mapMarkerShape(shape: MarkerSignal['shape']): SeriesMarkerShape {
   return shape;
 }
 
-function toLineData(plot: PlotSeriesOutput): Array<LineData<Time> | WhitespaceData<Time>> {
-  return plot.data.map((pt) => {
-    const time = pt.time as Time;
-    if (pt.value === null || !Number.isFinite(pt.value)) {
-      return { time };
+function toSingleLinePoint(
+  pt: PlotSeriesOutput['data'][number]
+): LineData<Time> | WhitespaceData<Time> {
+  const time = pt.time as Time;
+  if (pt.value === null || !Number.isFinite(pt.value)) {
+    return { time };
+  }
+  return pt.color ? { time, value: pt.value, color: pt.color } : { time, value: pt.value };
+}
+
+function toSingleHistogramPoint(
+  pt: PlotSeriesOutput['data'][number]
+): HistogramData<Time> | WhitespaceData<Time> {
+  const time = pt.time as Time;
+  if (pt.value === null || !Number.isFinite(pt.value)) {
+    return { time };
+  }
+  return pt.color ? { time, value: pt.value, color: pt.color } : { time, value: pt.value };
+}
+
+function computeColorSignature(
+  colorMap: ReadonlyMap<number, CandleColorOverride> | null
+): string {
+  if (!colorMap || colorMap.size === 0) return 'none';
+  let h = 5381;
+  for (const [time, val] of colorMap.entries()) {
+    h = ((h << 5) + h + (time | 0)) | 0;
+    for (let i = 0; i < val.color.length; i += 1) {
+      h = ((h << 5) + h + val.color.charCodeAt(i)) | 0;
     }
-    return pt.color
-      ? { time, value: pt.value, color: pt.color }
-      : { time, value: pt.value };
-  });
+  }
+  return `${colorMap.size}:${h}`;
+}
+
+function plotPointsEqual(
+  a: { time: number; value: number | null; color?: string },
+  b: { time: number; value: number | null; color?: string }
+): boolean {
+  return a.time === b.time && a.value === b.value && a.color === b.color;
+}
+
+function toLineData(plot: PlotSeriesOutput): Array<LineData<Time> | WhitespaceData<Time>> {
+  return plot.data.map(toSingleLinePoint);
 }
 
 function toHistogramData(
   plot: PlotSeriesOutput
 ): Array<HistogramData<Time> | WhitespaceData<Time>> {
-  return plot.data.map((pt) => {
-    const time = pt.time as Time;
-    if (pt.value === null || !Number.isFinite(pt.value)) {
-      return { time };
-    }
-    return pt.color
-      ? { time, value: pt.value, color: pt.color }
-      : { time, value: pt.value };
-  });
+  return plot.data.map(toSingleHistogramPoint);
 }
 
 function toCandlestickData(
@@ -296,30 +323,53 @@ function createId(prefix: string): string {
 function syncPanePriceScales(
   chart: IChartApi,
   isLog: boolean,
-  autoScalePane0: boolean,
-  panesWithLeftScale: ReadonlySet<number>
+  autoScaleDefault: boolean,
+  panesWithLeftScale: ReadonlySet<number>,
+  lastSigRef?: React.MutableRefObject<string>,
+  autoScaleOncePanes?: ReadonlySet<number>
 ): void {
   const panes = chart.panes();
   if (panes.length === 0) return;
 
-  chart.priceScale('right', 0).applyOptions({
-    mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
-    autoScale: autoScalePane0,
-  });
+  const sigParts: string[] = [`len:${panes.length}`, `log:${isLog ? 1 : 0}`];
+  for (let i = 0; i < panes.length; i += 1) {
+    const auto = autoScaleOncePanes?.has(i) ? true : autoScaleDefault;
+    sigParts.push(`${i}:${auto ? 1 : 0}:${panesWithLeftScale.has(i) ? 1 : 0}`);
+  }
+  const nextSig = sigParts.join('|');
+  if (lastSigRef && lastSigRef.current === nextSig) {
+    return;
+  }
+  if (lastSigRef) {
+    lastSigRef.current = nextSig;
+  }
 
-  // LWC v5 stores rightPriceScale options on the chart when pane 0 is updated;
-  // explicitly pin every indicator sub-pane (1..N) to linear Normal mode and
-  // show the left price scale only on panes with merged left-axis indicators.
+  // Apply sub-panes (1..N) FIRST so LWC's global chart rightPriceScale options remain aligned with Pane 0.
   for (let i = 1; i < panes.length; i += 1) {
+    const paneAuto = autoScaleOncePanes?.has(i) ? true : autoScaleDefault;
     chart.priceScale('right', i).applyOptions({
       mode: PriceScaleMode.Normal,
+      autoScale: paneAuto,
     });
     chart.priceScale('left', i).applyOptions({
       mode: PriceScaleMode.Normal,
+      autoScale: paneAuto,
       visible: panesWithLeftScale.has(i),
       borderColor: ARIES_THEME.border,
     });
   }
+
+  const pane0Auto = autoScaleOncePanes?.has(0) ? true : autoScaleDefault;
+  chart.priceScale('left', 0).applyOptions({
+    mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+    autoScale: pane0Auto,
+    visible: panesWithLeftScale.has(0),
+    borderColor: ARIES_THEME.border,
+  });
+  chart.priceScale('right', 0).applyOptions({
+    mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+    autoScale: pane0Auto,
+  });
 }
 
 export function useAriesChart(options: UseAriesChartOptions) {
@@ -355,12 +405,19 @@ export function useAriesChart(options: UseAriesChartOptions) {
   const paneHeightsRef = useRef<Map<string, number>>(new Map());
   const prevViewportKeyRef = useRef<string>('');
   const prevCandlesLenRef = useRef<number>(0);
+  const prevCandlesRef = useRef<readonly Candle[]>([]);
+  const prevSeriesModeRef = useRef<ChartSeriesMode>(seriesMode);
+  const prevColorSigRef = useRef<string>('none');
+  const lastScaleSyncSigRef = useRef<string>('');
+  const initializedPanesRef = useRef<Set<number>>(new Set());
   const panesWithLeftScaleRef = useRef<Set<number>>(new Set());
   const pointerDownInChartRef = useRef<boolean>(false);
+  const pendingDeferredSyncRef = useRef<boolean>(false);
   const candlesByTimeRef = useRef<Map<number, { candle: Candle; index: number }>>(new Map());
   const hoveredTimeRef = useRef<number | null>(null);
   const rafLegendRef = useRef<number | null>(null);
   const lastSeparateOrderSigRef = useRef<string>('');
+  const [deferredSyncSeq, setDeferredSyncSeq] = useState(0);
 
   // Keep latest props in refs for DOM event handlers without re-binding listeners
   const latestRef = useRef({
@@ -580,6 +637,12 @@ export function useAriesChart(options: UseAriesChartOptions) {
       rightPriceScale: {
         borderColor: ARIES_THEME.border,
         scaleMargins: { top: 0.1, bottom: 0.1 },
+        autoScale: latestRef.current.autoScaleEnabled,
+      },
+      leftPriceScale: {
+        borderColor: ARIES_THEME.border,
+        autoScale: latestRef.current.autoScaleEnabled,
+        visible: false,
       },
       timeScale: {
         borderColor: ARIES_THEME.border,
@@ -587,6 +650,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
         secondsVisible: false,
         rightOffset: 8,
         minBarSpacing: 1.5,
+        shiftVisibleRangeOnNewBar: latestRef.current.autoScaleEnabled,
       },
       handleScroll: true,
       handleScale: true,
@@ -630,10 +694,12 @@ export function useAriesChart(options: UseAriesChartOptions) {
       pointerDownInChartRef.current = false;
       // Save user-adjusted pane heights and re-align overlay headers after pane divider drag
       const panes = chart.panes();
+      const instById = new Map(latestRef.current.indicators.map((i) => [i.instanceId, i]));
       for (const mounted of mountedIndicatorsRef.current.values()) {
+        const inst = instById.get(mounted.instanceId);
         if (
           mounted.paneTarget === 'separate' &&
-          mounted.priceScaleId === 'right' &&
+          !inst?.mergedIntoInstanceId &&
           panes[mounted.paneIndex]
         ) {
           paneHeightsRef.current.set(
@@ -642,14 +708,20 @@ export function useAriesChart(options: UseAriesChartOptions) {
           );
         }
       }
+      if (pendingDeferredSyncRef.current) {
+        pendingDeferredSyncRef.current = false;
+        setDeferredSyncSeq((n) => n + 1);
+      }
       requestAnimationFrame(() => measurePaneRects());
     };
     container.addEventListener('pointerdown', onPointerDownForPaneDrag, { capture: true });
     window.addEventListener('pointerup', onPointerUpForPaneDrag);
+    window.addEventListener('pointercancel', onPointerUpForPaneDrag);
 
     return () => {
       container.removeEventListener('pointerdown', onPointerDownForPaneDrag, { capture: true });
       window.removeEventListener('pointerup', onPointerUpForPaneDrag);
+      window.removeEventListener('pointercancel', onPointerUpForPaneDrag);
       resizeObserver?.disconnect();
       chart.unsubscribeCrosshairMove(onCrosshairMove);
       chart.timeScale().unsubscribeSizeChange(onSizeChange);
@@ -676,17 +748,50 @@ export function useAriesChart(options: UseAriesChartOptions) {
     drawingsPrimitiveRef.current?.setCandles(candles);
   }, [candles]);
 
-  // Synchronize Price Series (Panel 0: Candles / Heikin Ashi / Line + paintCandles + Normal/Log)
+  // Synchronize Normal/Log & Vertical AutoScale options without rewriting series data or time range
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const isLog = priceScaleMode === 'logarithmic';
+    drawingsPrimitiveRef.current?.setIsLogarithmic(isLog);
+    chart.timeScale().applyOptions({
+      shiftVisibleRangeOnNewBar: autoScaleEnabled,
+    });
+    syncPanePriceScales(
+      chart,
+      isLog,
+      autoScaleEnabled,
+      panesWithLeftScaleRef.current,
+      lastScaleSyncSigRef
+    );
+    requestAnimationFrame(() => {
+      measurePaneRects();
+    });
+  }, [priceScaleMode, autoScaleEnabled, measurePaneRects]);
+
+  // Synchronize Price Series (Panel 0: Candles / Heikin Ashi / Line + paintCandles)
   useEffect(() => {
     const chart = chartRef.current;
     const primitive = drawingsPrimitiveRef.current;
     if (!chart || !primitive) return;
 
+    const viewportKey = `${symbol}::${timeframe}`;
+    const isViewportSwitch = prevViewportKeyRef.current !== viewportKey;
+    const isInitialDataLoad = prevCandlesLenRef.current === 0 && candles.length > 0;
+    const shouldAutoFitInitial = isViewportSwitch || isInitialDataLoad;
+
+    if (pointerDownInChartRef.current && !shouldAutoFitInitial) {
+      pendingDeferredSyncRef.current = true;
+      return;
+    }
+
     const targetKind = seriesMode === 'line' ? 'line' : 'candlestick';
     const minMove = Math.pow(10, -Math.max(0, Math.min(6, pricePrecision)));
+    let seriesRecreated = false;
 
     // Recreate Pane 0 main price series when switching Candlestick <-> Line
     if (priceSeriesKindRef.current !== targetKind || !priceSeriesRef.current) {
+      seriesRecreated = true;
       if (priceSeriesRef.current) {
         try {
           priceSeriesRef.current.detachPrimitive(primitive);
@@ -738,25 +843,6 @@ export function useAriesChart(options: UseAriesChartOptions) {
 
     const priceSeries = priceSeriesRef.current;
 
-    const viewportKey = `${symbol}::${timeframe}`;
-    const isViewportSwitch = prevViewportKeyRef.current !== viewportKey;
-    const isInitialDataLoad = prevCandlesLenRef.current === 0 && candles.length > 0;
-    const shouldAutoFitInitial = isViewportSwitch || isInitialDataLoad;
-    const savedRange = isViewportSwitch
-      ? null
-      : chart.timeScale().getVisibleLogicalRange();
-
-    // Allow initial frame auto-fit when switching symbol/timeframe so bars appear in view,
-    // then honor `autoScaleEnabled` (default false: manual vertical zoom/pan without snapping back).
-    const isLog = priceScaleMode === 'logarithmic';
-    syncPanePriceScales(
-      chart,
-      isLog,
-      shouldAutoFitInitial ? true : autoScaleEnabled,
-      panesWithLeftScaleRef.current
-    );
-    primitive.setIsLogarithmic(isLog);
-
     // Resolve optional candleColors from visible indicators (e.g., ML RSI paintCandles)
     let colorMap: Map<number, CandleColorOverride> | null = null;
     for (const inst of indicators) {
@@ -769,6 +855,80 @@ export function useAriesChart(options: UseAriesChartOptions) {
         }
         break;
       }
+    }
+    const colorSig = computeColorSignature(colorMap);
+    const seriesModeChanged = prevSeriesModeRef.current !== seriesMode;
+    const colorChanged = prevColorSigRef.current !== colorSig;
+    const prevCandles = prevCandlesRef.current;
+
+    if (isViewportSwitch) {
+      initializedPanesRef.current.clear();
+      lastScaleSyncSigRef.current = '';
+    }
+
+    const isTailUpdate =
+      !shouldAutoFitInitial &&
+      !seriesRecreated &&
+      !seriesModeChanged &&
+      !colorChanged &&
+      prevCandles.length > 0 &&
+      candles.length >= prevCandles.length &&
+      candles.length - prevCandles.length <= 1 &&
+      candles[0]?.time === prevCandles[0]?.time &&
+      candles[candles.length - 1]!.time >= prevCandles[prevCandles.length - 1]!.time;
+
+    if (isTailUpdate) {
+      const prevLast = prevCandles[prevCandles.length - 1]!;
+      const nextLast = candles[candles.length - 1]!;
+      const tailChanged =
+        candles.length !== prevCandles.length ||
+        nextLast.time !== prevLast.time ||
+        nextLast.open !== prevLast.open ||
+        nextLast.high !== prevLast.high ||
+        nextLast.low !== prevLast.low ||
+        nextLast.close !== prevLast.close;
+
+      if (tailChanged) {
+        if (targetKind === 'line') {
+          (priceSeries as ISeriesApi<'Line', Time>).update({
+            time: nextLast.time as Time,
+            value: nextLast.close,
+          });
+        } else {
+          const candleSeries = priceSeries as ISeriesApi<'Candlestick', Time>;
+          const sourceBars = seriesMode === 'heikin-ashi' ? heikinAshi(candles) : candles;
+          if (candles.length > prevCandles.length && sourceBars.length >= 2) {
+            const prevHa = sourceBars[sourceBars.length - 2]!;
+            candleSeries.update(toCandlestickData([prevHa], colorMap)[0]!);
+          }
+          const lastBar = sourceBars[sourceBars.length - 1]!;
+          candleSeries.update(toCandlestickData([lastBar], colorMap)[0]!);
+        }
+      }
+
+      prevCandlesRef.current = candles;
+      prevCandlesLenRef.current = candles.length;
+      computeLegendSnapshot(hoveredTimeRef.current);
+      return;
+    }
+
+    // Full setData path (viewport switch, initial load, series mode change, color change, or full history reload)
+    const savedRange = isViewportSwitch
+      ? null
+      : chart.timeScale().getVisibleLogicalRange();
+
+    const isLog = latestRef.current.priceScaleMode === 'logarithmic';
+    if (shouldAutoFitInitial) {
+      const fitOnce = new Set<number>([0]);
+      syncPanePriceScales(
+        chart,
+        isLog,
+        latestRef.current.autoScaleEnabled,
+        panesWithLeftScaleRef.current,
+        lastScaleSyncSigRef,
+        fitOnce
+      );
+      initializedPanesRef.current.add(0);
     }
 
     if (targetKind === 'line') {
@@ -785,7 +945,10 @@ export function useAriesChart(options: UseAriesChartOptions) {
       candleSeries.setData(toCandlestickData(sourceBars, colorMap));
     }
 
+    prevCandlesRef.current = candles;
     prevCandlesLenRef.current = candles.length;
+    prevSeriesModeRef.current = seriesMode;
+    prevColorSigRef.current = colorSig;
 
     if (candles.length > 0) {
       if (isViewportSwitch || isInitialDataLoad) {
@@ -808,7 +971,8 @@ export function useAriesChart(options: UseAriesChartOptions) {
           chart,
           latestRef.current.priceScaleMode === 'logarithmic',
           false,
-          panesWithLeftScaleRef.current
+          panesWithLeftScaleRef.current,
+          lastScaleSyncSigRef
         );
       }
       measurePaneRects();
@@ -818,11 +982,10 @@ export function useAriesChart(options: UseAriesChartOptions) {
     timeframe,
     candles,
     seriesMode,
-    priceScaleMode,
-    autoScaleEnabled,
     pricePrecision,
     indicators,
     indicatorResults,
+    deferredSyncSeq,
     computeLegendSnapshot,
     measurePaneRects,
   ]);
@@ -840,6 +1003,15 @@ export function useAriesChart(options: UseAriesChartOptions) {
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+
+    if (pointerDownInChartRef.current) {
+      pendingDeferredSyncRef.current = true;
+      return;
+    }
+
+    const savedRangeBeforeIndicators = chart.timeScale().getVisibleLogicalRange();
+    let didUseFullSetData = false;
+    const newlyCreatedPanes = new Set<number>();
 
     const mountedMap = mountedIndicatorsRef.current;
 
@@ -1060,7 +1232,12 @@ export function useAriesChart(options: UseAriesChartOptions) {
             );
           }
 
-          mounted.plots.set(plot.id, { style: plot.style, series });
+          mounted.plots.set(plot.id, {
+            style: plot.style,
+            series,
+            lastPoints: [],
+            lastVisualSig: '',
+          });
           if (!mounted.primarySeries) {
             mounted.primarySeries = series;
           }
@@ -1081,59 +1258,121 @@ export function useAriesChart(options: UseAriesChartOptions) {
             },
             paneIndex
           );
-          mounted.plots.set('__hline_anchor__', { style: 'line', series: anchorSeries });
+          mounted.plots.set('__hline_anchor__', {
+            style: 'line',
+            series: anchorSeries,
+            lastPoints: [],
+            lastVisualSig: '',
+          });
           mounted.primarySeries = anchorSeries;
         }
       }
 
-      // Update plot data and options
+      if (paneIndex > 0 && !initializedPanesRef.current.has(paneIndex) && canvasPlots.some((p) => p.data.length > 0)) {
+        newlyCreatedPanes.add(paneIndex);
+      }
+
+      // Update plot data incrementally when only the tail bar changed; avoid full setData resets
       for (const plot of canvasPlots) {
         const entry = mounted.plots.get(plot.id);
         if (!entry) continue;
         const isPlotVisible = inst.visible && plot.display !== 'none';
         const lineWidth = mapLineWidth(plot.lineWidth);
         const lineStyle = mapLineStyle(plot.lineStyle);
+        const visualSig = `${plot.style}:${plot.color}:${lineWidth}:${lineStyle}:${isPlotVisible ? 1 : 0}:${paneIndex > 0 ? 1 : 0}`;
+        const visualChanged = entry.lastVisualSig !== visualSig;
 
-        if (plot.style === 'columns' || plot.style === 'histogram') {
-          const hist = entry.series as ISeriesApi<'Histogram', Time>;
-          hist.applyOptions({
-            color: plot.color,
-            visible: isPlotVisible,
-            lastValueVisible: isPlotVisible && paneIndex > 0,
-          });
-          hist.setData(toHistogramData(plot));
-        } else if (plot.style === 'area') {
-          const area = entry.series as ISeriesApi<'Area', Time>;
-          area.applyOptions({
-            lineColor: plot.color,
-            topColor: `${plot.color}44`,
-            bottomColor: `${plot.color}05`,
-            lineWidth,
-            lineStyle,
-            visible: isPlotVisible,
-            lastValueVisible: isPlotVisible && paneIndex > 0,
-          });
-          area.setData(toLineData(plot));
-        } else if (plot.style === 'circles') {
-          const dots = entry.series as ISeriesApi<'Line', Time>;
-          dots.applyOptions({
-            color: plot.color,
-            lineVisible: false,
-            pointMarkersVisible: true,
-            pointMarkersRadius: Math.max(3, Math.round((plot.lineWidth ?? 4) * 1.1)),
-            visible: isPlotVisible,
-          });
-          dots.setData(toLineData(plot));
-        } else {
-          const line = entry.series as ISeriesApi<'Line', Time>;
-          line.applyOptions({
-            color: plot.color,
-            lineWidth,
-            lineStyle,
-            visible: isPlotVisible,
-            lastValueVisible: isPlotVisible && paneIndex > 0,
-          });
-          line.setData(toLineData(plot));
+        if (visualChanged) {
+          entry.lastVisualSig = visualSig;
+          if (plot.style === 'columns' || plot.style === 'histogram') {
+            (entry.series as ISeriesApi<'Histogram', Time>).applyOptions({
+              color: plot.color,
+              visible: isPlotVisible,
+              lastValueVisible: isPlotVisible && paneIndex > 0,
+            });
+          } else if (plot.style === 'area') {
+            (entry.series as ISeriesApi<'Area', Time>).applyOptions({
+              lineColor: plot.color,
+              topColor: `${plot.color}44`,
+              bottomColor: `${plot.color}05`,
+              lineWidth,
+              lineStyle,
+              visible: isPlotVisible,
+              lastValueVisible: isPlotVisible && paneIndex > 0,
+            });
+          } else if (plot.style === 'circles') {
+            (entry.series as ISeriesApi<'Line', Time>).applyOptions({
+              color: plot.color,
+              lineVisible: false,
+              pointMarkersVisible: true,
+              pointMarkersRadius: Math.max(3, Math.round((plot.lineWidth ?? 4) * 1.1)),
+              visible: isPlotVisible,
+            });
+          } else {
+            (entry.series as ISeriesApi<'Line', Time>).applyOptions({
+              color: plot.color,
+              lineWidth,
+              lineStyle,
+              visible: isPlotVisible,
+              lastValueVisible: isPlotVisible && paneIndex > 0,
+            });
+          }
+        }
+
+        const prevPts = entry.lastPoints;
+        const nextPts = plot.data;
+        let canSkip = false;
+        let canTailUpdate = false;
+
+        if (prevPts.length > 0 && (nextPts.length === prevPts.length || nextPts.length === prevPts.length + 1)) {
+          const prefixLen = prevPts.length - 1;
+          let prefixMatch = true;
+          for (let i = 0; i < prefixLen; i += 1) {
+            if (!plotPointsEqual(prevPts[i]!, nextPts[i]!)) {
+              prefixMatch = false;
+              break;
+            }
+          }
+          if (prefixMatch) {
+            if (nextPts.length === prevPts.length) {
+              if (plotPointsEqual(prevPts[prefixLen]!, nextPts[prefixLen]!)) {
+                canSkip = true;
+              } else if (nextPts[prefixLen]!.time >= prevPts[prefixLen]!.time) {
+                canTailUpdate = true;
+              }
+            } else if (nextPts[nextPts.length - 1]!.time >= prevPts[prefixLen]!.time) {
+              canTailUpdate = true;
+            }
+          }
+        }
+
+        if (!canSkip) {
+          if (canTailUpdate) {
+            const indicesToPush =
+              nextPts.length > prevPts.length
+                ? [prevPts.length - 1, nextPts.length - 1]
+                : [nextPts.length - 1];
+            for (const idx of indicesToPush) {
+              const pt = nextPts[idx]!;
+              if (plot.style === 'columns' || plot.style === 'histogram') {
+                (entry.series as ISeriesApi<'Histogram', Time>).update(toSingleHistogramPoint(pt));
+              } else {
+                (entry.series as ISeriesApi<'Line' | 'Area', Time>).update(toSingleLinePoint(pt));
+              }
+            }
+          } else {
+            didUseFullSetData = true;
+            if (plot.style === 'columns' || plot.style === 'histogram') {
+              (entry.series as ISeriesApi<'Histogram', Time>).setData(toHistogramData(plot));
+            } else {
+              (entry.series as ISeriesApi<'Line' | 'Area', Time>).setData(toLineData(plot));
+            }
+          }
+          entry.lastPoints = nextPts.map((pt) => ({
+            time: pt.time,
+            value: pt.value,
+            ...(pt.color ? { color: pt.color } : {}),
+          }));
         }
       }
 
@@ -1241,14 +1480,32 @@ export function useAriesChart(options: UseAriesChartOptions) {
       mounted.layoutSignature = layoutSignature;
     }
 
+    if (didUseFullSetData && savedRangeBeforeIndicators && prevCandlesLenRef.current > 0) {
+      chart.timeScale().setVisibleLogicalRange(savedRangeBeforeIndicators);
+    }
+
     syncPanePriceScales(
       chart,
       latestRef.current.priceScaleMode === 'logarithmic',
       latestRef.current.autoScaleEnabled,
-      panesWithLeftScale
+      panesWithLeftScale,
+      lastScaleSyncSigRef,
+      newlyCreatedPanes.size > 0 ? newlyCreatedPanes : undefined
     );
+    for (const p of newlyCreatedPanes) {
+      initializedPanesRef.current.add(p);
+    }
 
     requestAnimationFrame(() => {
+      if (newlyCreatedPanes.size > 0 && !latestRef.current.autoScaleEnabled) {
+        syncPanePriceScales(
+          chart,
+          latestRef.current.priceScaleMode === 'logarithmic',
+          false,
+          panesWithLeftScaleRef.current,
+          lastScaleSyncSigRef
+        );
+      }
       measurePaneRects();
       computeLegendSnapshot(hoveredTimeRef.current);
     });
@@ -1257,6 +1514,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
     indicatorResults,
     indicatorDefinitions,
     candles,
+    deferredSyncSeq,
     containerRef,
     measurePaneRects,
     computeLegendSnapshot,
