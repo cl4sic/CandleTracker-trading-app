@@ -8,14 +8,34 @@ import type {
 import { nowMs } from './primitives.js';
 import { aoNormAdxPlugin } from './indicators/aoNormAdx.js';
 import { mlRsiBackquantPlugin } from './indicators/mlRsiBackquant.js';
-import { adxPlugin, aoPlugin, rsiPlugin } from './indicators/standard.js';
+import {
+  adxPlugin,
+  aoPlugin,
+  atrPlugin,
+  bbPlugin,
+  emaPlugin,
+  macdPlugin,
+  rsiPlugin,
+  smaPlugin,
+  stochPlugin,
+  volumePlugin,
+  vwapPlugin,
+} from './indicators/standard.js';
 
 export const BUILT_IN_INDICATORS: readonly IndicatorPlugin[] = [
   mlRsiBackquantPlugin,
   aoNormAdxPlugin,
+  smaPlugin,
+  emaPlugin,
+  bbPlugin,
+  vwapPlugin,
   rsiPlugin,
+  macdPlugin,
+  stochPlugin,
   aoPlugin,
   adxPlugin,
+  atrPlugin,
+  volumePlugin,
 ] as const;
 
 export const BUILT_IN_INDICATOR_DEFINITIONS: readonly IndicatorDefinition[] =

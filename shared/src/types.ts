@@ -112,9 +112,17 @@ export type PriceScaleModeType = 'normal' | 'logarithmic';
 export type IndicatorId =
   | 'ml-rsi-backquant'
   | 'ao-norm-adx'
+  | 'sma'
+  | 'ema'
+  | 'bb'
+  | 'vwap'
   | 'rsi'
+  | 'macd'
+  | 'stoch'
   | 'ao'
   | 'adx'
+  | 'atr'
+  | 'volume'
   | (string & {});
 
 export type IndicatorInputType =

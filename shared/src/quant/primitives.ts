@@ -1049,6 +1049,38 @@ export function lowest(src: ArrayLike<number>, len: number): Float64Array {
 }
 
 /**
+ * Rolling population standard deviation (`ta.stdev(src, len)`).
+ */
+export function stdev(src: ArrayLike<number>, len: number): Float64Array {
+  const n = src.length;
+  const length = Math.floor(len);
+  const out = nanArray(n);
+  if (!Number.isFinite(len) || length < 1 || n === 0) return out;
+
+  const mean = sma(src, length);
+  for (let i = length - 1; i < n; i += 1) {
+    const m = mean[i]!;
+    if (!Number.isFinite(m)) continue;
+    let sumSq = 0;
+    let valid = true;
+    for (let j = i - length + 1; j <= i; j += 1) {
+      const v = src[j]!;
+      if (!Number.isFinite(v)) {
+        valid = false;
+        break;
+      }
+      const d = v - m;
+      sumSq += d * d;
+    }
+    if (valid) {
+      out[i] = Math.sqrt(sumSq / length);
+    }
+  }
+
+  return out;
+}
+
+/**
  * Pivot High (`ta.pivothigh(src, lbL, lbR)`).
  * Confirmed at bar `i`, evaluating candidate pivot at `p = i - lbR`.
  * Requires all bars in `[p - lbL, i]` to be finite.

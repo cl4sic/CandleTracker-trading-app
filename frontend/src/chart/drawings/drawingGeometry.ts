@@ -181,9 +181,25 @@ export function resolveTimeToX(
   if (logical === null) return null;
 
   if (projection.logicalToX) {
-    const lx = projection.logicalToX(logical);
-    if (lx !== null && Number.isFinite(lx)) {
-      return lx;
+    // LWC v5 `logicalToCoordinate` requires integer logical indices (returns 0 on fractions).
+    // Always query integer endpoints and linearly interpolate fractional bar positions across timeframes.
+    const baseIdx = Math.floor(logical);
+    const frac = logical - baseIdx;
+    const xBase = projection.logicalToX(baseIdx);
+    if (Math.abs(frac) < 1e-9) {
+      if (xBase !== null && Number.isFinite(xBase)) {
+        return xBase;
+      }
+    } else {
+      const xNext = projection.logicalToX(baseIdx + 1);
+      if (
+        xBase !== null &&
+        xNext !== null &&
+        Number.isFinite(xBase) &&
+        Number.isFinite(xNext)
+      ) {
+        return xBase + frac * (xNext - xBase);
+      }
     }
   }
 

@@ -343,4 +343,30 @@ describe('drawingGeometry (Normal vs Logarithmic projection, channel, ruler, hit
     expect(snapLow.price).toBe(95);
     expect(snapLow.level).toBe('low');
   });
+
+  it('interpolates fractional cross-timeframe timestamps using integer logical indices for LWC v5', () => {
+    const start = 1_700_000_000;
+    const dailyCandles: Candle[] = Array.from({ length: 10 }, (_, i) => ({
+      time: start + i * 86_400,
+      open: 100,
+      high: 110,
+      low: 90,
+      close: 105,
+      volume: 1000,
+    }));
+
+    // Simulate LWC v5 logicalToCoordinate returning 0 for fractional indices (Number.isInteger guard)
+    const lwcProj: ChartProjection = {
+      timeToX: () => null,
+      priceToY: (p) => 500 - p,
+      logicalToX: (logical) => (Number.isInteger(logical) ? logical * 100 : 0),
+      candles: dailyCandles,
+      width: 1000,
+      height: 500,
+      isLogarithmic: false,
+    };
+
+    const midDayTime = start + 4 * 86_400 + 43_200;
+    expect(resolveTimeToX(midDayTime, lwcProj)).toBeCloseTo(450, 6);
+  });
 });

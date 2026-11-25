@@ -112,9 +112,17 @@ describe('shared/quant/indicators Quality Gate 3 verification', () => {
     expect(BUILT_IN_INDICATOR_DEFINITIONS.map((d) => d.id)).toEqual([
       'ml-rsi-backquant',
       'ao-norm-adx',
+      'sma',
+      'ema',
+      'bb',
+      'vwap',
       'rsi',
+      'macd',
+      'stoch',
       'ao',
       'adx',
+      'atr',
+      'volume',
     ]);
 
     const candles = generateSyntheticMarket(120, 7);
@@ -417,5 +425,29 @@ describe('shared/quant/indicators Quality Gate 3 verification', () => {
     expect(res.signals?.ao_crossDown?.some(Boolean)).toBe(true);
     expect(res.signals?.changeToGreen?.some(Boolean)).toBe(true);
     expect(res.signals?.changeToRed?.some(Boolean)).toBe(true);
+  });
+
+  it('computes basic classic indicators (SMA, EMA, BB, VWAP, MACD, Stoch, ATR, Volume) cleanly', () => {
+    const candles = generateSyntheticMarket(120, 99);
+    const ids = ['sma', 'ema', 'bb', 'vwap', 'macd', 'stoch', 'atr', 'volume'] as const;
+
+    for (const id of ids) {
+      expect(BUILT_IN_INDICATOR_DEFINITIONS.some((d) => d.id === id)).toBe(true);
+      const res = runBuiltInIndicator(id, candles);
+      expect(res.plots.length).toBeGreaterThan(0);
+      for (const plot of res.plots) {
+        expect(plot.data).toHaveLength(candles.length);
+        for (const pt of plot.data) {
+          if (pt.value !== null) {
+            expect(Number.isFinite(pt.value)).toBe(true);
+          }
+        }
+      }
+    }
+
+    const smaRes = runBuiltInIndicator('sma', candles, { length: 10 });
+    const last10Avg =
+      candles.slice(-10).reduce((acc, c) => acc + c.close, 0) / 10;
+    expect(smaRes.plots[0]!.data[candles.length - 1]!.value!).toBeCloseTo(last10Avg, 8);
   });
 });
