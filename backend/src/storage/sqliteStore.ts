@@ -57,14 +57,26 @@ export class SqliteStore {
   constructor(options: SqliteStoreOptions = {}) {
     const rawPath =
       options.dbPath ??
+      process.env.CANDLETRACKER_DB_PATH ??
       process.env.ARIES_DB_PATH ??
-      path.resolve(process.cwd(), 'data/aries.sqlite');
+      path.resolve(process.cwd(), 'data/candletracker.sqlite');
 
     if (rawPath === ':memory:') {
       this.dbPath = ':memory:';
     } else {
       this.dbPath = path.resolve(rawPath);
       fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
+      if (
+        !options.dbPath &&
+        !process.env.CANDLETRACKER_DB_PATH &&
+        !process.env.ARIES_DB_PATH &&
+        !fs.existsSync(this.dbPath)
+      ) {
+        const legacyPath = path.resolve(path.dirname(this.dbPath), 'aries.sqlite');
+        if (fs.existsSync(legacyPath)) {
+          fs.copyFileSync(legacyPath, this.dbPath);
+        }
+      }
     }
 
     this.db = new DatabaseSync(this.dbPath);
@@ -208,6 +220,9 @@ export class SqliteStore {
     } else {
       if (this.dbPath !== ':memory:') {
         candidates.push(path.resolve(path.dirname(this.dbPath), 'personal-scripts.json'));
+        candidates.push(
+          path.resolve(path.dirname(path.dirname(this.dbPath)), 'personal-scripts.json')
+        );
       }
       const inTmpDir =
         this.dbPath !== ':memory:' && this.dbPath.startsWith(os.tmpdir());

@@ -52,7 +52,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
   onSaveAndApplyScript,
   onDeleteScript,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<UserScript>(() =>
     createDefaultUserScriptTemplate(makeScriptId())
@@ -123,7 +123,10 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
     if (candles.length === 0) {
       setConsoleOut({
         ok: true,
-        summary: 'Compilación TypeScript válida (sin velas cargadas para prueba en vivo).',
+        summary:
+          lang === 'es'
+            ? 'Compilación TypeScript válida (sin velas cargadas para prueba en vivo).'
+            : 'TypeScript compiled cleanly (no candles loaded for live test).',
       });
       return true;
     }
@@ -139,7 +142,10 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
       : 0;
     setConsoleOut({
       ok: true,
-      summary: `OK: ${res.result.plots.length} serie(s), ${sigCount} señal(es), pane="${res.result.pane}" en ${res.result.computeTimeMs ?? 0}ms sobre ${candles.length} velas.`,
+      summary:
+        lang === 'es'
+          ? `OK: ${res.result.plots.length} serie(s), ${sigCount} señal(es), pane="${res.result.pane}" en ${res.result.computeTimeMs ?? 0}ms sobre ${candles.length} velas.`
+          : `OK: ${res.result.plots.length} plot(s), ${sigCount} signal(s), pane="${res.result.pane}" in ${res.result.computeTimeMs ?? 0}ms across ${candles.length} candles.`,
     });
     return true;
   };
@@ -434,7 +440,9 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
             <div className="flex-1 min-h-[200px] flex flex-col gap-1">
               <div className="flex items-center justify-between text-[11px] text-[#8B949E]">
                 <span>
-                  {t.requiredFnHint}: <code className="text-[#E6EDF3]">export function compute(ctx, params)</code> (<code className="text-[#E6EDF3]">sma, ema, wma, rma, hma, alma, rsi, adx, ao, crossover, crossunder</code>)
+                  {t.requiredFnHint}{' '}
+                  <code className="text-[#E6EDF3]">export function compute(ctx, params)</code>{' '}
+                  (<code className="text-[#E6EDF3]">sma, ema, wma, rma, hma, alma, rsi, stdev, vwma, mfi, stoch, adx, ao, crossover, crossunder</code>)
                 </span>
               </div>
               <textarea

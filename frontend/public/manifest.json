@@ -1,7 +1,7 @@
 {
-  "name": "Aries",
-  "short_name": "Aries",
-  "description": "Terminal financiera profesional y motor cuantitativo de indicadores.",
+  "name": "CandleTracker",
+  "short_name": "CandleTracker",
+  "description": "Financial charting terminal with persistent drawings and quantitative TypeScript indicator engine.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -11,19 +11,19 @@
   "categories": ["finance", "productivity", "utilities"],
   "icons": [
     {
-      "src": "/icons/aries-192.png",
+      "src": "/icons/candletracker-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/aries-512.png",
+      "src": "/icons/candletracker-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/aries-maskable-512.png",
+      "src": "/icons/candletracker-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

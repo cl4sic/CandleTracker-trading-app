@@ -51,7 +51,7 @@ import {
 import { AriesChart } from './chart/AriesChart';
 import { inferMedianBarIntervalSec } from './chart/drawings/drawingGeometry';
 import { AlertsModal } from './components/AlertsModal';
-import { AriesLogo } from './components/AriesLogo';
+import { CandleTrackerLogo } from './components/AriesLogo';
 import { DrawingContextBar } from './components/DrawingContextBar';
 import { DrawingToolbar } from './components/DrawingToolbar';
 import { IndicatorManagerModal } from './components/IndicatorManagerModal';
@@ -62,6 +62,10 @@ import { I18nProvider, getTranslations } from './i18n/I18nContext';
 import { defaultMarketDataClient } from './market/marketDataClient';
 import { QuantCancelledError, defaultQuantClient } from './quant/quantClient';
 import { defaultSyncClient } from './storage/syncClient';
+import {
+  DrawingHistoryManager,
+  type DrawingTransitionDiff,
+} from './utils/drawingHistory';
 import { playAlertChime } from './utils/alertSound';
 
 interface ToastMessage {
@@ -145,6 +149,10 @@ export function App(): React.ReactElement {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const triggeredAlertKeysRef = useRef<Set<string>>(new Set());
+  const drawingsRef = useRef<DrawingObject[]>(drawings);
+  drawingsRef.current = drawings;
+  const drawingHistoryRef = useRef(new DrawingHistoryManager());
+  const [historyRev, setHistoryRev] = useState(0);
 
   const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -566,24 +574,48 @@ export function App(): React.ReactElement {
   );
 
   // Handlers
-  const handleSaveDrawing = useCallback((drawing: DrawingObject) => {
-    setDrawings((prev) => {
-      const idx = prev.findIndex((d) => d.id === drawing.id);
-      if (idx >= 0) {
-        const next = [...prev];
-        next[idx] = drawing;
-        return next;
-      }
-      return [...prev, drawing];
-    });
-    void defaultSyncClient.saveDrawing(drawing).catch(() => undefined);
+  const getActiveDrawingsForSymbol = useCallback((symbol: string) => {
+    const target = symbol.toUpperCase();
+    return drawingsRef.current.filter(
+      (d) => d.deletedAt === null && d.symbol.toUpperCase() === target
+    );
   }, []);
 
-  const handleDeleteDrawing = useCallback((id: string) => {
-    setDrawings((prev) => prev.filter((d) => d.id !== id));
-    setSelectedDrawingId((sel) => (sel === id ? null : sel));
-    void defaultSyncClient.deleteDrawing(id).catch(() => undefined);
-  }, []);
+  const handleSaveDrawing = useCallback(
+    (drawing: DrawingObject) => {
+      drawingHistoryRef.current.recordSnapshot(
+        drawing.symbol,
+        getActiveDrawingsForSymbol(drawing.symbol)
+      );
+      setHistoryRev((r) => r + 1);
+      const prev = drawingsRef.current;
+      const idx = prev.findIndex((d) => d.id === drawing.id);
+      const next =
+        idx >= 0 ? prev.map((d, i) => (i === idx ? drawing : d)) : [...prev, drawing];
+      drawingsRef.current = next;
+      setDrawings(next);
+      void defaultSyncClient.saveDrawing(drawing).catch(() => undefined);
+    },
+    [getActiveDrawingsForSymbol]
+  );
+
+  const handleDeleteDrawing = useCallback(
+    (id: string) => {
+      const target = drawingsRef.current.find((d) => d.id === id);
+      const sym = target?.symbol ?? activeAsset.symbol;
+      drawingHistoryRef.current.recordSnapshot(
+        sym,
+        getActiveDrawingsForSymbol(sym)
+      );
+      setHistoryRev((r) => r + 1);
+      const next = drawingsRef.current.filter((d) => d.id !== id);
+      drawingsRef.current = next;
+      setDrawings(next);
+      setSelectedDrawingId((sel) => (sel === id ? null : sel));
+      void defaultSyncClient.deleteDrawing(id).catch(() => undefined);
+    },
+    [activeAsset.symbol, getActiveDrawingsForSymbol]
+  );
 
   const handleDuplicateDrawing = useCallback(
     (drawingOrId: DrawingObject | string) => {
@@ -643,15 +675,110 @@ export function App(): React.ReactElement {
   );
 
   const handleClearSymbolDrawings = useCallback(() => {
-    const idsToRemove = symbolDrawings.map((d) => d.id);
+    const current = getActiveDrawingsForSymbol(activeAsset.symbol);
+    const idsToRemove = current.map((d) => d.id);
     if (idsToRemove.length === 0) return;
+    drawingHistoryRef.current.recordSnapshot(activeAsset.symbol, current);
+    setHistoryRev((r) => r + 1);
     const idSet = new Set(idsToRemove);
-    setDrawings((prev) => prev.filter((d) => !idSet.has(d.id)));
+    const next = drawingsRef.current.filter((d) => !idSet.has(d.id));
+    drawingsRef.current = next;
+    setDrawings(next);
     setSelectedDrawingId(null);
     for (const id of idsToRemove) {
       void defaultSyncClient.deleteDrawing(id).catch(() => undefined);
     }
-  }, [symbolDrawings]);
+  }, [activeAsset.symbol, getActiveDrawingsForSymbol]);
+
+  const applyDrawingHistoryTransition = useCallback(
+    (symbol: string, diff: DrawingTransitionDiff | null) => {
+      if (!diff) return;
+      const targetUpper = symbol.toUpperCase();
+      const others = drawingsRef.current.filter(
+        (d) => d.symbol.toUpperCase() !== targetUpper
+      );
+      const nextAll = [...others, ...diff.nextSymbolDrawings];
+      drawingsRef.current = nextAll;
+      setDrawings(nextAll);
+      setSelectedDrawingId((sel) =>
+        sel && diff.nextSymbolDrawings.some((d) => d.id === sel) ? sel : null
+      );
+      setHistoryRev((r) => r + 1);
+
+      for (const saved of diff.toSave) {
+        void defaultSyncClient.saveDrawing(saved).catch(() => undefined);
+      }
+      for (const delId of diff.toDeleteIds) {
+        void defaultSyncClient.deleteDrawing(delId).catch(() => undefined);
+      }
+    },
+    []
+  );
+
+  const handleUndoDrawing = useCallback(() => {
+    const current = getActiveDrawingsForSymbol(activeAsset.symbol);
+    const diff = drawingHistoryRef.current.undo(activeAsset.symbol, current);
+    applyDrawingHistoryTransition(activeAsset.symbol, diff);
+  }, [activeAsset.symbol, getActiveDrawingsForSymbol, applyDrawingHistoryTransition]);
+
+  const handleRedoDrawing = useCallback(() => {
+    const current = getActiveDrawingsForSymbol(activeAsset.symbol);
+    const diff = drawingHistoryRef.current.redo(activeAsset.symbol, current);
+    applyDrawingHistoryTransition(activeAsset.symbol, diff);
+  }, [activeAsset.symbol, getActiveDrawingsForSymbol, applyDrawingHistoryTransition]);
+
+  const canUndoDrawing = useMemo(() => {
+    void historyRev;
+    return drawingHistoryRef.current.canUndo(activeAsset.symbol);
+  }, [activeAsset.symbol, historyRev]);
+
+  const canRedoDrawing = useMemo(() => {
+    void historyRev;
+    return drawingHistoryRef.current.canRedo(activeAsset.symbol);
+  }, [activeAsset.symbol, historyRev]);
+
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const mod = ev.metaKey || ev.ctrlKey;
+      if (!mod || ev.altKey) return;
+
+      const target = ev.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (searchOpen || indicatorsModalOpen || scriptsModalOpen || alertsModalOpen) {
+        return;
+      }
+
+      const key = ev.key.toLowerCase();
+      if (key === 'z' && !ev.shiftKey) {
+        if (!drawingHistoryRef.current.canUndo(activeAsset.symbol)) return;
+        ev.preventDefault();
+        handleUndoDrawing();
+      } else if ((key === 'z' && ev.shiftKey) || (key === 'y' && !ev.shiftKey)) {
+        if (!drawingHistoryRef.current.canRedo(activeAsset.symbol)) return;
+        ev.preventDefault();
+        handleRedoDrawing();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeAsset.symbol,
+    handleUndoDrawing,
+    handleRedoDrawing,
+    searchOpen,
+    indicatorsModalOpen,
+    scriptsModalOpen,
+    alertsModalOpen,
+  ]);
 
   const handleSelectSymbol = useCallback(
     (asset: Asset | WatchlistItem | SymbolSearchResult) => {
@@ -938,7 +1065,7 @@ export function App(): React.ReactElement {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `aries-workspace-${Date.now()}.json`;
+    link.download = `candletracker-workspace-${Date.now()}.json`;
     link.click();
     URL.revokeObjectURL(url);
     pushToast({
@@ -959,6 +1086,8 @@ export function App(): React.ReactElement {
       try {
         const raw = await file.text();
         const imported = await defaultSyncClient.importJson(raw);
+        drawingHistoryRef.current.clearAll();
+        setHistoryRev((r) => r + 1);
         applySnapshotToState(imported);
         pushToast({
           title: language === 'es' ? 'Workspace importado' : 'Workspace imported',
@@ -1010,7 +1139,7 @@ export function App(): React.ReactElement {
         {/* Left: Brand + Symbol Search + Timeframes */}
         <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 overflow-x-auto">
           <div className="flex items-center gap-1.5 shrink-0 pr-0.5 sm:pr-1">
-            <AriesLogo size={24} />
+            <CandleTrackerLogo size={24} />
             <span className="hidden sm:inline font-bold tracking-tight text-sm text-[#E6EDF3]">
               {ARIES_APP_NAME}
             </span>
@@ -1286,6 +1415,8 @@ export function App(): React.ReactElement {
           drawingsVisible={preferences.drawingsVisible}
           hasSelectedDrawing={selectedDrawing !== null}
           hasAnyDrawings={symbolDrawings.length > 0}
+          canUndo={canUndoDrawing}
+          canRedo={canRedoDrawing}
           onSelectTool={(tool) => {
             setActiveTool(tool);
             if (tool !== null && !preferences.drawingsVisible) {
@@ -1301,6 +1432,8 @@ export function App(): React.ReactElement {
               drawingsVisible: !p.drawingsVisible,
             }))
           }
+          onUndo={handleUndoDrawing}
+          onRedo={handleRedoDrawing}
           onDeleteSelected={() => {
             if (selectedDrawing) handleDeleteDrawing(selectedDrawing.id);
           }}
@@ -1408,7 +1541,7 @@ export function App(): React.ReactElement {
 
       {/* MOBILE BOTTOM NAVIGATION BAR (PWA Mobile 390x844) */}
       <nav
-        aria-label="Navegación móvil Aries"
+        aria-label="CandleTracker Mobile Navigation"
         data-testid="mobile-bottom-bar"
         className="lg:hidden h-13 shrink-0 bg-[#131722] border-t border-[#2A2E39] px-1 flex items-center justify-around"
       >
@@ -1551,6 +1684,8 @@ export function App(): React.ReactElement {
                   drawingsVisible={preferences.drawingsVisible}
                   hasSelectedDrawing={selectedDrawing !== null}
                   hasAnyDrawings={symbolDrawings.length > 0}
+                  canUndo={canUndoDrawing}
+                  canRedo={canRedoDrawing}
                   onSelectTool={(tool) => {
                     setActiveTool(tool);
                     if (tool !== null && !preferences.drawingsVisible) {
@@ -1570,6 +1705,14 @@ export function App(): React.ReactElement {
                       drawingsVisible: !p.drawingsVisible,
                     }))
                   }
+                  onUndo={() => {
+                    handleUndoDrawing();
+                    setMobileDrawer(null);
+                  }}
+                  onRedo={() => {
+                    handleRedoDrawing();
+                    setMobileDrawer(null);
+                  }}
                   onDeleteSelected={() => {
                     if (selectedDrawing) handleDeleteDrawing(selectedDrawing.id);
                     setMobileDrawer(null);

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Aries — Market & Quant Terminal Frontend PWA",
+  "description": "CandleTracker — Market & Quant Terminal Frontend PWA",
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.typecheck.json --noEmit && vite build",

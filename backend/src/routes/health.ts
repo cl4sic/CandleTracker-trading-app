@@ -9,7 +9,7 @@ export function registerHealthRoutes(
   app.get('/api/health', async (_request, reply) => {
     const body: HealthResponse = {
       status: 'ok',
-      service: 'aries-backend',
+      service: 'candletracker-backend',
       version: '0.1.0',
       timestamp: Date.now(),
       uptimeSeconds: Math.round(process.uptime() * 100) / 100,

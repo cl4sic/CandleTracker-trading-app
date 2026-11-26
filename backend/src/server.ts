@@ -1,6 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import { SqliteStore } from './storage/sqliteStore.js';
 import { MarketService } from './market/marketService.js';
@@ -11,6 +14,8 @@ import { registerStorageRoutes } from './routes/storage.js';
 
 export interface BuildServerOptions {
   dbPath?: string;
+  personalScriptsPath?: string;
+  frontendDistDir?: string;
   logger?: boolean;
   seedDefaults?: boolean;
   marketService?: MarketService;
@@ -34,6 +39,7 @@ export async function buildServer(
   const store = new SqliteStore({
     dbPath: options.dbPath,
     seedDefaults: options.seedDefaults,
+    personalScriptsPath: options.personalScriptsPath,
   });
   const marketService = options.marketService ?? new MarketService();
   const alertEngine = new AlertEngine({
@@ -57,6 +63,27 @@ export async function buildServer(
   registerStorageRoutes(app, store);
   registerMarketsRoutes(app, marketService);
 
+  const staticDir =
+    options.frontendDistDir ?? process.env.CANDLETRACKER_FRONTEND_DIST;
+  if (staticDir) {
+    const resolvedStatic = path.resolve(staticDir);
+    if (fs.existsSync(path.join(resolvedStatic, 'index.html'))) {
+      await app.register(fastifyStatic, {
+        root: resolvedStatic,
+        prefix: '/',
+        wildcard: false,
+      });
+
+      app.setNotFoundHandler((request, reply) => {
+        const url = request.url.split('?')[0] ?? '/';
+        if (url.startsWith('/api/') || url.startsWith('/ws')) {
+          return reply.code(404).send({ error: 'Not found' });
+        }
+        return reply.sendFile('index.html');
+      });
+    }
+  }
+
   if (options.startAlertEngine === true) {
     alertEngine.start();
   }
@@ -71,28 +98,32 @@ export async function buildServer(
 }
 
 const isMainModule =
+  typeof import.meta !== 'undefined' &&
+  typeof import.meta.url === 'string' &&
   typeof process.argv[1] === 'string' &&
   import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMainModule) {
-  const port = Number(process.env.PORT ?? 3001);
-  const host = process.env.HOST ?? '0.0.0.0';
+  void (async () => {
+    const port = Number(process.env.PORT ?? 3001);
+    const host = process.env.HOST ?? '0.0.0.0';
 
-  const app = await buildServer({ logger: true, startAlertEngine: true });
+    const app = await buildServer({ logger: true, startAlertEngine: true });
 
-  const shutdown = async (signal: string) => {
-    app.log.info({ signal }, 'Shutting down Aries backend');
-    await app.close();
-    process.exit(0);
-  };
+    const shutdown = async (signal: string) => {
+      app.log.info({ signal }, 'Shutting down CandleTracker backend');
+      await app.close();
+      process.exit(0);
+    };
 
-  process.on('SIGINT', () => void shutdown('SIGINT'));
-  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+    process.on('SIGINT', () => void shutdown('SIGINT'));
+    process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
-  try {
-    await app.listen({ port, host });
-  } catch (err) {
-    app.log.error(err);
-    process.exit(1);
-  }
+    try {
+      await app.listen({ port, host });
+    } catch (err) {
+      app.log.error(err);
+      process.exit(1);
+    }
+  })();
 }

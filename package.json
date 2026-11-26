@@ -1,14 +1,18 @@
 {
-  "name": "aries-trading-app",
+  "name": "candletracker",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Aries — Market & Quant Terminal (Monorepo)",
+  "description": "CandleTracker — Market & Quant Terminal (Monorepo)",
   "scripts": {
     "postinstall": "pnpm --filter @aries/shared build",
     "dev": "pnpm --parallel --filter @aries/backend --filter @aries/frontend dev",
     "build": "pnpm --filter @aries/shared build && pnpm --filter @aries/backend build && pnpm --filter @aries/frontend build",
-    "typecheck": "pnpm --filter @aries/shared typecheck && pnpm --filter @aries/backend typecheck && pnpm --filter @aries/frontend typecheck",
+    "desktop:build": "pnpm run build && pnpm --filter @aries/desktop run build",
+    "desktop:pack": "pnpm run build && pnpm --filter @aries/desktop run package:dir",
+    "desktop:dist": "pnpm run build && pnpm --filter @aries/desktop run dist",
+    "desktop:dev": "pnpm run desktop:build && pnpm --filter @aries/desktop run dev",
+    "typecheck": "pnpm --filter @aries/shared typecheck && pnpm --filter @aries/backend typecheck && pnpm --filter @aries/frontend typecheck && pnpm --filter @aries/desktop typecheck",
     "test": "pnpm --filter @aries/shared test && pnpm --filter @aries/backend test && pnpm --filter @aries/frontend test",
     "test:e2e": "pnpm run build && playwright test"
   },

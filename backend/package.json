@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Aries Market & Quant Terminal Backend",
+  "description": "CandleTracker Market & Quant Terminal Backend",
   "main": "./dist/server.js",
   "scripts": {
     "dev": "tsx watch --conditions=development src/server.ts",
@@ -16,6 +16,7 @@
   "dependencies": {
     "@aries/shared": "workspace:*",
     "@fastify/cors": "^11.0.0",
+    "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.0.0",
     "fastify": "^5.2.1"
   },

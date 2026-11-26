@@ -45,7 +45,9 @@ export interface IndicatorManagerModalProps {
 function renderInputControl(
   schema: IndicatorInputSchema,
   value: number | boolean | string,
-  onChange: (nextVal: number | boolean | string) => void
+  onChange: (nextVal: number | boolean | string) => void,
+  activeLabel = 'Active',
+  inactiveLabel = 'Disabled'
 ): React.ReactNode {
   switch (schema.type) {
     case 'boolean':
@@ -59,7 +61,7 @@ function renderInputControl(
             className="w-4 h-4 accent-[#2962FF] rounded cursor-pointer"
           />
           <span className="text-xs text-[#8B949E]">
-            {Boolean(value) ? 'Activado' : 'Desactivado'}
+            {Boolean(value) ? activeLabel : inactiveLabel}
           </span>
         </label>
       );
@@ -312,7 +314,9 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                             onUpdateParams(editingInstance.instanceId, {
                               ...resolvedEditingParams,
                               [schema.key]: nextVal,
-                            })
+                            }),
+                          t.activeState,
+                          t.pausedState
                         )}
                       </div>
                     ))}
@@ -472,7 +476,7 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
                             type="button"
                             onClick={() => onRemoveIndicator(inst.instanceId)}
                             className="p-1.5 rounded hover:bg-[#F44336]/20 text-[#8B949E] hover:text-[#EF5350] cursor-pointer"
-                            title="Eliminar"
+                            title={t.removeIndicator}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>

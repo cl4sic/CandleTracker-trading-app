@@ -116,8 +116,8 @@ export const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
                     <button
                       type="button"
                       data-testid={`watchlist-remove-${item.symbol}`}
-                      aria-label={`Quitar ${item.symbol} de watchlist`}
-                      title={`Quitar ${item.symbol}`}
+                      aria-label={t.removeSymbol(item.symbol)}
+                      title={t.removeSymbol(item.symbol)}
                       onClick={(e) => {
                         e.stopPropagation();
                         onRemoveItem(item.id);

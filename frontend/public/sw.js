@@ -1,10 +1,10 @@
-const CACHE_NAME = 'aries-shell-v1';
+const CACHE_NAME = 'candletracker-shell-v1';
 const STATIC_ASSETS = [
   '/',
   '/manifest.json',
   '/favicon.svg',
-  '/icons/aries-192.png',
-  '/icons/aries-512.png',
+  '/icons/candletracker-192.png',
+  '/icons/candletracker-512.png',
   '/icons/apple-touch-icon.png',
 ];
 

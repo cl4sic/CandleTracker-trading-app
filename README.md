@@ -1,191 +1,182 @@
 <div align="center">
-  <img src="frontend/public/favicon.svg" alt="Aries Logo" width="80" height="80" />
-  <h1>Aries — Market &amp; Quant Terminal</h1>
+  <img src="frontend/public/favicon.svg" alt="CandleTracker Logo" width="88" height="88" />
+  <h1>CandleTracker — Market &amp; Quant Terminal</h1>
   <p>
-    <strong>TradingView-grade financial charting terminal, unlimited persistent drawings, and Pine Script → TypeScript quantitative engine (Desktop + Mobile PWA).</strong>
+    <strong>High-performance multi-market financial charting terminal, unlimited persistent drawings, and Pine Script &rarr; TypeScript quantitative engine (Desktop App + Mobile PWA).</strong>
   </p>
   <p>
-    <a href="README.md"><strong>🇺🇸 English</strong></a> · <a href="README.es.md">🇪🇸 Español</a>
+    <a href="README.md"><strong>🇺🇸 English</strong></a> &nbsp;·&nbsp; <a href="README.es.md">🇪🇸 Español</a>
   </p>
   <p>
-    <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-    <img src="https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19" />
+    <a href="https://github.com/cl4sic/Aries-trading-app/actions/workflows/ci.yml">
+      <img src="https://github.com/cl4sic/Aries-trading-app/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+    </a>
+    <a href="https://github.com/cl4sic/Aries-trading-app/releases/latest">
+      <img src="https://img.shields.io/github/v/release/cl4sic/Aries-trading-app?display_name=tag&color=2962FF&style=flat-square" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux%20%7C%20macOS-26A69A?style=flat-square" alt="Platforms" />
+    <img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron" />
     <img src="https://img.shields.io/badge/Lightweight_Charts-v5-2962FF?style=flat-square" alt="Lightweight Charts v5" />
+    <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
     <img src="https://img.shields.io/badge/Fastify-5-000000?style=flat-square&logo=fastify&logoColor=white" alt="Fastify 5" />
     <img src="https://img.shields.io/badge/Node.js-%3E%3D22_(node:sqlite)-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 22" />
-    <img src="https://img.shields.io/badge/PWA-Installable-5A0FC8?style=flat-square" alt="PWA Ready" />
   </p>
 </div>
 
 ---
 
-## Highlights
+## Overview & Screenshots
 
-- **Real-Time Multi-Market Data (Zero API Keys Required)**:
-  - **Crypto (`BTCUSDT` & Binance Spot pairs)**: Backward-paginated REST history (up to `3,000` candles) + live WebSocket streaming (`@kline_<interval>`) with exponential-backoff reconnect and gap backfill.
-  - **Traditional Markets (`GOLD`, `USOIL`, `SP500` + Indices & Commodities)**: Fastify backend proxy to Yahoo Finance (`GC=F`, `CL=F`, `^GSPC`) with TTL caching, in-flight request coalescing, and deterministic aggregation (`1h → 4h`, `1W → 2W`) with zero synthetic weekend bars.
-  - **Dynamic Ticker Search**: Unified search across Binance Spot pairs and Yahoo Finance indices/commodities with one-click chart switching and watchlist pinning.
-- **Lightweight Charts v5 Multi-Pane Engine**:
-  - Main price pane supporting **Candlesticks**, **Heikin Ashi**, and **Line** modes plus an isolated **Normal / Logarithmic** scale toggle (`PriceScaleMode.Logarithmic` scoped to Pane 0).
-  - Synchronized indicator sub-panes with eye visibility toggles, pane reordering, live parameter modals, and crosshair-synced legends.
-- **Unlimited Persistent Drawings (`ISeriesPrimitive`)**:
-  - Tools: **Trendline**, **Horizontal Line**, **Parallel Channel**, **Brush / Freehand**, **Measurement Ruler** (price delta, `%`, bar count, elapsed time), and **In-Place Text Annotations**.
-  - **Log-scale exact geometry** (extrapolation/parallel shifts computed in screen/log space), **OHLC Magnet snap**, anchor & whole-object dragging, style customization (color, width `1–4px`, solid/dashed/dotted), lock/unlock, and `>= 18px` touch hit-testing for mobile.
-  - Drawings are stored in market coordinates `(time, price)` per symbol across all timeframes.
-- **Pine Script → TypeScript Quantitative Engine**:
-  - Pure `Float64Array` / `NaN`-safe primitives (`sma`, `ema`, `wma`, `rma` Wilder's smoothing, `hma`, `dema`, `tema`, `t3`, `alma`, `linreg`, `tr`, `rsi`, `dirmov`/`adx`, `ao`, `highest`, `lowest`, `pivothigh`, `pivotlow`, `crossover`, `crossunder`, `valuewhen`, `barssince`, `heikinAshi`).
-  - Faithful migrations of [`ML RSI + Div [BackQuant]`](docs/pinescript_sources/ml_rsi_backquant.pine) (bar-by-bar 1D K-Means without lookahead inside a dedicated Web Worker in ~60 ms for 3,000 bars + non-repainting `DIV+`/`DIV-` divergences) and [`AO_Norm+ADX`](docs/pinescript_sources/ao_norm_adx.pine) (`max_ao_raw[1]` without lookahead, `+/-75` scale, `ADX (Visual)` plotted vs `ADX (Real)` in the data legend, and aqua/yellow zero-cross dots).
-  - **In-App TypeScript Script Editor**: Write, validate, benchmark, and persist custom indicators compiled via Sucrase in a sandboxed runtime.
-- **Local-First Hybrid Persistence & Alerts**:
-  - Instant browser storage in `IndexedDB` synced bidirectionally (Last-Write-Wins) with backend `node:sqlite` (`ARIES_DB_PATH`) so desktop and mobile share drawings, watchlists, alerts, and user scripts without external cloud accounts, plus full **JSON Export / Import**.
-  - Real-time frontend alert evaluator + lightweight background backend alert worker (`price_cross_above/below`, `ML RSI`, `AO_Norm+ADX`, custom scripts) with in-app toasts, history log, and Web Audio chime.
+**CandleTracker** combines a sleek TradingView-inspired dark workspace with a self-contained **Electron** desktop distribution and responsive **PWA**, real-time **Binance** & **Yahoo Finance** feeds (no API keys required), local-first **`IndexedDB` + `node:sqlite`** sync, unlimited persistent chart drawings with **Undo/Redo**, and a dedicated **Web Worker** TypeScript indicator runtime.
 
----
+<p align="center">
+  <img src="docs/screenshots/desktop-chart.png" alt="CandleTracker Desktop Chart Workspace" width="100%" />
+</p>
 
-## Monorepo Architecture
-
-```text
-Aries-trading-app/
-├── shared/                   # @aries/shared — Pure TS contracts, OHLCV normalization & quant engine
-│   ├── src/types.ts          # Canonical domain types (Candle, DrawingObject, AlertRule, UserScript...)
-│   ├── src/market.ts         # Sanitization, deduplication & deterministic 4h/2W aggregation
-│   └── src/quant/            # Pine primitives, ML RSI, AO_Norm+ADX, Sucrase sandbox & alert evaluator
-├── backend/                  # @aries/backend — Fastify 5 proxy, node:sqlite store, WS relay & alert worker
-│   ├── src/market/           # Binance + Yahoo adapters, TTL cache & in-flight deduplication
-│   ├── src/storage/          # Zero-native-addon SQLite persistence via node:sqlite
-│   ├── src/alerts/           # Background alert rule evaluator
-│   └── src/routes/           # /api/health, /api/markets/*, /ws/markets, /api/storage/*
-├── frontend/                 # @aries/frontend — Vite + React 19 + Tailwind CSS v4 + LWC v5 PWA
-│   ├── public/               # manifest.json, sw.js, favicon.svg, PWA PNG icons
-│   └── src/
-│       ├── chart/            # Multi-pane LWC v5 engine, DivergencePrimitive & DrawingsPrimitive
-│       ├── components/       # Watchlist, Drawing toolbars, Symbol search, Indicators, Scripts & Alerts UI
-│       ├── market/           # Binance WS reconnect client & unified MarketDataClient
-│       ├── quant/            # Web Worker (quant.worker.ts) & latest-wins QuantClient
-│       └── storage/          # IndexedDB store & hybrid LWW SyncClient
-├── e2e/                      # Playwright Desktop (1440x900) & Mobile (390x844) E2E suite
-└── docs/                     # Closed specification (SPEC.md) & original Pine Script references
-```
+<table>
+  <tr>
+    <td width="64%">
+      <img src="docs/screenshots/desktop-scripts-editor.png" alt="In-App TypeScript Indicator Editor" width="100%" />
+      <p align="center"><sub><strong>In-App TypeScript Indicator Editor</strong> — live Sucrase compilation, validation &amp; multi-plot execution</sub></p>
+    </td>
+    <td width="36%">
+      <img src="docs/screenshots/mobile-pwa.png" alt="CandleTracker Mobile PWA Layout" width="100%" />
+      <p align="center"><sub><strong>Responsive Mobile PWA (390×844)</strong> — touch-first chart &amp; indicator controls</sub></p>
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Prerequisites & Quick Start
+## Desktop Downloads (GitHub Releases)
 
-### Requirements
+Pre-built self-contained installers for **Windows**, **Linux**, and **macOS** are published automatically via GitHub Actions on every tagged release:
 
-- **Node.js `>= 22.0.0`** (uses built-in `node:sqlite`, tested on `v26.13.0`)
-- **pnpm `>= 10.0.0`** (tested on `v12.23.0`)
-- Optional for E2E tests: **Chromium** (`/usr/bin/chromium` or set `PLAYWRIGHT_EXECUTABLE_PATH`)
+👉 **[Download the latest release from GitHub Releases](https://github.com/cl4sic/Aries-trading-app/releases/latest)**
 
-### Installation & Development
+| Platform | Formats | Notes |
+| :--- | :--- | :--- |
+| **Windows (x64)** | `.exe` (NSIS Installer & Portable) | Self-contained app with embedded backend & SQLite (`%APPDATA%\CandleTracker`) |
+| **Linux (x64)** | `.AppImage`, `.deb` | Data stored cleanly in `~/.config/CandleTracker` |
+| **macOS (Apple Silicon & Intel)** | `.dmg`, `.zip` (`arm64` / `x64`) | Ad-hoc signed in CI; if Gatekeeper warns on first launch, run `xattr -cr /Applications/CandleTracker.app` |
+
+---
+
+## Key Features
+
+- **Real-Time Multi-Market Data (Zero API Keys Required)**
+  - **Crypto (`BTCUSDT` & Binance Spot pairs)**: Backward-paginated REST history (up to `3,000` candles) + live `@kline` WebSocket streaming with exponential-backoff reconnect and gap backfill.
+  - **Traditional Markets (`GOLD`, `USOIL`, `SP500`, Stocks & Indices)**: Fastify proxy to Yahoo Finance (`GC=F`, `CL=F`, `^GSPC`, etc.) with TTL caching, in-flight request deduplication, and deterministic UTC aggregation (`1h → 4h`, `1W → 2W`) without synthetic weekend bars.
+  - **Dynamic Ticker Search & Watchlist**: Instant search across Binance & Yahoo symbols with live quote updates.
+- **Lightweight Charts v5 Multi-Pane Engine**
+  - **Candlesticks**, **Heikin Ashi**, and **Line** series modes.
+  - **Isolated Normal / Logarithmic Scale** (`PriceScaleMode.Logarithmic` strictly scoped to Price Pane `0` so oscillator panes stay linear), free zoom by default (`Auto` toggle optional), and **double-click fullscreen** on any pane.
+  - **Multi-Indicator Pane Merging**: Overlap indicators onto the same pane with independent **Left / Right Y-axes** and live display-title renaming.
+- **Unlimited Persistent Drawings (`ISeriesPrimitive`) + Full Undo/Redo**
+  - Tools: **Trendline**, **Horizontal Line**, **Parallel Channel**, **Brush / Freehand**, **Measurement Ruler** (price delta, `%`, bars, duration), and **In-Place Text Annotations**.
+  - **Cross-timeframe & Log-scale accurate geometry**, **OHLC Magnet snap**, color/width/line-style customization, lock/unlock, **Duplicate (`Ctrl+D`)**, and per-symbol **50-step Undo/Redo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`)** synced to SQLite.
+- **Quantitative Engine & Custom TypeScript Script Studio**
+  - Pure `Float64Array` / `NaN`-safe Pine-compatible primitives (`sma`, `ema`, `wma`, `rma`, `hma`, `dema`, `tema`, `t3`, `alma`, `linreg`, `stdev`, `vwma`, `mfi`, `stoch`, `rsi`, `tr`, `dirmov`, `adx`, `ao`, `highest`, `lowest`, `pivothigh`, `pivotlow`, `crossover`, `crossunder`, `valuewhen`, `barssince`, `fixnan`, `change`, `heikinAshi`).
+  - **Included Base Indicators**: `AO_Norm+ADX` (75% normalized AO + Visual/Real ADX), `SMA`, `EMA`, `Bollinger Bands`, `VWAP`, `RSI`, `MACD`, `Stochastic`, `AO`, `ADX`, `ATR`, and `Volume`.
+  - **TypeScript Script Editor**: Write, benchmark, save, and alert on custom indicators executed in a dedicated **Web Worker**.
+- **Alerts, Bilingual UI (`EN` / `ES`) & Local-First Storage**
+  - Real-time frontend + background backend alert evaluator with desktop/in-app toasts, Web Audio chime, and optional Discord/Telegram webhooks.
+  - Instant `EN / ES` language switcher (English by default).
+  - Bidirectional Last-Write-Wins sync between browser `IndexedDB` and backend `node:sqlite`, plus full **JSON Export / Import**.
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Desktop Shell** | Electron 45 (Node 24 built-in `node:sqlite`), `electron-builder`, `esbuild` |
+| **Frontend & UI** | React 19, TypeScript 5.8, Vite 7, Tailwind CSS v4, Lucide Icons, PWA (`manifest.json` + Service Worker) |
+| **Charting Engine** | TradingView `lightweight-charts` v5 + custom `ISeriesPrimitive` plugins (`DrawingsPrimitive`, `DivergencePrimitive`) |
+| **Quant Runtime** | Dedicated Web Worker + Sucrase in-browser TS sandbox + typed `Float64Array` primitives |
+| **Backend & Storage** | Fastify 5, `@fastify/static`, `@fastify/websocket`, `@fastify/cors`, `node:sqlite` |
+| **Testing & CI** | Vitest (unit/integration), Playwright (Desktop `1440×900` & Mobile `390×844` E2E), GitHub Actions |
+
+---
+
+## Private Local Indicators (`personal/` & OS `userData`)
+
+Public builds and git commits contain **only** the base indicator suite. If you want personal/proprietary TypeScript indicators loaded automatically without ever tracking them in Git:
+
+- **In Local Development**: place your scripts array in `./personal/scripts.json` (gitignored by `.gitignore`).
+- **In Packaged Desktop App**: open **`File → Open User Data Folder`** from the menu bar and place `personal-scripts.json` inside that folder (or `data/personal-scripts.json`), or paste/save directly inside the in-app **Scripts** editor.
+
+---
+
+## Local Development & Packaging
+
+### Prerequisites
+
+- **Node.js `>= 22.0.0`** (uses built-in `node:sqlite`)
+- **pnpm `>= 10.0.0`**
+
+### Run Locally (Web / Dev Mode)
 
 ```bash
 # 1. Clone the repository
-git clone <your-repo-url> Aries-trading-app
-cd Aries-trading-app
+git clone https://github.com/cl4sic/Aries-trading-app.git candletracker
+cd candletracker
 
-# 2. Install workspace dependencies (automatically builds @aries/shared via postinstall)
+# 2. Install workspace dependencies & build @aries/shared
 pnpm install
 
-# 3. Start backend (port 3001) and frontend (port 5173) concurrently
+# 3. Start backend (port 3001) and frontend (port 5173) in parallel
 pnpm run dev
 ```
 
-Open **`http://localhost:5173`** in your desktop or mobile browser (installable as a standalone PWA).
+Open **`http://localhost:5173`** in your browser.
 
-> [!TIP]
-> If `pnpm` is installed in `$HOME/.local/share/pnpm/bin` and not yet in your shell `PATH`:
-> ```bash
-> export PATH="$HOME/.local/share/pnpm/bin:$PATH"
-> ```
+### Run & Package the Electron Desktop App
 
----
+```bash
+# Launch CandleTracker as a Desktop App (builds shared/backend/frontend + main.cjs)
+pnpm run desktop:dev
 
-## Scripts & Verification
+# Package unpacked desktop directory for quick testing (output: desktop/release/*-unpacked)
+pnpm run desktop:pack
+
+# Build installers for your current OS (.AppImage/.deb on Linux, .exe on Windows, .dmg/.zip on macOS)
+pnpm run desktop:dist
+```
+
+### Verification Commands
 
 | Command | Description |
 | :--- | :--- |
-| `pnpm run dev` | Runs `@aries/backend` (`tsx watch`) and `@aries/frontend` (`vite`) in parallel |
-| `pnpm run build` | Builds `@aries/shared`, `@aries/backend`, and `@aries/frontend` production bundles |
-| `pnpm run typecheck` | Runs strict TypeScript checks (`--noEmit`) across all 3 packages |
-| `pnpm test` | Runs deterministic Vitest unit/integration suites (`shared`, `backend`, `frontend`) |
-| `pnpm --filter @aries/backend test:live` | Runs live network integration tests against Binance & Yahoo Finance |
-| `pnpm run test:e2e` | Builds production bundles and runs Playwright E2E on Desktop (`1440x900`) & Mobile (`390x844`) |
+| `pnpm run typecheck` | Runs strict TypeScript checks across `shared`, `backend`, `frontend`, and `desktop` |
+| `pnpm test` | Runs Vitest suites across `shared`, `backend`, and `frontend` |
+| `pnpm run test:e2e` | Builds production bundles and runs Playwright E2E on Desktop (`1440×900`) and Mobile (`390×844`) |
 
----
+### Publishing a Multi-Platform Release
 
-## Environment Variables
+Push a semantic version tag (`v*`) to trigger `.github/workflows/release.yml` across `ubuntu-latest`, `windows-latest`, and `macos-latest`:
 
-| Variable | Default | Scope | Description |
-| :--- | :--- | :--- | :--- |
-| `PORT` | `3001` | Backend | HTTP/WebSocket listening port |
-| `HOST` | `0.0.0.0` | Backend | Bind address |
-| `ARIES_DB_PATH` | `./data/aries.sqlite` | Backend | Path to the SQLite database file |
-| `ARIES_API_PROXY_TARGET` | `http://127.0.0.1:3001` | Frontend Vite | Upstream backend target for `/api` and `/ws` dev/preview proxy |
-| `RUN_LIVE_TESTS` | unset | Backend Vitest | Set to `1` to enable live upstream market tests |
-| `PLAYWRIGHT_EXECUTABLE_PATH` | `/usr/bin/chromium` | Playwright E2E | Browser binary path for headless Chromium |
-
----
-
-## Supported Timeframes & Initial Symbols
-
-- **Default Watchlist**: `BTCUSDT` (Binance), `GOLD` (`GC=F`), `USOIL` (`CL=F`), `SP500` (`^GSPC`)
-- **Timeframes**: `15m`, `1h`, `4h`, `1D`, `1W`, `2W`, `1M` (with up to `3,000` initial bars loaded to match `ML RSI` `maxData`)
-- **Deterministic Aggregation**:
-  - `4h` on traditional assets aggregates `1h` bars aligned to 4-hour UTC boundaries.
-  - `2W` on both Binance and Yahoo aggregates `1W` bars aligned to 2-week UTC Monday epochs.
-
----
-
-## Writing Custom TypeScript Indicators
-
-Open the **Scripts** modal directly inside Aries (or add a built-in `IndicatorPlugin` in `shared/src/quant/indicators/`) and implement `compute(ctx, params)`:
-
-```ts
-export function compute(
-  ctx: UserScriptContext,
-  params: Record<string, number | boolean | string>
-) {
-  const fastLen = Number(params.fastLen ?? 9);
-  const slowLen = Number(params.slowLen ?? 21);
-
-  const fast = ema(ctx.close, fastLen);
-  const slow = ema(ctx.close, slowLen);
-
-  return {
-    pane: 'overlay' as const,
-    plots: [
-      {
-        id: 'fast',
-        title: `EMA ${fastLen}`,
-        style: 'line' as const,
-        color: '#2962FF',
-        lineWidth: 2,
-        data: ctx.toChartPoints(fast),
-      },
-      {
-        id: 'slow',
-        title: `EMA ${slowLen}`,
-        style: 'line' as const,
-        color: '#FF9800',
-        lineWidth: 2,
-        data: ctx.toChartPoints(slow),
-      },
-    ],
-    signals: {
-      bullCross: crossover(fast, slow),
-      bearCross: crossunder(fast, slow),
-    },
-  };
-}
+```bash
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
-Available injected helpers in the sandbox include `sma`, `ema`, `wma`, `rma`, `hma`, `dema`, `tema`, `t3`, `alma`, `linreg`, `rsi`, `tr`, `dirmov`, `adx`, `ao`, `highest`, `lowest`, `pivothigh`, `pivotlow`, `crossover`, `crossunder`, `valuewhen`, `barssince`, `fixnan`, `change`, `shift`, `shiftBool`, `isNa`, `nz`, `heikinAshi`, and `toChartValues`.
-
 ---
+
+## Architecture Overview
+
+```text
+candletracker/
+├── shared/                   # Domain types, OHLCV normalization, TA primitives, Sucrase script runtime & alerts
+├── backend/                  # Fastify 5 API proxy (Binance + Yahoo), @fastify/static, WebSocket relay & node:sqlite store
+├── frontend/                 # React 19 + Tailwind CSS v4 + Lightweight Charts v5 + Web Worker + IndexedDB sync
+├── desktop/                  # Electron 45 main wrapper, embedded Fastify launcher & electron-builder config
+├── e2e/                      # Playwright Desktop + Mobile end-to-end suite
+└── .github/workflows/        # CI verification (ci.yml) & multi-OS GitHub Releases pipeline (release.yml)
+```
 
 ## Documentation
 
 - [Technical Specification (`docs/SPEC.md`)](docs/SPEC.md)
-- [Original Pine Script Sources (`docs/pinescript_sources/`)](docs/pinescript_sources/README.md)
-- [Español (`README.es.md`)](README.es.md)
+- [Base Pine Script Sources (`docs/pinescript_sources/`)](docs/pinescript_sources/README.md)
+- [Documentación en Español (`README.es.md`)](README.es.md)

@@ -67,6 +67,10 @@ export interface Translations {
   clearLabel: string;
   deleteSelectedTitle: string;
   clearAllTitle: string;
+  undoLabel: string;
+  redoLabel: string;
+  undoTitle: string;
+  redoTitle: string;
   lineSolid: string;
   lineDashed: string;
   lineDotted: string;
@@ -234,6 +238,10 @@ const EN: Translations = {
   clearLabel: 'Clear',
   deleteSelectedTitle: 'Delete selected drawing (Del)',
   clearAllTitle: 'Clear all drawings',
+  undoLabel: 'Undo',
+  redoLabel: 'Redo',
+  undoTitle: 'Undo drawing action (Ctrl+Z)',
+  redoTitle: 'Redo drawing action (Ctrl+Shift+Z)',
   lineSolid: 'Solid',
   lineDashed: 'Dashed',
   lineDotted: 'Dotted',
@@ -274,7 +282,7 @@ const EN: Translations = {
   customScriptsSectionHeading: (count) => `My Indicators & Scripts (${count})`,
   createOrEditScripts: '+ Create or edit scripts',
   noCustomScriptsHint:
-    'No custom scripts saved yet. Open the Script Editor to build TypeScript indicators using Aries primitives.',
+    'No custom scripts saved yet. Open the Script Editor to build TypeScript indicators using CandleTracker primitives.',
 
   alertsCenterTitle: 'Alerts Center',
   soundOn: 'Sound ON',
@@ -397,6 +405,10 @@ const ES: Translations = {
   clearLabel: 'Limpiar',
   deleteSelectedTitle: 'Borrar dibujo seleccionado (Supr)',
   clearAllTitle: 'Borrar todos los dibujos',
+  undoLabel: 'Deshacer',
+  redoLabel: 'Rehacer',
+  undoTitle: 'Deshacer cambio en dibujos (Ctrl+Z)',
+  redoTitle: 'Rehacer cambio en dibujos (Ctrl+Shift+Z)',
   lineSolid: 'Sólida',
   lineDashed: 'Guiones',
   lineDotted: 'Punteada',
@@ -437,7 +449,7 @@ const ES: Translations = {
   customScriptsSectionHeading: (count) => `Mis Indicadores y Scripts (${count})`,
   createOrEditScripts: '+ Crear o editar scripts',
   noCustomScriptsHint:
-    'Aún no tienes scripts propios guardados. Abre el Editor de Scripts para crear indicadores en TypeScript con las primitivas de Aries.',
+    'Aún no tienes scripts propios guardados. Abre el Editor de Scripts para crear indicadores en TypeScript con las primitivas de CandleTracker.',
 
   alertsCenterTitle: 'Centro de Alertas',
   soundOn: 'Sonido ON',

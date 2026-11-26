@@ -1,11 +1,11 @@
 import React from 'react';
 
-interface AriesLogoProps {
+interface CandleTrackerLogoProps {
   className?: string;
   size?: number;
 }
 
-export const AriesLogo: React.FC<AriesLogoProps> = ({
+export const CandleTrackerLogo: React.FC<CandleTrackerLogoProps> = ({
   className = '',
   size = 32,
 }) => {
@@ -16,41 +16,84 @@ export const AriesLogo: React.FC<AriesLogoProps> = ({
       width={size}
       height={size}
       fill="none"
-      aria-label="Aries Logo"
+      aria-label="CandleTracker Logo"
       className={className}
     >
       <rect width="512" height="512" rx="112" fill="#0B0E14" />
       <rect
-        x="16"
-        y="16"
-        width="480"
-        height="480"
-        rx="98"
+        x="18"
+        y="18"
+        width="476"
+        height="476"
+        rx="96"
         stroke="#2A2E39"
-        strokeWidth="12"
+        strokeWidth="10"
       />
-      <path
-        d="M256 392V238C256 174 208 128 152 128C108 128 84 162 96 202C105 232 136 246 164 234"
-        stroke="#E6EDF3"
-        strokeWidth="34"
+      <line
+        x1="256"
+        y1="68"
+        x2="256"
+        y2="444"
+        stroke="#2A2E39"
+        strokeWidth="4"
+        strokeDasharray="10 12"
+        opacity="0.65"
+      />
+      <line
+        x1="68"
+        y1="256"
+        x2="444"
+        y2="256"
+        stroke="#2A2E39"
+        strokeWidth="4"
+        strokeDasharray="10 12"
+        opacity="0.65"
+      />
+      <line
+        x1="172"
+        y1="166"
+        x2="172"
+        y2="388"
+        stroke="#26A69A"
+        strokeWidth="18"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
-      <path
-        d="M256 392V238C256 174 304 128 360 128C404 128 428 162 416 202C407 232 376 246 348 234"
-        stroke="#E6EDF3"
-        strokeWidth="34"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M228 346L256 392L284 346"
+      <rect x="132" y="220" width="80" height="120" rx="16" fill="#26A69A" />
+      <line
+        x1="340"
+        y1="108"
+        x2="340"
+        y2="338"
         stroke="#2962FF"
-        strokeWidth="24"
+        strokeWidth="18"
         strokeLinecap="round"
-        strokeLinejoin="round"
       />
-      <circle cx="256" cy="146" r="18" fill="#2962FF" />
+      <rect x="300" y="156" width="80" height="126" rx="16" fill="#2962FF" />
+      <path
+        d="M104 378 L408 122"
+        stroke="#E6EDF3"
+        strokeWidth="16"
+        strokeLinecap="round"
+      />
+      <circle
+        cx="172"
+        cy="321"
+        r="16"
+        fill="#0B0E14"
+        stroke="#E6EDF3"
+        strokeWidth="9"
+      />
+      <circle
+        cx="340"
+        cy="179"
+        r="16"
+        fill="#0B0E14"
+        stroke="#E6EDF3"
+        strokeWidth="9"
+      />
+      <circle cx="408" cy="122" r="14" fill="#26A69A" />
     </svg>
   );
 };
+
+export const AriesLogo = CandleTrackerLogo;

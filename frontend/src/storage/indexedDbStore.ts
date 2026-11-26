@@ -55,7 +55,7 @@ export class IndexedDbStore {
   private memoryFallback = new Map<StoreName, Map<string, LwwEntity>>();
   private seeded = false;
 
-  constructor(dbName = 'aries-terminal-db') {
+  constructor(dbName = 'candletracker-terminal-db') {
     this.dbName = dbName;
     for (const name of STORE_NAMES) {
       this.memoryFallback.set(name, new Map());

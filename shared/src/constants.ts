@@ -1,7 +1,9 @@
 import type { Asset, ChartPreferences, Timeframe, WatchlistItem } from './types.js';
 
-export const ARIES_APP_NAME = 'Aries';
-export const ARIES_APP_TITLE = 'Aries — Market & Quant Terminal';
+export const CANDLETRACKER_APP_NAME = 'CandleTracker';
+export const CANDLETRACKER_APP_TITLE = 'CandleTracker — Market & Quant Terminal';
+export const ARIES_APP_NAME = CANDLETRACKER_APP_NAME;
+export const ARIES_APP_TITLE = CANDLETRACKER_APP_TITLE;
 export const WORKSPACE_SNAPSHOT_VERSION = 1;
 
 export const SUPPORTED_TIMEFRAMES: readonly Timeframe[] = [

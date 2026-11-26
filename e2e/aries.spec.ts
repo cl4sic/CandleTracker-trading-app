@@ -634,7 +634,7 @@ test.describe('Aries End-to-End Verification Suite', () => {
 
     const idbCount = await page.evaluate(async (expectedIds: string[]) => {
       return new Promise<number>((resolve, reject) => {
-        const req = indexedDB.open('aries-terminal-db', 1);
+        const req = indexedDB.open('candletracker-terminal-db', 1);
         req.onsuccess = () => {
           const db = req.result;
           const tx = db.transaction('drawings', 'readonly');
@@ -750,6 +750,32 @@ test.describe('Aries End-to-End Verification Suite', () => {
       })
       .toBe(2);
 
+    // Undo duplicate via Undo button (or Ctrl+Z) -> reverts trendline count to 1, then Redo -> back to 2
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-drawings').click();
+      await page.getByTestId('tool-undo-mobile').click();
+    } else {
+      await page.getByTestId('tool-undo').click();
+    }
+    await expect
+      .poll(async () => {
+        const res = await request.get('/api/storage/drawings?symbol=BTCUSDT');
+        const list = (await res.json()) as Array<{ tool: string; deletedAt: number | null }>;
+        return list.filter((d) => d.deletedAt === null && d.tool === 'trendline').length;
+      })
+      .toBe(1);
+
+    if (!isMobile) {
+      await page.keyboard.press('Control+Shift+z');
+      await expect
+        .poll(async () => {
+          const res = await request.get('/api/storage/drawings?symbol=BTCUSDT');
+          const list = (await res.json()) as Array<{ tool: string; deletedAt: number | null }>;
+          return list.filter((d) => d.deletedAt === null && d.tool === 'trendline').length;
+        })
+        .toBe(2);
+    }
+
     monitor.assertZeroErrors();
   });
 
@@ -763,9 +789,9 @@ test.describe('Aries End-to-End Verification Suite', () => {
     await page.goto('/');
     await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
 
-    // 5a. Branding Aries & PWA assets
-    await expect(page).toHaveTitle(/Aries/);
-    await expect(page.locator('svg[aria-label="Aries Logo"]')).toBeVisible();
+    // 5a. Branding CandleTracker & PWA assets
+    await expect(page).toHaveTitle(/CandleTracker/);
+    await expect(page.locator('svg[aria-label="CandleTracker Logo"]')).toBeVisible();
 
     const manifestRes = await request.get('/manifest.json');
     expect(manifestRes.status()).toBe(200);
@@ -774,8 +800,8 @@ test.describe('Aries End-to-End Verification Suite', () => {
       short_name: string;
       icons: Array<{ src: string }>;
     };
-    expect(manifest.name).toBe('Aries');
-    expect(manifest.short_name).toBe('Aries');
+    expect(manifest.name).toBe('CandleTracker');
+    expect(manifest.short_name).toBe('CandleTracker');
     expect(manifest.icons.length).toBeGreaterThanOrEqual(3);
 
     const faviconRes = await request.get('/favicon.svg');

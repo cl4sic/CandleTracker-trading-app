@@ -7,10 +7,12 @@ import {
   Magnet,
   Minus,
   MousePointer,
+  Redo2,
   Ruler,
   Trash2,
   TrendingUp,
   Type,
+  Undo2,
 } from 'lucide-react';
 import type { DrawingToolType } from '@aries/shared';
 import { useI18n } from '../i18n/I18nContext';
@@ -21,10 +23,14 @@ export interface DrawingToolbarProps {
   drawingsVisible: boolean;
   hasSelectedDrawing: boolean;
   hasAnyDrawings: boolean;
+  canUndo?: boolean;
+  canRedo?: boolean;
   orientation?: 'vertical' | 'grid';
   onSelectTool: (tool: DrawingToolType | null) => void;
   onToggleMagnet: () => void;
   onToggleDrawingsVisible: () => void;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onDeleteSelected: () => void;
   onClearAllDrawings?: () => void;
 }
@@ -43,10 +49,14 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   drawingsVisible,
   hasSelectedDrawing,
   hasAnyDrawings,
+  canUndo = false,
+  canRedo = false,
   orientation = 'vertical',
   onSelectTool,
   onToggleMagnet,
   onToggleDrawingsVisible,
+  onUndo,
+  onRedo,
   onDeleteSelected,
   onClearAllDrawings,
 }) => {
@@ -131,6 +141,31 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
             <span>{hasSelectedDrawing ? t.deleteLabel : t.clearLabel}</span>
           </button>
         </div>
+
+        {(onUndo || onRedo) && (
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="tool-undo-mobile"
+              disabled={!canUndo}
+              onClick={onUndo}
+              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg border border-[#2A2E39] bg-[#1E222D] text-[#E6EDF3] disabled:opacity-40 text-xs cursor-pointer"
+            >
+              <Undo2 className="w-4 h-4" />
+              <span>{t.undoLabel}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="tool-redo-mobile"
+              disabled={!canRedo}
+              onClick={onRedo}
+              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg border border-[#2A2E39] bg-[#1E222D] text-[#E6EDF3] disabled:opacity-40 text-xs cursor-pointer"
+            >
+              <Redo2 className="w-4 h-4" />
+              <span>{t.redoLabel}</span>
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -197,6 +232,34 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
       >
         {drawingsVisible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
       </button>
+
+      {onUndo && (
+        <button
+          type="button"
+          data-testid="tool-undo"
+          aria-label={t.undoTitle}
+          title={t.undoTitle}
+          disabled={!canUndo}
+          onClick={onUndo}
+          className="w-8 h-8 rounded flex items-center justify-center text-[#8B949E] hover:bg-[#1E222D] hover:text-[#E6EDF3] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+        >
+          <Undo2 className="w-4 h-4" />
+        </button>
+      )}
+
+      {onRedo && (
+        <button
+          type="button"
+          data-testid="tool-redo"
+          aria-label={t.redoTitle}
+          title={t.redoTitle}
+          disabled={!canRedo}
+          onClick={onRedo}
+          className="w-8 h-8 rounded flex items-center justify-center text-[#8B949E] hover:bg-[#1E222D] hover:text-[#E6EDF3] disabled:opacity-30 disabled:pointer-events-none transition-colors cursor-pointer"
+        >
+          <Redo2 className="w-4 h-4" />
+        </button>
+      )}
 
       <button
         type="button"
