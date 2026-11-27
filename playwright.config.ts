@@ -15,6 +15,14 @@ const e2eDbDir =
 process.env.ARIES_E2E_DB_DIR = e2eDbDir;
 const e2eDbPath = path.join(e2eDbDir, 'aries-e2e.sqlite');
 
+const explicitBrowserPath = process.env.PLAYWRIGHT_EXECUTABLE_PATH?.trim();
+const chromiumExecutablePath =
+  explicitBrowserPath && explicitBrowserPath !== 'auto'
+    ? explicitBrowserPath
+    : fs.existsSync('/usr/bin/chromium')
+      ? '/usr/bin/chromium'
+      : undefined;
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -29,9 +37,9 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${frontendPort}`,
     headless: true,
-    launchOptions: {
-      executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH || '/usr/bin/chromium',
-    },
+    ...(chromiumExecutablePath
+      ? { launchOptions: { executablePath: chromiumExecutablePath } }
+      : {}),
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

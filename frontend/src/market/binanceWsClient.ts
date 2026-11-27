@@ -12,6 +12,19 @@ export const BINANCE_WS_ENDPOINTS = [
   'wss://data-stream.binance.vision/ws',
 ] as const;
 
+function getDefaultBinanceWsEndpoints(): readonly string[] {
+  const override = (import.meta as { env?: Record<string, string | undefined> }).env
+    ?.VITE_BINANCE_WS_ENDPOINTS;
+  if (override && override.trim().length > 0) {
+    const parsed = override
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    if (parsed.length > 0) return parsed;
+  }
+  return BINANCE_WS_ENDPOINTS;
+}
+
 export type BinanceWsStatus =
   | 'idle'
   | 'connecting'
@@ -125,7 +138,7 @@ export class BinanceWsClient {
     this.symbol = options.symbol.trim().toUpperCase();
     this.timeframe = options.timeframe;
     this.apiBaseUrl = options.apiBaseUrl ?? '';
-    this.wsEndpoints = options.wsEndpoints ?? BINANCE_WS_ENDPOINTS;
+    this.wsEndpoints = options.wsEndpoints ?? getDefaultBinanceWsEndpoints();
     this.wsFactory =
       options.wsFactory ??
       ((url: string) => new globalThis.WebSocket(url) as unknown as WsLike);
