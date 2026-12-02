@@ -2,7 +2,7 @@
   <img src="frontend/public/favicon.svg" alt="CandleTracker Logo" width="88" height="88" />
   <h1>CandleTracker — Market &amp; Quant Terminal</h1>
   <p>
-    <strong>High-performance multi-market financial charting terminal, unlimited persistent drawings, and Pine Script &rarr; TypeScript quantitative engine (Desktop App + Mobile PWA).</strong>
+    <strong>High-performance multi-market financial charting terminal, unlimited persistent drawings, and Pine Script &rarr; TypeScript quantitative engine (Desktop App + Self-Hosted Web PWA).</strong>
   </p>
   <p>
     <a href="README.md"><strong>🇺🇸 English</strong></a> &nbsp;·&nbsp; <a href="README.es.md">🇪🇸 Español</a>
@@ -14,7 +14,7 @@
     <a href="https://github.com/cl4sic/Aries-trading-app/releases/latest">
       <img src="https://img.shields.io/github/v/release/cl4sic/Aries-trading-app?display_name=tag&color=2962FF&style=flat-square" alt="Latest Release" />
     </a>
-    <img src="https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux%20%7C%20macOS-26A69A?style=flat-square" alt="Platforms" />
+    <img src="https://img.shields.io/badge/Desktop_Releases-Windows%20%7C%20Linux%20%7C%20macOS-26A69A?style=flat-square" alt="Desktop Releases" />
     <img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron" />
     <img src="https://img.shields.io/badge/Lightweight_Charts-v5-2962FF?style=flat-square" alt="Lightweight Charts v5" />
     <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
@@ -27,7 +27,7 @@
 
 ## Overview & Screenshots
 
-**CandleTracker** combines a sleek TradingView-inspired dark workspace with a self-contained **Electron** desktop distribution and responsive **PWA**, real-time **Binance** & **Yahoo Finance** feeds (no API keys required), local-first **`IndexedDB` + `node:sqlite`** sync, unlimited persistent chart drawings with **Undo/Redo**, and a dedicated **Web Worker** TypeScript indicator runtime.
+**CandleTracker** combines a sleek TradingView-inspired dark workspace with a self-contained **Electron** desktop app (Windows, Linux, macOS) and a **self-hosted web UI / responsive PWA** for desktop or mobile browsers, real-time **Binance** & **Yahoo Finance** feeds (no API keys required), local-first **`IndexedDB` + `node:sqlite`** sync, unlimited persistent chart drawings with **Undo/Redo**, and a dedicated **Web Worker** TypeScript indicator runtime.
 
 <p align="center">
   <img src="docs/screenshots/desktop-chart.png" alt="CandleTracker Desktop Chart Workspace" width="100%" />
@@ -40,8 +40,8 @@
       <p align="center"><sub><strong>In-App TypeScript Indicator Editor</strong> — live Sucrase compilation, validation &amp; multi-plot execution</sub></p>
     </td>
     <td width="36%">
-      <img src="docs/screenshots/mobile-pwa.png" alt="CandleTracker Mobile PWA Layout" width="100%" />
-      <p align="center"><sub><strong>Responsive Mobile PWA (390×844)</strong> — touch-first chart &amp; indicator controls</sub></p>
+      <img src="docs/screenshots/mobile-pwa.png" alt="CandleTracker Mobile Web PWA Layout" width="100%" />
+      <p align="center"><sub><strong>Responsive Mobile Web / PWA View (390×844)</strong> — touch-first browser layout via self-hosted instance (no native mobile binary)</sub></p>
     </td>
   </tr>
 </table>
@@ -50,15 +50,21 @@
 
 ## Desktop Downloads (GitHub Releases)
 
-Pre-built self-contained installers for **Windows**, **Linux**, and **macOS** are published automatically via GitHub Actions on every tagged release:
+> [!NOTE]
+> **Desktop installers only:** GitHub Releases ships native builds exclusively for **Windows**, **Linux**, and **macOS**. There are **no native mobile releases** (`.apk` / `.ipa`). To use CandleTracker on a phone or tablet, run it as a [self-hosted web app / PWA](#self-hosted-web--mobile-pwa).
+
+Pre-built self-contained desktop installers are compiled and published automatically via GitHub Actions on every tagged release:
 
 👉 **[Download the latest release from GitHub Releases](https://github.com/cl4sic/Aries-trading-app/releases/latest)**
 
-| Platform | Formats | Notes |
-| :--- | :--- | :--- |
-| **Windows (x64)** | `.exe` (NSIS Installer & Portable) | Self-contained app with embedded backend & SQLite (`%APPDATA%\CandleTracker`) |
-| **Linux (x64)** | `.AppImage`, `.deb` | Data stored cleanly in `~/.config/CandleTracker` |
-| **macOS (Apple Silicon & Intel)** | `.dmg`, `.zip` (`arm64` / `x64`) | Ad-hoc signed in CI; if Gatekeeper warns on first launch, run `xattr -cr /Applications/CandleTracker.app` |
+| Desktop Platform | Formats | Local `userData` Path | Notes |
+| :--- | :--- | :--- | :--- |
+| **Windows (x64)** | `.exe` (`setup` NSIS & `portable`) | `%APPDATA%\CandleTracker` | Self-contained app with embedded Fastify backend & `node:sqlite` |
+| **Linux (x64)** | `.AppImage`, `.deb` | `~/.config/CandleTracker` | Portable AppImage or Debian/Ubuntu package |
+| **macOS (Apple Silicon & Intel)** | `.dmg`, `.zip` (`arm64` / `x64`) | `~/Library/Application Support/CandleTracker` | Ad-hoc signed in CI (`identity: null`); if Gatekeeper warns on first launch, run `xattr -cr /Applications/CandleTracker.app` |
+
+> [!IMPORTANT]
+> CandleTracker **does not** include Android (`.apk`) or iOS (`.ipa`) releases in GitHub Releases — mobile access is provided exclusively by opening the self-hosted web/PWA interface in your mobile browser.
 
 ---
 
@@ -112,8 +118,8 @@ Public builds and git commits contain **only** the base indicator suite. If you 
 
 ### Prerequisites
 
-- **Node.js `>= 22.0.0`** (uses built-in `node:sqlite`)
-- **pnpm `>= 10.0.0`**
+- **Node.js `>= 22.0.0`** (uses built-in `node:sqlite`; CI runs on **Node 24**)
+- **pnpm `>= 10.0.0`** (pinned in workspace & CI via `"packageManager": "pnpm@12.23.0"`)
 
 ### Run Locally (Web / Dev Mode)
 
@@ -130,6 +136,20 @@ pnpm run dev
 ```
 
 Open **`http://localhost:5173`** in your browser.
+
+### Self-Hosted Web & Mobile PWA
+
+Since there are **no native mobile installers** in GitHub Releases, you can serve CandleTracker directly from Fastify so desktop and mobile browsers on your network (or behind your own HTTPS reverse proxy) can access the responsive PWA:
+
+```bash
+# Build shared, backend, and frontend static bundle
+pnpm run build
+
+# Serve backend API/WebSocket + frontend static SPA on http://0.0.0.0:3001
+CANDLETRACKER_FRONTEND_DIST=./frontend/dist node backend/dist/server.js
+```
+
+> Full browser **Install App / Add to Home Screen** (PWA Service Worker caching) requires serving over **HTTPS** (or `http://localhost`). Over plain HTTP on a local LAN IP, the responsive mobile web UI runs normally in the browser without offline SW installation.
 
 ### Run & Package the Electron Desktop App
 
@@ -152,13 +172,13 @@ pnpm run desktop:dist
 | `pnpm test` | Runs Vitest suites across `shared`, `backend`, and `frontend` |
 | `pnpm run test:e2e` | Builds production bundles and runs Playwright E2E on Desktop (`1440×900`) and Mobile (`390×844`) |
 
-### Publishing a Multi-Platform Release
+### Publishing a Multi-Platform Desktop Release
 
-Push a semantic version tag (`v*`) to trigger `.github/workflows/release.yml` across `ubuntu-latest`, `windows-latest`, and `macos-latest`:
+Push a semantic version tag (`v*`) to trigger `.github/workflows/release.yml` across `ubuntu-latest`, `windows-latest`, and `macos-latest` (before tagging, bump `"version"` in `package.json` and `desktop/package.json` if you want installer filenames to match the tag):
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 ---
