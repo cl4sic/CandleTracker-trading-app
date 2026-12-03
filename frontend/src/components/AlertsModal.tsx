@@ -372,7 +372,7 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                           void onToggleRule({
                             ...rule,
                             enabled: !rule.enabled,
-                            updatedAt: Date.now(),
+                            updatedAt: Math.max(Date.now(), rule.updatedAt + 1),
                           })
                         }
                         className={`px-2 py-1 rounded text-[11px] font-medium cursor-pointer ${

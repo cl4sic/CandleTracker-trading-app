@@ -37,22 +37,25 @@ function attachErrorMonitor(page: Page): AttachedErrorMonitor {
 }
 
 async function resetWorkspaceViaApi(request: APIRequestContext): Promise<void> {
-  const [drawingsRes, alertsRes, scriptsRes, watchlistRes] = await Promise.all([
+  const [drawingsRes, alertsRes, scriptsRes, watchlistRes, prefsRes] = await Promise.all([
     request.get('/api/storage/drawings'),
     request.get('/api/storage/alerts'),
     request.get('/api/storage/user-scripts'),
     request.get('/api/storage/watchlist'),
+    request.get('/api/storage/preferences'),
   ]);
 
   expect(drawingsRes.ok()).toBe(true);
   expect(alertsRes.ok()).toBe(true);
   expect(scriptsRes.ok()).toBe(true);
   expect(watchlistRes.ok()).toBe(true);
+  expect(prefsRes.ok()).toBe(true);
 
   const drawings = (await drawingsRes.json()) as Array<{ id: string }>;
   const alerts = (await alertsRes.json()) as Array<{ id: string }>;
   const scripts = (await scriptsRes.json()) as Array<{ id: string }>;
   const watchlist = (await watchlistRes.json()) as Array<{ id: string; symbol: string }>;
+  const currentPrefs = (await prefsRes.json()) as { updatedAt?: number } | null;
 
   await Promise.all([
     ...drawings.map((d) => request.delete(`/api/storage/drawings/${encodeURIComponent(d.id)}`)),
@@ -63,6 +66,7 @@ async function resetWorkspaceViaApi(request: APIRequestContext): Promise<void> {
       .map((w) => request.delete(`/api/storage/watchlist/${encodeURIComponent(w.id)}`)),
   ]);
 
+  const resetUpdatedAt = Math.max(Date.now(), (currentPrefs?.updatedAt ?? 0) + 1);
   const prefRes = await request.put('/api/storage/preferences', {
     data: {
       id: 'default',
@@ -75,7 +79,7 @@ async function resetWorkspaceViaApi(request: APIRequestContext): Promise<void> {
       watchlistOpen: true,
       soundAlertsEnabled: true,
       activeIndicators: [],
-      updatedAt: Date.now() + 1000,
+      updatedAt: resetUpdatedAt,
       deletedAt: null,
     },
   });
@@ -539,9 +543,21 @@ test.describe('Aries End-to-End Verification Suite', () => {
       y: Math.round(box!.y + box!.height * 0.55),
     };
 
-    const syncAfterDrawingPromise = page.waitForResponse(
-      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
-    );
+    const syncAfterDrawingPromise = page.waitForResponse(async (res) => {
+      if (!res.url().includes('/api/storage/sync') || res.status() !== 200) {
+        return false;
+      }
+      try {
+        const body = (await res.json()) as {
+          snapshot?: { drawings?: Array<{ tool?: string; deletedAt?: number | null }> };
+        };
+        return Boolean(
+          body.snapshot?.drawings?.some((d) => d.tool === 'trendline' && (d.deletedAt ?? null) === null)
+        );
+      } catch {
+        return false;
+      }
+    });
 
     if (isMobile) {
       await page.touchscreen.tap(p1.x, p1.y);
@@ -573,9 +589,21 @@ test.describe('Aries End-to-End Verification Suite', () => {
       x: Math.round(box!.x + box!.width * 0.45),
       y: Math.round(box!.y + box!.height * 0.35),
     };
-    const syncAfterHlinePromise = page.waitForResponse(
-      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
-    );
+    const syncAfterHlinePromise = page.waitForResponse(async (res) => {
+      if (!res.url().includes('/api/storage/sync') || res.status() !== 200) {
+        return false;
+      }
+      try {
+        const body = (await res.json()) as {
+          snapshot?: { drawings?: Array<{ tool?: string; deletedAt?: number | null }> };
+        };
+        return Boolean(
+          body.snapshot?.drawings?.some((d) => d.tool === 'hline' && (d.deletedAt ?? null) === null)
+        );
+      } catch {
+        return false;
+      }
+    });
     if (isMobile) {
       await page.touchscreen.tap(p3.x, p3.y);
     } else {
@@ -604,10 +632,20 @@ test.describe('Aries End-to-End Verification Suite', () => {
     expect(createdDrawing.anchors).toHaveLength(2);
     expect(createdHline.anchors).toHaveLength(1);
 
-    // Toggle Logarithmic scale and wait for sync to persist
-    const syncAfterLogPromise = page.waitForResponse(
-      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
-    );
+    // Toggle Logarithmic scale and wait for sync carrying Log mode to persist
+    const syncAfterLogPromise = page.waitForResponse(async (res) => {
+      if (!res.url().includes('/api/storage/sync') || res.status() !== 200) {
+        return false;
+      }
+      try {
+        const body = (await res.json()) as {
+          snapshot?: { preferences?: { priceScaleMode?: string } | null };
+        };
+        return body.snapshot?.preferences?.priceScaleMode === 'logarithmic';
+      } catch {
+        return false;
+      }
+    });
     await page.getByTestId('scale-toggle-btn').click();
     await expect(page.getByTestId('scale-toggle-btn')).toHaveText('Log');
     await expect(page.getByTestId('pane-0-legend')).toContainText('LOG');
@@ -918,9 +956,28 @@ test.describe('Aries End-to-End Verification Suite', () => {
     await expect(scriptConsole).toBeVisible();
     await expect(scriptConsole).toContainText('OK:');
 
-    const scriptSyncPromise = page.waitForResponse(
-      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
-    );
+    const scriptSyncPromise = page.waitForResponse(async (res) => {
+      if (!res.url().includes('/api/storage/sync') || res.status() !== 200) {
+        return false;
+      }
+      try {
+        const body = (await res.json()) as {
+          snapshot?: {
+            userScripts?: Array<{ name?: string; deletedAt?: number | null }>;
+            preferences?: { activeIndicators?: unknown[] } | null;
+          };
+        };
+        const hasScript = Boolean(
+          body.snapshot?.userScripts?.some(
+            (s) => s.name === 'E2E Momentum EMA' && (s.deletedAt ?? null) === null
+          )
+        );
+        const hasActive = (body.snapshot?.preferences?.activeIndicators?.length ?? 0) > 0;
+        return hasScript && hasActive;
+      } catch {
+        return false;
+      }
+    });
     await page.getByTestId('script-save-apply-btn').click();
     await scriptSyncPromise;
     await page.getByTestId('script-modal-close').click();
@@ -963,9 +1020,19 @@ test.describe('Aries End-to-End Verification Suite', () => {
       await expect(page.getByTestId('open-indicators-btn')).toContainText('Indicators');
     }
 
-    const langSyncPromise = page.waitForResponse(
-      (res) => res.url().includes('/api/storage/sync') && res.status() === 200
-    );
+    const langSyncPromise = page.waitForResponse(async (res) => {
+      if (!res.url().includes('/api/storage/sync') || res.status() !== 200) {
+        return false;
+      }
+      try {
+        const body = (await res.json()) as {
+          snapshot?: { preferences?: { language?: string } | null };
+        };
+        return body.snapshot?.preferences?.language === 'es';
+      } catch {
+        return false;
+      }
+    });
     await langBtn.click();
     await langSyncPromise;
     await expect(langBtn).toContainText('ES');

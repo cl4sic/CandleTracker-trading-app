@@ -151,6 +151,8 @@ export function App(): React.ReactElement {
   const triggeredAlertKeysRef = useRef<Set<string>>(new Set());
   const drawingsRef = useRef<DrawingObject[]>(drawings);
   drawingsRef.current = drawings;
+  const preferencesRef = useRef<ChartPreferences>(preferences);
+  preferencesRef.current = preferences;
   const drawingHistoryRef = useRef(new DrawingHistoryManager());
   const [historyRev, setHistoryRev] = useState(0);
 
@@ -163,12 +165,14 @@ export function App(): React.ReactElement {
   }, []);
 
   const applySnapshotToState = useCallback((snap: WorkspaceSnapshot) => {
+    drawingsRef.current = snap.drawings;
     setDrawings(snap.drawings);
     setWatchlist(snap.watchlist);
     setAlerts(snap.alerts);
     setAlertEvents(snap.alertEvents);
     setUserScripts(snap.userScripts);
     if (snap.preferences) {
+      preferencesRef.current = snap.preferences;
       setPreferences(snap.preferences);
     }
     for (const ev of snap.alertEvents) {
@@ -240,16 +244,13 @@ export function App(): React.ReactElement {
   }, [preferences.soundAlertsEnabled, pushToast]);
 
   // Persist preference updates cleanly outside React StrictMode state updater
-  const preferencesRef = useRef<ChartPreferences>(preferences);
-  preferencesRef.current = preferences;
-
   const updatePreferences = useCallback(
     (updater: (prev: ChartPreferences) => ChartPreferences) => {
       const prev = preferencesRef.current;
       const next: ChartPreferences = {
         ...updater(prev),
         id: prev.id || 'default',
-        updatedAt: Date.now(),
+        updatedAt: Math.max(Date.now(), prev.updatedAt + 1),
         deletedAt: null,
       };
       preferencesRef.current = next;
@@ -590,11 +591,20 @@ export function App(): React.ReactElement {
       setHistoryRev((r) => r + 1);
       const prev = drawingsRef.current;
       const idx = prev.findIndex((d) => d.id === drawing.id);
+      const existing = idx >= 0 ? prev[idx]! : null;
+      const normalizedDrawing: DrawingObject = existing
+        ? {
+            ...drawing,
+            updatedAt: Math.max(drawing.updatedAt, existing.updatedAt + 1, Date.now()),
+          }
+        : drawing;
       const next =
-        idx >= 0 ? prev.map((d, i) => (i === idx ? drawing : d)) : [...prev, drawing];
+        idx >= 0
+          ? prev.map((d, i) => (i === idx ? normalizedDrawing : d))
+          : [...prev, normalizedDrawing];
       drawingsRef.current = next;
       setDrawings(next);
-      void defaultSyncClient.saveDrawing(drawing).catch(() => undefined);
+      void defaultSyncClient.saveDrawing(normalizedDrawing).catch(() => undefined);
     },
     [getActiveDrawingsForSymbol]
   );
