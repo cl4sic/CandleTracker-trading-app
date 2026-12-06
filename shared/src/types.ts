@@ -534,8 +534,19 @@ export interface BotConfluenceFilters {
   adxEnabled?: boolean;
   adxPeriod?: number;
   minAdx?: number;
+  /** Only allow entries when ADX(adxPeriod) is rising bar-over-bar (adx[i] > adx[i-1]). */
+  adxRising?: boolean;
   /** Only allow Long when Awesome Oscillator > 0 and Short when AO < 0. */
   aoEnabled?: boolean;
+  /** Multi-Timeframe (Top-Down) filter: evaluate indicator on a higher timeframe (e.g. 4h / 1D) with zero look-ahead. */
+  htfEnabled?: boolean;
+  htfTimeframe?: Timeframe;
+  /** Optional HTF signal keys defining bullish/bearish active zones (defaults to zoneLong / zoneShort). */
+  htfLongZoneKey?: string;
+  htfShortZoneKey?: string;
+  /** Require Bollinger Band Width Percentile rising out of recent compression (<= bbwpMaxRecent within 10 bars). */
+  bbwpExpansionEnabled?: boolean;
+  bbwpMaxRecent?: number;
 }
 
 export interface BotStrategyConfig {
@@ -554,6 +565,12 @@ export interface BotStrategyConfig {
   longSignalKey: string;
   /** Signal key from indicator result.signals for Short entries (e.g. 'signalShort'). */
   shortSignalKey: string;
+  /** Optional signal key that exits an open LONG position (e.g. 'bearishDiv'). */
+  longExitSignalKey?: string;
+  /** Optional signal key that exits an open SHORT position (e.g. 'bullishDiv'). */
+  shortExitSignalKey?: string;
+  /** When true (default), custom exit signals only trigger if the open position is currently in profit. */
+  exitSignalOnlyInProfit?: boolean;
   allowLong: boolean;
   allowShort: boolean;
   positionMode: BotPositionMode;
@@ -598,6 +615,7 @@ export type BotExecutionActionType =
   | 'CLOSE_BE'
   | 'CLOSE_SL'
   | 'CLOSE_TRAILING'
+  | 'CLOSE_SIGNAL'
   | 'REVERSE_TO_LONG'
   | 'REVERSE_TO_SHORT'
   | 'WEBHOOK_TEST'
@@ -642,6 +660,7 @@ export type BacktestExitReason =
   | 'break_even'
   | 'stop_loss'
   | 'trailing_stop'
+  | 'signal_exit'
   | 'signal_reverse'
   | 'end_of_range';
 
@@ -711,6 +730,7 @@ export interface BacktestMetrics {
   partialTpHits: number;
   beHits: number;
   slHits: number;
+  signalExitHits: number;
   reverseHits: number;
   rangeStartTime: number;
   rangeEndTime: number;

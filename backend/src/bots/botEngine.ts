@@ -350,6 +350,50 @@ export class BotEngine {
             }
           }
 
+          // 1b. Check optional custom exit signal (e.g. bearishDiv closes Long, bullishDiv closes Short)
+          if (nextPos) {
+            const isLong = nextPos.side === 'long';
+            const customExitHit = isLong
+              ? Boolean(evalRes.longExitSignals[closedIdx])
+              : Boolean(evalRes.shortExitSignals[closedIdx]);
+            if (customExitHit) {
+              const onlyInProfit = bot.exitSignalOnlyInProfit ?? true;
+              const inProfit = isLong
+                ? execPrice > nextPos.entryPrice
+                : execPrice < nextPos.entryPrice;
+              if (!onlyInProfit || inProfit) {
+                const pnl = isLong
+                  ? (execPrice - nextPos.entryPrice) * nextPos.quantity
+                  : (nextPos.entryPrice - execPrice) * nextPos.quantity;
+                const pnlPct =
+                  nextPos.entryPrice > 0
+                    ? ((isLong ? execPrice - nextPos.entryPrice : nextPos.entryPrice - execPrice) /
+                        nextPos.entryPrice) *
+                      100
+                    : 0;
+                const hasTp = Number.isFinite(nextPos.tpPrice) && nextPos.tpPrice > 0;
+                const logs = await this.dispatchBotAction(bot, {
+                  action: 'CLOSE_SIGNAL',
+                  side: nextPos.side,
+                  price: execPrice,
+                  quantity: nextPos.quantity,
+                  tpPrice: hasTp ? nextPos.tpPrice : 0,
+                  slPrice: nextPos.slPrice,
+                  pnl,
+                  pnlPct,
+                  reason: isLong
+                    ? bot.longExitSignalKey || 'signal_exit'
+                    : bot.shortExitSignalKey || 'signal_exit',
+                  candleTime: closedBar.time,
+                  executedAt: now,
+                  isClose: true,
+                });
+                createdLogs.push(...logs);
+                nextPos = null;
+              }
+            }
+          }
+
           // 2. Evaluate new signal entry or reversal
           if (desiredSide !== null) {
             const shouldOpen = nextPos === null;

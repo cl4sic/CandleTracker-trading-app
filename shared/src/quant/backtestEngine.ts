@@ -15,6 +15,7 @@ import type {
   Candle,
   IndicatorId,
   IndicatorResult,
+  Timeframe,
   UserScript,
 } from '../types.js';
 import { adx, ao, nowMs, sma } from './primitives.js';
@@ -168,6 +169,11 @@ export function createDefaultBotStrategy(
     indicatorParams: overrides.indicatorParams ? { ...overrides.indicatorParams } : {},
     longSignalKey: overrides.longSignalKey ?? 'changeToGreen',
     shortSignalKey: overrides.shortSignalKey ?? 'changeToRed',
+    ...(overrides.longExitSignalKey ? { longExitSignalKey: overrides.longExitSignalKey } : {}),
+    ...(overrides.shortExitSignalKey ? { shortExitSignalKey: overrides.shortExitSignalKey } : {}),
+    ...(overrides.exitSignalOnlyInProfit !== undefined
+      ? { exitSignalOnlyInProfit: overrides.exitSignalOnlyInProfit }
+      : {}),
     allowLong: overrides.allowLong ?? true,
     allowShort: overrides.allowShort ?? true,
     positionMode: overrides.positionMode ?? 'reverse_on_opposite',
@@ -229,6 +235,8 @@ export interface EvaluatedStrategySignals {
   availableSignals: string[];
   longSignals: boolean[];
   shortSignals: boolean[];
+  longExitSignals: boolean[];
+  shortExitSignals: boolean[];
   error?: string;
 }
 
@@ -238,17 +246,23 @@ export function evaluateStrategySignals(
   params: Record<string, number | boolean | string>,
   userScripts: readonly UserScript[],
   longSignalKey: string,
-  shortSignalKey: string
+  shortSignalKey: string,
+  longExitSignalKey?: string,
+  shortExitSignalKey?: string
 ): EvaluatedStrategySignals {
   const n = candles.length;
   const emptyLong = new Array<boolean>(n).fill(false);
   const emptyShort = new Array<boolean>(n).fill(false);
+  const emptyExitLong = new Array<boolean>(n).fill(false);
+  const emptyExitShort = new Array<boolean>(n).fill(false);
   if (n === 0) {
     return {
       result: null,
       availableSignals: [],
       longSignals: emptyLong,
       shortSignals: emptyShort,
+      longExitSignals: emptyExitLong,
+      shortExitSignals: emptyExitShort,
     };
   }
 
@@ -266,6 +280,8 @@ export function evaluateStrategySignals(
         availableSignals: [],
         longSignals: emptyLong,
         shortSignals: emptyShort,
+        longExitSignals: emptyExitLong,
+        shortExitSignals: emptyExitShort,
         error: `Indicator or script "${indicatorId}" not found`,
       };
     }
@@ -276,6 +292,8 @@ export function evaluateStrategySignals(
         availableSignals: [],
         longSignals: emptyLong,
         shortSignals: emptyShort,
+        longExitSignals: emptyExitLong,
+        shortExitSignals: emptyExitShort,
         error: run.errors[0]?.message ?? `Failed executing script "${script.name}"`,
       };
     }
@@ -286,18 +304,292 @@ export function evaluateStrategySignals(
   const availableSignals = Object.keys(signalsMap);
   const rawLong = signalsMap[longSignalKey];
   const rawShort = signalsMap[shortSignalKey];
+  const rawExitLong = longExitSignalKey ? signalsMap[longExitSignalKey] : undefined;
+  const rawExitShort = shortExitSignalKey ? signalsMap[shortExitSignalKey] : undefined;
 
   const longSignals =
     rawLong && rawLong.length === n ? rawLong.map(Boolean) : emptyLong;
   const shortSignals =
     rawShort && rawShort.length === n ? rawShort.map(Boolean) : emptyShort;
+  const longExitSignals =
+    rawExitLong && rawExitLong.length === n ? rawExitLong.map(Boolean) : emptyExitLong;
+  const shortExitSignals =
+    rawExitShort && rawExitShort.length === n ? rawExitShort.map(Boolean) : emptyExitShort;
 
   return {
     result,
     availableSignals,
     longSignals,
     shortSignals,
+    longExitSignals,
+    shortExitSignals,
   };
+}
+
+export function timeframeToSeconds(tf: Timeframe): number {
+  switch (tf) {
+    case '15m':
+      return 15 * 60;
+    case '1h':
+      return 60 * 60;
+    case '4h':
+      return 4 * 60 * 60;
+    case '1D':
+      return 24 * 60 * 60;
+    case '1W':
+      return 7 * 24 * 60 * 60;
+    case '2W':
+      return 14 * 24 * 60 * 60;
+    case '1M':
+      return 30 * 24 * 60 * 60;
+  }
+}
+
+function inferBaseCandleIntervalSec(candles: readonly Candle[]): number {
+  const n = candles.length;
+  if (n < 2) return 3600;
+  const diffs: number[] = [];
+  const start = Math.max(1, n - 25);
+  for (let i = start; i < n; i += 1) {
+    const d = candles[i]!.time - candles[i - 1]!.time;
+    if (d > 0) diffs.push(d);
+  }
+  if (diffs.length === 0) return 3600;
+  diffs.sort((a, b) => a - b);
+  return diffs[Math.floor(diffs.length / 2)]!;
+}
+
+export interface ResampledCandlesResult {
+  candles: Candle[];
+  /** Base-array index at which each HTF candle became officially closed (Infinity if still forming). */
+  closedAtBaseIdx: number[];
+}
+
+/**
+ * Deterministically aggregates lower-timeframe OHLCV candles into a higher timeframe bucket.
+ * Tracks the exact base bar index at which each HTF bar closes to enforce strict zero look-ahead.
+ */
+export function resampleCandlesToTimeframe(
+  candles: readonly Candle[],
+  targetTimeframe: Timeframe
+): ResampledCandlesResult {
+  const n = candles.length;
+  if (n === 0) return { candles: [], closedAtBaseIdx: [] };
+
+  const bucketSec = timeframeToSeconds(targetTimeframe);
+  const baseStepSec = inferBaseCandleIntervalSec(candles);
+  const out: Candle[] = [];
+  const closedAtBaseIdx: number[] = [];
+
+  let cur: Candle | null = null;
+  let curBucket = -1;
+
+  for (let i = 0; i < n; i += 1) {
+    const c = candles[i]!;
+    const bucket = Math.floor(c.time / bucketSec) * bucketSec;
+    if (bucket !== curBucket) {
+      if (cur !== null) {
+        out.push(cur);
+        closedAtBaseIdx.push(i - 1);
+      }
+      curBucket = bucket;
+      cur = {
+        time: bucket,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume,
+      };
+    } else if (cur !== null) {
+      if (c.high > cur.high) cur.high = c.high;
+      if (c.low < cur.low) cur.low = c.low;
+      cur.close = c.close;
+      cur.volume += c.volume;
+    }
+  }
+
+  if (cur !== null) {
+    out.push(cur);
+    const lastBaseTime = candles[n - 1]!.time;
+    const isFinalClosed = lastBaseTime + baseStepSec >= cur.time + bucketSec;
+    closedAtBaseIdx.push(isFinalClosed ? n - 1 : Number.POSITIVE_INFINITY);
+  }
+
+  return { candles: out, closedAtBaseIdx };
+}
+
+/**
+ * Standard Bollinger Band Width Percentile (0..100) using rolling SMA(13) & 252-bar dynamic rank.
+ */
+export function computeBbwpSeries(
+  close: ArrayLike<number>,
+  basisLen = 13,
+  lookback = 252
+): Float64Array {
+  const n = close.length;
+  const out = new Float64Array(n).fill(Number.NaN);
+  if (n < basisLen) return out;
+
+  const basis = sma(close, basisLen);
+  const bbw = new Float64Array(n).fill(Number.NaN);
+
+  for (let i = basisLen - 1; i < n; i += 1) {
+    const mean = basis[i]!;
+    if (!Number.isFinite(mean) || Math.abs(mean) < 1e-12) continue;
+    let sumSq = 0;
+    for (let j = i - basisLen + 1; j <= i; j += 1) {
+      const d = close[j]! - mean;
+      sumSq += d * d;
+    }
+    const sd = Math.sqrt(sumSq / basisLen);
+    bbw[i] = (4 * sd) / Math.abs(mean);
+  }
+
+  for (let i = basisLen - 1; i < n; i += 1) {
+    const cur = bbw[i]!;
+    if (!Number.isFinite(cur)) continue;
+    const winStart = Math.max(basisLen - 1, i - lookback + 1);
+    let total = 0;
+    let below = 0;
+    for (let j = winStart; j <= i; j += 1) {
+      const v = bbw[j]!;
+      if (!Number.isFinite(v)) continue;
+      total += 1;
+      if (v < cur) below += 1;
+    }
+    if (total > 1) {
+      out[i] = (below / total) * 100;
+    }
+  }
+
+  return out;
+}
+
+export interface HtfEvaluationContext {
+  indicatorId: string;
+  indicatorParams: Record<string, number | boolean | string>;
+  longSignalKey: string;
+  shortSignalKey: string;
+  userScripts: readonly UserScript[];
+}
+
+export function computeHtfBiasZones(
+  candles: readonly Candle[],
+  htfTimeframe: Timeframe,
+  ctx: HtfEvaluationContext,
+  htfLongZoneKey?: string,
+  htfShortZoneKey?: string
+): Int8Array | null {
+  const n = candles.length;
+  if (n < 4) return null;
+  const baseStepSec = inferBaseCandleIntervalSec(candles);
+  const targetSec = timeframeToSeconds(htfTimeframe);
+  if (targetSec <= baseStepSec) return null;
+
+  const { candles: htfCandles, closedAtBaseIdx } = resampleCandlesToTimeframe(
+    candles,
+    htfTimeframe
+  );
+  if (htfCandles.length < 4) return null;
+
+  const htfEval = evaluateStrategySignals(
+    htfCandles,
+    ctx.indicatorId,
+    ctx.indicatorParams,
+    ctx.userScripts,
+    ctx.longSignalKey,
+    ctx.shortSignalKey
+  );
+  if (htfEval.error || !htfEval.result) return null;
+
+  const signalsMap = htfEval.result.signals ?? {};
+  const longKey = htfLongZoneKey || 'zoneLong';
+  const shortKey = htfShortZoneKey || 'zoneShort';
+  const explicitLongZone = signalsMap[longKey];
+  const explicitShortZone = signalsMap[shortKey];
+
+  const htfLen = htfCandles.length;
+  const htfState = new Int8Array(htfLen);
+
+  if (
+    explicitLongZone &&
+    explicitShortZone &&
+    explicitLongZone.length === htfLen &&
+    explicitShortZone.length === htfLen
+  ) {
+    // Priority 1: Explicit 3-state zone signals (Green=+1, Red=-1, Gray=0)
+    for (let h = 0; h < htfLen; h += 1) {
+      const isL = Boolean(explicitLongZone[h]);
+      const isS = Boolean(explicitShortZone[h]);
+      if (isL && !isS) htfState[h] = 1;
+      else if (isS && !isL) htfState[h] = -1;
+      else htfState[h] = 0;
+    }
+  } else {
+    // Priority 2: Generic threshold-band indicator (main line vs long_threshold / short_threshold)
+    const plots = htfEval.result.plots ?? [];
+    const longThPlot = plots.find((p) => p.id === 'long_threshold');
+    const shortThPlot = plots.find((p) => p.id === 'short_threshold');
+    const mainLinePlot =
+      longThPlot && shortThPlot
+        ? plots.find(
+            (p) => p.id !== 'long_threshold' && p.id !== 'short_threshold' && p.data.length === htfLen
+          )
+        : undefined;
+
+    if (
+      mainLinePlot &&
+      longThPlot &&
+      shortThPlot &&
+      longThPlot.data.length === htfLen &&
+      shortThPlot.data.length === htfLen
+    ) {
+      for (let h = 0; h < htfLen; h += 1) {
+        const v = mainLinePlot.data[h]?.value;
+        const l = longThPlot.data[h]?.value;
+        const s = shortThPlot.data[h]?.value;
+        if (
+          v !== null &&
+          v !== undefined &&
+          l !== null &&
+          l !== undefined &&
+          s !== null &&
+          s !== undefined &&
+          Number.isFinite(v) &&
+          Number.isFinite(l) &&
+          Number.isFinite(s)
+        ) {
+          if (v > l) htfState[h] = 1;
+          else if (v < s) htfState[h] = -1;
+          else htfState[h] = 0;
+        }
+      }
+    } else {
+      // Priority 3: Generic fallback holding latest directional signal state on HTF
+      let lastDir: -1 | 0 | 1 = 0;
+      for (let h = 0; h < htfLen; h += 1) {
+        const isL = Boolean(htfEval.longSignals[h]);
+        const isS = Boolean(htfEval.shortSignals[h]);
+        if (isL && !isS) lastDir = 1;
+        else if (isS && !isL) lastDir = -1;
+        htfState[h] = lastDir;
+      }
+    }
+  }
+
+  // Project onto base candles using ONLY fully closed HTF bars (zero look-ahead)
+  const projected = new Int8Array(n);
+  let h = -1;
+  for (let i = 0; i < n; i += 1) {
+    while (h + 1 < htfLen && closedAtBaseIdx[h + 1]! <= i) {
+      h += 1;
+    }
+    if (h >= 0) {
+      projected[i] = htfState[h]!;
+    }
+  }
+  return projected;
 }
 
 export interface ConfluenceSeriesCache {
@@ -305,6 +597,8 @@ export interface ConfluenceSeriesCache {
   smaByPeriod: Map<number, Float64Array>;
   adxByPeriod: Map<number, Float64Array>;
   aoSeries?: Float64Array;
+  bbwpSeries?: Float64Array;
+  htfZonesByKey: Map<string, Int8Array | null>;
 }
 
 export function createConfluenceSeriesCache(candles: readonly Candle[]): ConfluenceSeriesCache {
@@ -316,24 +610,34 @@ export function createConfluenceSeriesCache(candles: readonly Candle[]): Conflue
     close,
     smaByPeriod: new Map(),
     adxByPeriod: new Map(),
+    htfZonesByKey: new Map(),
   };
 }
 
 export function hasActiveConfluenceFilters(filters?: BotConfluenceFilters): boolean {
   if (!filters) return false;
-  return Boolean(filters.smaEnabled || filters.adxEnabled || filters.aoEnabled);
+  return Boolean(
+    filters.smaEnabled ||
+      filters.adxEnabled ||
+      filters.adxRising ||
+      filters.aoEnabled ||
+      filters.htfEnabled ||
+      filters.bbwpExpansionEnabled
+  );
 }
 
 /**
- * Applies optional market regime & momentum confluence filters (SMA trend, Min ADX, AO direction)
- * to raw indicator Long/Short signal arrays with zero look-ahead.
+ * Applies optional market regime, momentum, volatility & multi-timeframe confluence filters
+ * (SMA trend, Min ADX / ADX Rising, AO direction, BBWP expansion, and HTF Top-Down bias)
+ * to raw indicator Long/Short signal arrays with strict zero look-ahead.
  */
 export function applyConfluenceFilters(
   candles: readonly Candle[],
   rawLong: readonly boolean[],
   rawShort: readonly boolean[],
   filters?: BotConfluenceFilters,
-  cache?: ConfluenceSeriesCache
+  cache?: ConfluenceSeriesCache,
+  htfCtx?: HtfEvaluationContext
 ): { longSignals: boolean[]; shortSignals: boolean[] } {
   const n = candles.length;
   if (!hasActiveConfluenceFilters(filters) || n === 0) {
@@ -356,9 +660,10 @@ export function applyConfluenceFilters(
   }
 
   let adxArr: Float64Array | null = null;
+  const needAdx = Boolean(filters?.adxEnabled || filters?.adxRising);
   const minAdx = Math.max(0, Number(filters?.minAdx ?? 18));
-  if (filters?.adxEnabled) {
-    const period = Math.max(2, Math.round(Number(filters.adxPeriod) || 14));
+  if (needAdx) {
+    const period = Math.max(2, Math.round(Number(filters?.adxPeriod) || 14));
     adxArr = seriesCache.adxByPeriod.get(period) ?? null;
     if (!adxArr) {
       adxArr = adx(candles, period, period);
@@ -374,6 +679,33 @@ export function applyConfluenceFilters(
     aoArr = seriesCache.aoSeries;
   }
 
+  let bbwpArr: Float64Array | null = null;
+  const bbwpMaxRecent = Math.max(5, Math.min(95, Number(filters?.bbwpMaxRecent ?? 35)));
+  if (filters?.bbwpExpansionEnabled) {
+    if (!seriesCache.bbwpSeries) {
+      seriesCache.bbwpSeries = computeBbwpSeries(seriesCache.close, 13, 252);
+    }
+    bbwpArr = seriesCache.bbwpSeries;
+  }
+
+  let htfZones: Int8Array | null = null;
+  if (filters?.htfEnabled && htfCtx) {
+    const tf: Timeframe = filters.htfTimeframe ?? '4h';
+    const hKey = `${tf}|${filters.htfLongZoneKey ?? ''}|${filters.htfShortZoneKey ?? ''}`;
+    if (seriesCache.htfZonesByKey.has(hKey)) {
+      htfZones = seriesCache.htfZonesByKey.get(hKey) ?? null;
+    } else {
+      htfZones = computeHtfBiasZones(
+        candles,
+        tf,
+        htfCtx,
+        filters.htfLongZoneKey,
+        filters.htfShortZoneKey
+      );
+      seriesCache.htfZonesByKey.set(hKey, htfZones);
+    }
+  }
+
   const longSignals = new Array<boolean>(n).fill(false);
   const shortSignals = new Array<boolean>(n).fill(false);
 
@@ -384,13 +716,35 @@ export function applyConfluenceFilters(
 
     if (adxArr) {
       const a = adxArr[i]!;
-      if (!Number.isFinite(a) || a < minAdx) continue;
+      if (!Number.isFinite(a)) continue;
+      if (filters?.adxEnabled && a < minAdx) continue;
+      if (filters?.adxRising) {
+        const prevA = i > 0 ? adxArr[i - 1]! : Number.NaN;
+        if (!Number.isFinite(prevA) || a <= prevA) continue;
+      }
+    }
+
+    if (bbwpArr) {
+      const b = bbwpArr[i]!;
+      const prevB = i > 0 ? bbwpArr[i - 1]! : Number.NaN;
+      if (!Number.isFinite(b) || !Number.isFinite(prevB) || b <= prevB) continue;
+      let wasCompressed = false;
+      const winStart = Math.max(0, i - 10);
+      for (let k = winStart; k <= i; k += 1) {
+        const v = bbwpArr[k]!;
+        if (Number.isFinite(v) && v <= bbwpMaxRecent) {
+          wasCompressed = true;
+          break;
+        }
+      }
+      if (!wasCompressed) continue;
     }
 
     const closePrice = candles[i]!.close;
     if (wantLong) {
       let ok = true;
-      if (smaArr) {
+      if (htfZones && htfZones[i] !== 1) ok = false;
+      if (ok && smaArr) {
         const s = smaArr[i]!;
         if (!Number.isFinite(s) || closePrice <= s) ok = false;
       }
@@ -403,7 +757,8 @@ export function applyConfluenceFilters(
 
     if (wantShort) {
       let ok = true;
-      if (smaArr) {
+      if (htfZones && htfZones[i] !== -1) ok = false;
+      if (ok && smaArr) {
         const s = smaArr[i]!;
         if (!Number.isFinite(s) || closePrice >= s) ok = false;
       }
@@ -419,14 +774,20 @@ export function applyConfluenceFilters(
 }
 
 /**
- * Evaluates raw indicator signals and applies the bot strategy's optional confluence filters.
+ * Evaluates raw indicator signals, custom exit signals, and optional confluence/MTF filters.
  * Shared by both historical backtests and the live backend BotEngine for 100% parity.
  */
 export function evaluateFilteredStrategySignals(
   candles: readonly Candle[],
   strategy: Pick<
     BotStrategyConfig,
-    'indicatorId' | 'indicatorParams' | 'longSignalKey' | 'shortSignalKey' | 'filters'
+    | 'indicatorId'
+    | 'indicatorParams'
+    | 'longSignalKey'
+    | 'shortSignalKey'
+    | 'longExitSignalKey'
+    | 'shortExitSignalKey'
+    | 'filters'
   >,
   userScripts: readonly UserScript[] = []
 ): EvaluatedStrategySignals {
@@ -436,7 +797,9 @@ export function evaluateFilteredStrategySignals(
     strategy.indicatorParams,
     userScripts,
     strategy.longSignalKey,
-    strategy.shortSignalKey
+    strategy.shortSignalKey,
+    strategy.longExitSignalKey,
+    strategy.shortExitSignalKey
   );
   if (raw.error || !hasActiveConfluenceFilters(strategy.filters)) {
     return raw;
@@ -445,7 +808,15 @@ export function evaluateFilteredStrategySignals(
     candles,
     raw.longSignals,
     raw.shortSignals,
-    strategy.filters
+    strategy.filters,
+    undefined,
+    {
+      indicatorId: strategy.indicatorId,
+      indicatorParams: strategy.indicatorParams,
+      longSignalKey: strategy.longSignalKey,
+      shortSignalKey: strategy.shortSignalKey,
+      userScripts,
+    }
   );
   return {
     ...raw,
@@ -557,6 +928,8 @@ interface SimulationSliceOptions {
   endIdx: number;
   availableSignals: string[];
   collectCurve?: boolean;
+  longExitSignals?: readonly boolean[];
+  shortExitSignals?: readonly boolean[];
 }
 
 function simulateFromSignals(
@@ -568,7 +941,15 @@ function simulateFromSignals(
 ): BacktestResult {
   const t0 = nowMs();
   const n = candles.length;
-  const { startIdx, endIdx, availableSignals, collectCurve = true } = opts;
+  const {
+    startIdx,
+    endIdx,
+    availableSignals,
+    collectCurve = true,
+    longExitSignals,
+    shortExitSignals,
+  } = opts;
+  const exitOnlyInProfit = strategy.exitSignalOnlyInProfit ?? true;
 
   const initialCapital = Math.max(1, Number(strategy.initialCapital) || 10_000);
   const positionSizePct = Math.max(1, Math.min(100, Number(strategy.positionSizePct) || 100));
@@ -813,9 +1194,31 @@ function simulateFromSignals(
   for (let i = startIdx; i <= endIdx; i += 1) {
     const bar = candles[i]!;
 
-    // 1. Check pending signal from previous bar `i - 1` (zero look-ahead: executes at bar[i].open)
+    // 1. Check pending exit & entry signals from previous bar `i - 1` (zero look-ahead: executes at bar[i].open)
     if (i > startIdx) {
       const prevIdx = i - 1;
+
+      // 1a. Custom signal exits (e.g. bearishDiv closes Long, bullishDiv closes Short)
+      if (openPositions.length > 0 && (longExitSignals || shortExitSignals)) {
+        const exitLongSig = Boolean(longExitSignals?.[prevIdx]);
+        const exitShortSig = Boolean(shortExitSignals?.[prevIdx]);
+        if (exitLongSig || exitShortSig) {
+          for (let k = openPositions.length - 1; k >= 0; k -= 1) {
+            const pos = openPositions[k]!;
+            const shouldExit =
+              (pos.side === 'long' && exitLongSig) || (pos.side === 'short' && exitShortSig);
+            if (!shouldExit) continue;
+            if (exitOnlyInProfit) {
+              const inProfit =
+                pos.side === 'long' ? bar.open > pos.entryPrice : bar.open < pos.entryPrice;
+              if (!inProfit) continue;
+            }
+            closePositionAt(k, i, bar.open, 'signal_exit');
+          }
+        }
+      }
+
+      // 1b. Entry / reversal signals
       const sigLong = Boolean(strategy.allowLong && longSignals[prevIdx]);
       const sigShort = Boolean(strategy.allowShort && shortSignals[prevIdx]);
 
@@ -1013,6 +1416,7 @@ function simulateFromSignals(
   let partialTpHits = 0;
   let beHits = 0;
   let slHits = 0;
+  let signalExitHits = 0;
   let reverseHits = 0;
 
   const monthlyMap = new Map<string, { startEq: number; endEq: number; trades: number }>();
@@ -1037,6 +1441,7 @@ function simulateFromSignals(
     else if (tr.exitReason === 'partial_tp') partialTpHits += 1;
     else if (tr.exitReason === 'break_even') beHits += 1;
     else if (tr.exitReason === 'stop_loss' || tr.exitReason === 'trailing_stop') slHits += 1;
+    else if (tr.exitReason === 'signal_exit') signalExitHits += 1;
     else if (tr.exitReason === 'signal_reverse') reverseHits += 1;
 
     if (collectCurve) {
@@ -1120,6 +1525,7 @@ function simulateFromSignals(
     partialTpHits,
     beHits,
     slHits,
+    signalExitHits,
     reverseHits,
     rangeStartTime: candles[startIdx]!.time,
     rangeEndTime: candles[endIdx]!.time,
@@ -1166,6 +1572,8 @@ export function runStrategyBacktest(
       endIdx,
       availableSignals: evaluated.availableSignals,
       collectCurve: true,
+      longExitSignals: evaluated.longExitSignals,
+      shortExitSignals: evaluated.shortExitSignals,
     }
   );
   return {
@@ -1181,7 +1589,14 @@ function normalizeFilters(f?: BotConfluenceFilters): BotConfluenceFilters {
     adxEnabled: Boolean(f?.adxEnabled),
     adxPeriod: Math.max(2, Math.round(Number(f?.adxPeriod) || 14)),
     minAdx: Math.max(0, Number(f?.minAdx ?? 18)),
+    adxRising: Boolean(f?.adxRising),
     aoEnabled: Boolean(f?.aoEnabled),
+    htfEnabled: Boolean(f?.htfEnabled),
+    htfTimeframe: f?.htfTimeframe ?? '4h',
+    ...(f?.htfLongZoneKey ? { htfLongZoneKey: f.htfLongZoneKey } : {}),
+    ...(f?.htfShortZoneKey ? { htfShortZoneKey: f.htfShortZoneKey } : {}),
+    bbwpExpansionEnabled: Boolean(f?.bbwpExpansionEnabled),
+    bbwpMaxRecent: Math.max(5, Math.min(95, Number(f?.bbwpMaxRecent ?? 35))),
   };
 }
 
@@ -1194,18 +1609,24 @@ function patchFingerprint(p: BacktestOptimizationPatch): string {
     p.partialTpPct.toFixed(2),
     p.partialTpPct > 0 ? p.partialClosePct.toFixed(0) : '0',
     p.positionMode,
+    f.htfEnabled ? `htf${f.htfTimeframe}` : 'nohtf',
     f.smaEnabled ? `sma${f.smaPeriod}` : 'nosma',
     f.adxEnabled ? `adx${f.adxPeriod}:${f.minAdx}` : 'noadx',
+    f.adxRising ? 'adxup' : 'noadxup',
     f.aoEnabled ? 'ao' : 'noao',
+    f.bbwpExpansionEnabled ? `bbwp${f.bbwpMaxRecent}` : 'nobbwp',
   ].join('|');
 }
 
 function formatPatchLabel(p: BacktestOptimizationPatch): string {
   const f = normalizeFilters(p.filters);
   const regimeParts: string[] = [];
+  if (f.htfEnabled) regimeParts.push(`MTF ${f.htfTimeframe}`);
   if (f.smaEnabled) regimeParts.push(`SMA${f.smaPeriod}`);
-  if (f.adxEnabled) regimeParts.push(`ADX≥${f.minAdx}`);
+  if (f.adxEnabled) regimeParts.push(`ADX≥${f.minAdx}${f.adxRising ? '↑' : ''}`);
+  else if (f.adxRising) regimeParts.push('ADX↑');
   if (f.aoEnabled) regimeParts.push('AO');
+  if (f.bbwpExpansionEnabled) regimeParts.push(`BBWP≤${f.bbwpMaxRecent}↑`);
   const regime = regimeParts.length > 0 ? regimeParts.join('+') : 'Raw';
 
   const exitParts: string[] = [];
@@ -1256,15 +1677,25 @@ export function runStrategyOptimizationGrid(
     baseStrategy.indicatorParams,
     userScripts,
     baseStrategy.longSignalKey,
-    baseStrategy.shortSignalKey
+    baseStrategy.shortSignalKey,
+    baseStrategy.longExitSignalKey,
+    baseStrategy.shortExitSignalKey
   );
 
   const seriesCache = createConfluenceSeriesCache(candles);
+  const htfCtx: HtfEvaluationContext = {
+    indicatorId: baseStrategy.indicatorId,
+    indicatorParams: baseStrategy.indicatorParams,
+    longSignalKey: baseStrategy.longSignalKey,
+    shortSignalKey: baseStrategy.shortSignalKey,
+    userScripts,
+  };
   const midIdx = Math.floor((startIdx + endIdx) / 2);
   const splitTime = candles[midIdx]!.time;
   const scale =
     baseStrategy.tpSlMode === 'roe' ? Math.max(1, Number(baseStrategy.leverage) || 1) : 1;
   const sc = (pct: number): number => Number((pct * scale).toFixed(2));
+  const baseIntervalSec = inferBaseCandleIntervalSec(candles);
 
   const filterRegimes: BotConfluenceFilters[] = [
     { smaEnabled: false, smaPeriod: 200, adxEnabled: false, adxPeriod: 14, minAdx: 18, aoEnabled: false },
@@ -1273,6 +1704,12 @@ export function runStrategyOptimizationGrid(
     { smaEnabled: true, smaPeriod: 200, adxEnabled: false, adxPeriod: 14, minAdx: 18, aoEnabled: true },
     { smaEnabled: true, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, aoEnabled: true },
   ];
+  if (baseIntervalSec < timeframeToSeconds('4h')) {
+    filterRegimes.push(
+      { htfEnabled: true, htfTimeframe: '4h', smaEnabled: false, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, aoEnabled: false },
+      { htfEnabled: true, htfTimeframe: '4h', smaEnabled: true, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, adxRising: true, aoEnabled: false }
+    );
+  }
 
   const exitProfiles: Array<{
     tp: number;
@@ -1337,7 +1774,14 @@ export function runStrategyOptimizationGrid(
   >();
   const getFilteredSignals = (filters: BotConfluenceFilters) => {
     const f = normalizeFilters(filters);
-    const fKey = `${f.smaEnabled ? f.smaPeriod : 0}|${f.adxEnabled ? `${f.adxPeriod}:${f.minAdx}` : 0}|${f.aoEnabled ? 1 : 0}`;
+    const fKey = [
+      f.htfEnabled ? f.htfTimeframe : '0',
+      f.smaEnabled ? f.smaPeriod : 0,
+      f.adxEnabled ? `${f.adxPeriod}:${f.minAdx}` : 0,
+      f.adxRising ? 1 : 0,
+      f.aoEnabled ? 1 : 0,
+      f.bbwpExpansionEnabled ? f.bbwpMaxRecent : 0,
+    ].join('|');
     let entry = filteredSignalCache.get(fKey);
     if (!entry) {
       entry = applyConfluenceFilters(
@@ -1345,7 +1789,8 @@ export function runStrategyOptimizationGrid(
         rawEval.longSignals,
         rawEval.shortSignals,
         f,
-        seriesCache
+        seriesCache,
+        htfCtx
       );
       filteredSignalCache.set(fKey, entry);
     }
@@ -1374,6 +1819,8 @@ export function runStrategyOptimizationGrid(
       endIdx,
       availableSignals: rawEval.availableSignals,
       collectCurve: false,
+      longExitSignals: rawEval.longExitSignals,
+      shortExitSignals: rawEval.shortExitSignals,
     });
     if (idx === 0) buyAndHoldPct = full.metrics.buyAndHoldPct;
 
@@ -1382,12 +1829,16 @@ export function runStrategyOptimizationGrid(
       endIdx: midIdx,
       availableSignals: rawEval.availableSignals,
       collectCurve: false,
+      longExitSignals: rawEval.longExitSignals,
+      shortExitSignals: rawEval.shortExitSignals,
     });
     const h2 = simulateFromSignals(candles, candidateStrategy, longSignals, shortSignals, {
       startIdx: midIdx,
       endIdx,
       availableSignals: rawEval.availableSignals,
       collectCurve: false,
+      longExitSignals: rawEval.longExitSignals,
+      shortExitSignals: rawEval.shortExitSignals,
     });
 
     const m = full.metrics;
@@ -1536,6 +1987,7 @@ function buildEmptyMetrics(initialCapital: number): BacktestMetrics {
     partialTpHits: 0,
     beHits: 0,
     slHits: 0,
+    signalExitHits: 0,
     reverseHits: 0,
     rangeStartTime: 0,
     rangeEndTime: 0,

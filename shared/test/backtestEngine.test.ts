@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle, UserScript } from '../src/types.js';
 import {
+  computeBbwpSeries,
   createDefaultBotStrategy,
   DEFAULT_WEBHOOK_PAYLOAD_TEMPLATE,
   inferDefaultSignalKeys,
   renderWebhookTemplate,
+  resampleCandlesToTimeframe,
   runStrategyBacktest,
   runStrategyOptimizationGrid,
 } from '../src/quant/backtestEngine.js';
@@ -327,5 +329,108 @@ describe('Backtest Engine (zero-lookahead TP/SL, Reverse, Warmup & Webhooks)', (
         expect(optRes.candidates[i - 1]!.score).toBeGreaterThanOrEqual(optRes.candidates[i]!.score);
       }
     }
+  });
+
+  it('enforces zero-lookahead MTF (4h) 3-state bias gating and custom profit-only exit signals', () => {
+    // 24 hourly bars (aligned to 4h UTC boundaries: 1_700_006_400 % 14400 === 0)
+    // Bucket 0 (bars 0..3): bullish 4h bar (close > 105) -> zoneLong = true (confirmed at bar 3!)
+    // Bucket 1 (bars 4..7): neutral 4h bar (close = 102) -> gray (zoneLong=false, zoneShort=false)
+    // Bucket 2 (bars 8..11): bearish 4h bar (close < 95) -> zoneShort = true (confirmed at bar 11!)
+    // Bucket 3..5 (bars 12..23): steady continuation
+    const alignedStart = Math.floor(1_700_000_000 / 14400) * 14400;
+    const candles: Candle[] = Array.from({ length: 24 }, (_, i) => {
+      const bucket = Math.floor(i / 4);
+      const px = bucket === 0 ? 108 : bucket === 1 ? 102 : bucket === 2 ? 92 : bucket === 3 ? 115 : 110;
+      return {
+        time: alignedStart + i * 3600,
+        open: px,
+        high: px + 1,
+        low: px - 1,
+        close: px,
+        volume: 500,
+      };
+    });
+
+    const resampled = resampleCandlesToTimeframe(candles, '4h');
+    expect(resampled.candles).toHaveLength(6);
+    expect(resampled.closedAtBaseIdx[0]).toBe(3);
+    expect(resampled.closedAtBaseIdx[1]).toBe(7);
+
+    // Custom indicator emitting explicit 3-state zoneLong/zoneShort + entry & bearishDiv exit signals
+    const mtfScript: UserScript = {
+      id: 'test-mtf-zone-script',
+      name: 'MTF Zone Script',
+      pane: 'separate',
+      inputs: [],
+      code: `export function compute(ctx) {
+  const n = ctx.length;
+  const signalLong = new Array(n).fill(false);
+  const signalShort = new Array(n).fill(false);
+  const bearishDiv = new Array(n).fill(false);
+  const zoneLong = new Array(n).fill(false);
+  const zoneShort = new Array(n).fill(false);
+  for (let i = 0; i < n; i++) {
+    const c = ctx.close[i];
+    if (c >= 105) zoneLong[i] = true;
+    else if (c <= 95) zoneShort[i] = true;
+  }
+  // Base-timeframe entries: bar 1 (before 4h bucket 0 closes -> must be blocked!),
+  // bar 4 (bucket 0 closed bullish -> allowed Long!),
+  // bar 8 (bucket 1 closed gray -> Short must be blocked!),
+  // bar 13 (bearishDiv fires while Long is in profit @ 115 vs entry 102 -> signal_exit!)
+  if (n > 15) {
+    signalLong[1] = true;
+    signalLong[4] = true;
+    signalShort[8] = true;
+    bearishDiv[13] = true;
+  }
+  return {
+    pane: 'separate',
+    plots: [],
+    signals: { signalLong, signalShort, bearishDiv, zoneLong, zoneShort },
+  };
+}`,
+      enabled: true,
+      createdAt: 1,
+      updatedAt: 1,
+      deletedAt: null,
+    };
+
+    const strategy = createDefaultBotStrategy({
+      id: 'mtf-test-bot',
+      indicatorId: mtfScript.id,
+      timeframe: '1h',
+      longSignalKey: 'signalLong',
+      shortSignalKey: 'signalShort',
+      longExitSignalKey: 'bearishDiv',
+      exitSignalOnlyInProfit: true,
+      takeProfitPct: 0,
+      stopLossPct: 20,
+      commissionPct: 0,
+      slippagePct: 0,
+      filters: {
+        htfEnabled: true,
+        htfTimeframe: '4h',
+      },
+    });
+
+    const res = runStrategyBacktest(candles, strategy, [mtfScript]);
+    // Bar 1 Long was blocked (zero look-ahead: 4h bucket 0 not closed yet).
+    // Bar 4 Long entered at bar 5 open (102).
+    // Bar 8 Short was blocked (4h bucket 1 closed gray).
+    // Bar 13 bearishDiv closed the Long at bar 14 open (115) in profit with exitReason 'signal_exit'!
+    expect(res.trades).toHaveLength(1);
+    expect(res.trades[0]!.side).toBe('long');
+    expect(res.trades[0]!.entryTime).toBe(candles[5]!.time);
+    expect(res.trades[0]!.exitTime).toBe(candles[14]!.time);
+    expect(res.trades[0]!.exitReason).toBe('signal_exit');
+    expect(res.metrics.signalExitHits).toBe(1);
+
+    // Sanity check BBWP series outputs valid 0..100 values after basis warmup
+    const closes = Float64Array.from({ length: 40 }, (_, i) => 100 + Math.sin(i / 3) * (i > 20 ? 5 : 1));
+    const bbwp = computeBbwpSeries(closes, 13, 252);
+    expect(Number.isFinite(bbwp[35]!)).toBe(true);
+    expect(bbwp[35]!).toBeGreaterThanOrEqual(0);
+    expect(bbwp[35]!).toBeLessThanOrEqual(100);
   });
 });

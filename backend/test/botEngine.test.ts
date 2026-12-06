@@ -362,4 +362,80 @@ describe('Backend BotEngine, BinanceExecutor & /api/bots routes', () => {
       store.close();
     }
   });
+
+  it('closes open live position via CLOSE_SIGNAL when custom exit signal fires in profit', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:', seedDefaults: false });
+    try {
+      store.upsertUserScript({
+        id: 'test-div-exit',
+        name: 'Test Div Exit',
+        pane: 'separate',
+        inputs: [],
+        code: `export function compute(ctx) {
+  const signalLong = new Array(ctx.length).fill(false);
+  const signalShort = new Array(ctx.length).fill(false);
+  const bearishDiv = new Array(ctx.length).fill(false);
+  if (ctx.length > 2) bearishDiv[ctx.length - 1] = true;
+  return { pane: 'separate', plots: [], signals: { signalLong, signalShort, bearishDiv } };
+}`,
+        enabled: true,
+        createdAt: 1,
+        updatedAt: 1,
+        deletedAt: null,
+      });
+
+      const candles: Candle[] = [
+        { time: 1_700_000_000, open: 100, high: 101, low: 99, close: 100, volume: 100 },
+        { time: 1_700_003_600, open: 100, high: 104, low: 100, close: 103, volume: 100 },
+        { time: 1_700_007_200, open: 103, high: 106, low: 103, close: 105, volume: 100 }, // closed bar -> bearishDiv!
+        { time: 1_700_010_800, open: 105, high: 106, low: 104, close: 105, volume: 100 }, // live bar open = 105 > entry 100
+      ];
+      const mockMarketService = {
+        getCandles: async (): Promise<MarketCandlesResponse> => ({
+          symbol: 'BTCUSDT',
+          upstreamSymbol: 'BTCUSDT',
+          provider: 'binance',
+          timeframe: '1h',
+          candles,
+          fetchedAt: Date.now(),
+        }),
+      } as unknown as MarketService;
+
+      store.upsertBot(
+        createDefaultBotStrategy({
+          id: 'bot-div-exit-live',
+          name: 'Div Exit Live',
+          symbol: 'BTCUSDT',
+          timeframe: '1h',
+          indicatorId: 'test-div-exit',
+          longSignalKey: 'signalLong',
+          shortSignalKey: 'signalShort',
+          longExitSignalKey: 'bearishDiv',
+          exitSignalOnlyInProfit: true,
+          takeProfitPct: 0,
+          stopLossPct: 5,
+          enabled: true,
+          paperEnabled: true,
+          alertAction: { enabled: false, soundEnabled: false },
+          openPosition: {
+            side: 'long',
+            entryTime: 1_700_000_000,
+            entryPrice: 100,
+            quantity: 1,
+            tpPrice: 0,
+            slPrice: 95,
+          },
+        })
+      );
+
+      const engine = new BotEngine({ store, marketService: mockMarketService });
+      const logs = await engine.evaluateOnce(1_700_011_000_000);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]!.action).toBe('CLOSE_SIGNAL');
+      expect(logs[0]!.pnl).toBeCloseTo(5, 4);
+      expect(store.getBot('bot-div-exit-live')?.openPosition).toBeNull();
+    } finally {
+      store.close();
+    }
+  });
 });

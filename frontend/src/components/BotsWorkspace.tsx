@@ -827,6 +827,8 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
     const set = new Set<string>(backtestResult?.availableSignals ?? []);
     if (draft.longSignalKey) set.add(draft.longSignalKey);
     if (draft.shortSignalKey) set.add(draft.shortSignalKey);
+    if (draft.longExitSignalKey) set.add(draft.longExitSignalKey);
+    if (draft.shortExitSignalKey) set.add(draft.shortExitSignalKey);
     if (draft.indicatorId === 'ao-norm-adx') {
       set.add('changeToGreen');
       set.add('changeToRed');
@@ -835,9 +837,18 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
     } else {
       set.add('signalLong');
       set.add('signalShort');
+      set.add('bullishDiv');
+      set.add('bearishDiv');
     }
     return Array.from(set);
-  }, [backtestResult, draft.indicatorId, draft.longSignalKey, draft.shortSignalKey]);
+  }, [
+    backtestResult,
+    draft.indicatorId,
+    draft.longSignalKey,
+    draft.shortSignalKey,
+    draft.longExitSignalKey,
+    draft.shortExitSignalKey,
+  ]);
 
   const m = backtestResult?.metrics ?? null;
 
@@ -941,9 +952,24 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                           {bot.binanceAction.testnet ? 'BINANCE TEST' : 'BINANCE LIVE'}
                         </span>
                       )}
+                      {bot.filters?.htfEnabled && (
+                        <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[9.5px] font-semibold">
+                          MTF {bot.filters.htfTimeframe ?? '4h'}
+                        </span>
+                      )}
                       {bot.filters?.smaEnabled && (
                         <span className="px-1.5 py-0.5 rounded bg-[#26A69A]/15 text-[#26A69A] text-[9.5px] font-semibold">
                           SMA{bot.filters.smaPeriod ?? 200}
+                        </span>
+                      )}
+                      {bot.filters?.bbwpExpansionEnabled && (
+                        <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[9.5px] font-semibold">
+                          BBWP↑
+                        </span>
+                      )}
+                      {(bot.longExitSignalKey || bot.shortExitSignalKey) && (
+                        <span className="px-1.5 py-0.5 rounded bg-fuchsia-500/20 text-fuchsia-300 text-[9.5px] font-semibold">
+                          EXIT-SIG
                         </span>
                       )}
                       {(bot.breakEvenTriggerPct ?? 0) > 0 && (
@@ -1381,28 +1407,144 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                 </div>
               </div>
 
-              {/* Optional Confluence Filters (SMA Trend, Min ADX, AO Momentum) */}
+                {/* Optional Custom Exit Signals (e.g. bearishDiv / bullishDiv) */}
+              <div className="md:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1 border-t border-[#2A2E39]/50">
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-[#8B949E]">
+                    {isEs ? 'Salida LONG por Señal (opc.)' : 'LONG Exit Signal (opt.)'}
+                  </label>
+                  <select
+                    data-testid="bot-long-exit-select"
+                    value={draft.longExitSignalKey ?? ''}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        longExitSignalKey: e.target.value || undefined,
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39] text-xs text-fuchsia-300 font-mono"
+                  >
+                    <option value="">{isEs ? '— Ninguna —' : '— None —'}</option>
+                    {availableSignalOptions.map((key) => (
+                      <option key={key} value={key}>
+                        {key}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-[#8B949E]">
+                    {isEs ? 'Salida SHORT por Señal (opc.)' : 'SHORT Exit Signal (opt.)'}
+                  </label>
+                  <select
+                    data-testid="bot-short-exit-select"
+                    value={draft.shortExitSignalKey ?? ''}
+                    onChange={(e) =>
+                      setDraft((p) => ({
+                        ...p,
+                        shortExitSignalKey: e.target.value || undefined,
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39] text-xs text-fuchsia-300 font-mono"
+                  >
+                    <option value="">{isEs ? '— Ninguna —' : '— None —'}</option>
+                    {availableSignalOptions.map((key) => (
+                      <option key={key} value={key}>
+                        {key}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-end pb-1">
+                  <label className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39] text-[11px] cursor-pointer w-full">
+                    <input
+                      type="checkbox"
+                      data-testid="bot-exit-profit-only-toggle"
+                      disabled={!draft.longExitSignalKey && !draft.shortExitSignalKey}
+                      checked={draft.exitSignalOnlyInProfit ?? true}
+                      onChange={(e) =>
+                        setDraft((p) => ({
+                          ...p,
+                          exitSignalOnlyInProfit: e.target.checked,
+                        }))
+                      }
+                      className="accent-fuchsia-400"
+                    />
+                    <span
+                      className={
+                        !draft.longExitSignalKey && !draft.shortExitSignalKey
+                          ? 'text-[#8B949E]/50'
+                          : 'text-[#E6EDF3]'
+                      }
+                    >
+                      {isEs
+                        ? 'Cerrar por señal solo en ganancia'
+                        : 'Trigger exit signal only in profit'}
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              {/* Optional Confluence Filters (MTF Top-Down, SMA Trend, ADX/ADX↑, AO, BBWP Expansion) */}
               <div
                 data-testid="bot-confluence-filters"
                 className="md:col-span-3 pt-2 border-t border-[#2A2E39]/60 space-y-2"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-[#8B949E] inline-flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#26A69A]" />
                     <span>
                       {isEs
-                        ? 'Filtros de Confluencia / Régimen de Mercado (Opcionales)'
-                        : 'Market Regime & Confluence Filters (Optional)'}
+                        ? 'Filtros Multi-Temporal y de Confluencia (Opcionales)'
+                        : 'Multi-Timeframe & Confluence Filters (Optional)'}
                     </span>
                   </span>
                   <span className="text-[10px] text-[#8B949E]">
                     {isEs
-                      ? 'Evita operar contra tendencia o en rangos laterales'
-                      : 'Filters counter-trend and choppy range entries'}
+                      ? 'Top-Down (verde=Long, rojo=Short, gris=sin entrada) · sin look-ahead'
+                      : 'Top-Down (green=Long, red=Short, gray=flat) · zero look-ahead'}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                  {/* Multi-Timeframe Top-Down Filter */}
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-indigo-500/40">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer min-w-0">
+                      <input
+                        type="checkbox"
+                        data-testid="bot-filter-htf-toggle"
+                        checked={Boolean(draft.filters?.htfEnabled)}
+                        onChange={(e) =>
+                          updateFilters({
+                            htfEnabled: e.target.checked,
+                            htfTimeframe: draft.filters?.htfTimeframe ?? '4h',
+                          })
+                        }
+                        className="accent-indigo-400"
+                      />
+                      <span className="truncate font-medium text-indigo-200">
+                        {isEs ? 'Filtro Top-Down (HTF)' : 'Top-Down HTF Bias'}
+                      </span>
+                    </label>
+                    <select
+                      data-testid="bot-filter-htf-tf"
+                      disabled={!draft.filters?.htfEnabled}
+                      value={draft.filters?.htfTimeframe ?? '4h'}
+                      onChange={(e) =>
+                        updateFilters({ htfTimeframe: e.target.value as Timeframe })
+                      }
+                      className="px-1.5 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[11px] text-[#E6EDF3] tabular-nums disabled:opacity-40"
+                    >
+                      {(['4h', '1D', '1W'] as const).map((tf) => (
+                        <option key={tf} value={tf}>
+                          {tf}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   {/* SMA Trend Filter */}
                   <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39]">
                     <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer min-w-0">
@@ -1438,8 +1580,8 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                     />
                   </div>
 
-                  {/* Min ADX Filter */}
-                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39]">
+                  {/* Min ADX + ADX Rising Filter */}
+                  <div className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39]">
                     <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer min-w-0">
                       <input
                         type="checkbox"
@@ -1454,24 +1596,37 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                         }
                         className="accent-[#2962FF]"
                       />
-                      <span className="truncate font-medium text-[#E6EDF3]">
-                        {isEs ? 'ADX Mínimo ≥' : 'Min ADX ≥'}
-                      </span>
+                      <span className="truncate font-medium text-[#E6EDF3]">ADX ≥</span>
                     </label>
-                    <input
-                      type="number"
-                      min="5"
-                      max="60"
-                      data-testid="bot-filter-adx-min"
-                      disabled={!draft.filters?.adxEnabled}
-                      value={draft.filters?.minAdx ?? 18}
-                      onChange={(e) =>
-                        updateFilters({
-                          minAdx: Math.max(5, Math.min(60, Number(e.target.value) || 18)),
-                        })
-                      }
-                      className="w-16 px-1.5 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[11px] text-right tabular-nums disabled:opacity-40"
-                    />
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min="5"
+                        max="60"
+                        data-testid="bot-filter-adx-min"
+                        disabled={!draft.filters?.adxEnabled}
+                        value={draft.filters?.minAdx ?? 18}
+                        onChange={(e) =>
+                          updateFilters({
+                            minAdx: Math.max(5, Math.min(60, Number(e.target.value) || 18)),
+                          })
+                        }
+                        className="w-12 px-1 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[11px] text-right tabular-nums disabled:opacity-40"
+                      />
+                      <label
+                        title={isEs ? 'Requerir ADX subiendo' : 'Require rising ADX'}
+                        className="inline-flex items-center gap-1 text-[10.5px] text-[#8AB4F8] cursor-pointer shrink-0"
+                      >
+                        <input
+                          type="checkbox"
+                          data-testid="bot-filter-adx-rising"
+                          checked={Boolean(draft.filters?.adxRising)}
+                          onChange={(e) => updateFilters({ adxRising: e.target.checked })}
+                          className="accent-[#2962FF]"
+                        />
+                        <span>↑</span>
+                      </label>
+                    </div>
                   </div>
 
                   {/* AO Direction Filter */}
@@ -1488,6 +1643,41 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                         {isEs ? 'Dirección AO (L>0 / S<0)' : 'AO Momentum (L>0 / S<0)'}
                       </span>
                     </label>
+                  </div>
+
+                  {/* BBWP Expansion Filter */}
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39]">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer min-w-0">
+                      <input
+                        type="checkbox"
+                        data-testid="bot-filter-bbwp-toggle"
+                        checked={Boolean(draft.filters?.bbwpExpansionEnabled)}
+                        onChange={(e) =>
+                          updateFilters({
+                            bbwpExpansionEnabled: e.target.checked,
+                            bbwpMaxRecent: draft.filters?.bbwpMaxRecent ?? 35,
+                          })
+                        }
+                        className="accent-sky-400"
+                      />
+                      <span className="truncate font-medium text-[#E6EDF3]">
+                        {isEs ? 'Expansión BBWP ≤' : 'BBWP Expansion ≤'}
+                      </span>
+                    </label>
+                    <input
+                      type="number"
+                      min="10"
+                      max="90"
+                      data-testid="bot-filter-bbwp-max"
+                      disabled={!draft.filters?.bbwpExpansionEnabled}
+                      value={draft.filters?.bbwpMaxRecent ?? 35}
+                      onChange={(e) =>
+                        updateFilters({
+                          bbwpMaxRecent: Math.max(10, Math.min(90, Number(e.target.value) || 35)),
+                        })
+                      }
+                      className="w-14 px-1.5 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[11px] text-right tabular-nums disabled:opacity-40"
+                    />
                   </div>
                 </div>
               </div>
@@ -2397,6 +2587,9 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                   {m.beHits > 0 && (
                     <span className="text-amber-300">BE {m.beHits}</span>
                   )}
+                  {m.signalExitHits > 0 && (
+                    <span className="text-fuchsia-300">EXIT {m.signalExitHits}</span>
+                  )}
                   <span className="text-[#EF5350]">SL {m.slHits}</span>
                   <span className="text-[#8AB4F8]">REV {m.reverseHits}</span>
                 </div>
@@ -2557,7 +2750,9 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                                     ? 'bg-cyan-500/20 text-cyan-300'
                                     : tr.exitReason === 'break_even'
                                       ? 'bg-amber-500/20 text-amber-300'
-                                      : tr.exitReason === 'stop_loss' || tr.exitReason === 'trailing_stop'
+                                      : tr.exitReason === 'signal_exit'
+                                        ? 'bg-fuchsia-500/20 text-fuchsia-300'
+                                        : tr.exitReason === 'stop_loss' || tr.exitReason === 'trailing_stop'
                                         ? 'bg-[#EF5350]/20 text-[#EF5350]'
                                         : 'bg-[#2962FF]/20 text-[#8AB4F8]'
                               }`}

@@ -27,6 +27,8 @@ function exitReasonTag(reason: BacktestTrade['exitReason']): string {
       return 'SL';
     case 'trailing_stop':
       return 'TRAIL';
+    case 'signal_exit':
+      return 'EXIT';
     case 'signal_reverse':
       return 'REV';
     case 'end_of_range':

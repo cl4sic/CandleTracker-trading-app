@@ -1117,6 +1117,7 @@ test.describe('CandleTracker End-to-End Verification Suite', () => {
     await page.getByTestId('bot-tp-input').fill('0');
     await page.getByTestId('bot-sl-input').fill('2');
     await expect(page.getByTestId('bot-confluence-filters')).toBeVisible();
+    await page.getByTestId('bot-filter-htf-toggle').check();
     await page.getByTestId('bot-filter-sma-toggle').check();
     await page.getByTestId('bot-section-risk').click();
     await page.getByTestId('bot-be-input').fill('1');
