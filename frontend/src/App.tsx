@@ -16,6 +16,7 @@ import {
   type AlertTriggerEvent,
   type AppLanguage,
   type Asset,
+  type BacktestTrade,
   type Candle,
   type ChartPreferences,
   type ChartSeriesMode,
@@ -34,6 +35,7 @@ import {
 } from '@candletracker/shared';
 import {
   Bell,
+  Bot,
   CandlestickChart,
   Code2,
   Download,
@@ -51,6 +53,7 @@ import {
 import { CandleTrackerChart } from './chart/CandleTrackerChart';
 import { inferMedianBarIntervalSec } from './chart/drawings/drawingGeometry';
 import { AlertsModal } from './components/AlertsModal';
+import { BotsWorkspace } from './components/BotsWorkspace';
 import { CandleTrackerLogo } from './components/CandleTrackerLogo';
 import { DrawingContextBar } from './components/DrawingContextBar';
 import { DrawingToolbar } from './components/DrawingToolbar';
@@ -130,6 +133,15 @@ export function App(): React.ReactElement {
   const [scriptsModalOpen, setScriptsModalOpen] = useState(false);
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
   const [chartFullscreen, setChartFullscreen] = useState(false);
+  const [activeWorkspace, setActiveWorkspace] = useState<'chart' | 'bots'>('chart');
+  const [backtestOverlay, setBacktestOverlay] = useState<{
+    strategyName: string;
+    symbol: string;
+    timeframe: Timeframe;
+    trades: BacktestTrade[];
+    highlightedTradeId: string | null;
+    focusTime: number | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!chartFullscreen) return;
@@ -763,7 +775,13 @@ export function App(): React.ReactElement {
       ) {
         return;
       }
-      if (searchOpen || indicatorsModalOpen || scriptsModalOpen || alertsModalOpen) {
+      if (
+        activeWorkspace !== 'chart' ||
+        searchOpen ||
+        indicatorsModalOpen ||
+        scriptsModalOpen ||
+        alertsModalOpen
+      ) {
         return;
       }
 
@@ -785,6 +803,7 @@ export function App(): React.ReactElement {
     activeAsset.symbol,
     handleUndoDrawing,
     handleRedoDrawing,
+    activeWorkspace,
     searchOpen,
     indicatorsModalOpen,
     scriptsModalOpen,
@@ -1308,6 +1327,23 @@ export function App(): React.ReactElement {
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
+            data-testid="workspace-tab-bots"
+            aria-pressed={activeWorkspace === 'bots'}
+            onClick={() =>
+              setActiveWorkspace((cur) => (cur === 'bots' ? 'chart' : 'bots'))
+            }
+            className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold border cursor-pointer transition-colors ${
+              activeWorkspace === 'bots'
+                ? 'bg-[#2962FF] border-[#2962FF] text-white'
+                : 'bg-[#1E222D] hover:bg-[#2A2E39] border-[#2A2E39] text-[#E6EDF3]'
+            }`}
+          >
+            <Bot className="w-3.5 h-3.5" />
+            <span>{activeWorkspace === 'bots' ? t.chartWorkspace : t.botsWorkspace}</span>
+          </button>
+
+          <button
+            type="button"
             data-testid="open-indicators-btn"
             onClick={() => {
               setEditingIndicatorInstanceId(null);
@@ -1417,6 +1453,37 @@ export function App(): React.ReactElement {
       </header>
 
       {/* MAIN WORKSPACE */}
+      {activeWorkspace === 'bots' ? (
+        <BotsWorkspace
+          watchlist={watchlist}
+          userScripts={userScripts}
+          activeSymbol={activeAsset.symbol}
+          activeTimeframe={preferences.timeframe}
+          onInspectOnChart={({
+            strategyName,
+            symbol,
+            timeframe,
+            trades,
+            highlightedTradeId,
+            focusTime,
+          }) => {
+            setBacktestOverlay({
+              strategyName,
+              symbol,
+              timeframe,
+              trades,
+              highlightedTradeId: highlightedTradeId ?? null,
+              focusTime: focusTime ?? null,
+            });
+            updatePreferences((p) => ({
+              ...p,
+              activeSymbol: symbol,
+              timeframe,
+            }));
+            setActiveWorkspace('chart');
+          }}
+        />
+      ) : (
       <div className="flex-1 min-h-0 flex relative overflow-hidden">
         {/* Left Vertical Drawing Toolbar (Desktop) */}
         <DrawingToolbar
@@ -1478,6 +1545,15 @@ export function App(): React.ReactElement {
             indicators={preferences.activeIndicators}
             indicatorResults={indicatorResults}
             indicatorDefinitions={indicatorDefinitionsMap}
+            backtestTrades={
+              backtestOverlay &&
+              backtestOverlay.symbol.toUpperCase() === activeAsset.symbol.toUpperCase() &&
+              backtestOverlay.timeframe === preferences.timeframe
+                ? backtestOverlay.trades
+                : []
+            }
+            highlightedBacktestTradeId={backtestOverlay?.highlightedTradeId ?? null}
+            focusTradeTime={backtestOverlay?.focusTime ?? null}
             pricePrecision={activeAsset.pricePrecision ?? 2}
             onSelectDrawing={setSelectedDrawingId}
             onSaveDrawing={handleSaveDrawing}
@@ -1510,6 +1586,36 @@ export function App(): React.ReactElement {
               />
             </div>
           )}
+
+          {/* Active Backtest Trade Overlay Pill */}
+          {backtestOverlay &&
+            backtestOverlay.symbol.toUpperCase() === activeAsset.symbol.toUpperCase() &&
+            backtestOverlay.timeframe === preferences.timeframe && (
+              <div
+                data-testid="chart-backtest-overlay-pill"
+                className="absolute top-2 right-16 z-20 flex items-center gap-2 px-2.5 py-1 rounded bg-[#131722]/95 border border-[#26A69A]/70 text-[#E6EDF3] text-[11px] font-medium shadow"
+              >
+                <Bot className="w-3.5 h-3.5 text-[#26A69A]" />
+                <span>
+                  {backtestOverlay.strategyName} ({backtestOverlay.trades.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspace('bots')}
+                  className="px-1.5 py-0.5 rounded bg-[#2962FF]/20 hover:bg-[#2962FF]/35 text-[#8AB4F8] text-[10px] font-semibold cursor-pointer"
+                >
+                  {t.botsWorkspace}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Clear backtest overlay"
+                  onClick={() => setBacktestOverlay(null)}
+                  className="p-0.5 rounded hover:bg-white/15 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            )}
 
           {/* Active Drawing Tool Hint Pill */}
           {activeTool && (
@@ -1549,6 +1655,7 @@ export function App(): React.ReactElement {
           </aside>
         )}
       </div>
+      )}
 
       {/* MOBILE BOTTOM NAVIGATION BAR (PWA Mobile 390x844) */}
       <nav
@@ -1623,10 +1730,25 @@ export function App(): React.ReactElement {
             setMobileDrawer(null);
             setScriptsModalOpen(true);
           }}
-          className="flex flex-col items-center justify-center gap-0.5 px-2.5 py-1 rounded text-[10px] text-[#8B949E]"
+          className="flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded text-[10px] text-[#8B949E]"
         >
           <Code2 className="w-4 h-4" />
           <span>{t.mobileScripts}</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="mobile-tab-bots"
+          onClick={() => {
+            setMobileDrawer(null);
+            setActiveWorkspace((cur) => (cur === 'bots' ? 'chart' : 'bots'));
+          }}
+          className={`flex flex-col items-center justify-center gap-0.5 px-2 py-1 rounded text-[10px] ${
+            activeWorkspace === 'bots' ? 'text-[#2962FF]' : 'text-[#8B949E]'
+          }`}
+        >
+          <Bot className="w-4 h-4" />
+          <span>{t.mobileBots}</span>
         </button>
       </nav>
 

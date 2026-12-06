@@ -1,6 +1,10 @@
 import {
   runBuiltInIndicator,
+  runStrategyBacktest,
   runUserScript,
+  type BacktestDateRange,
+  type BacktestResult,
+  type BotStrategyConfig,
   type Candle,
   type IndicatorId,
   type IndicatorResult,
@@ -56,7 +60,7 @@ interface PendingRequest {
   requestId: number;
   cancelKey: string;
   cancelled: boolean;
-  resolve: (result: IndicatorResult) => void;
+  resolve: (result: unknown) => void;
   reject: (err: Error) => void;
 }
 
@@ -136,6 +140,8 @@ export class QuantClient {
 
     if (response.type === 'result') {
       pending.resolve(response.result);
+    } else if (response.type === 'backtest-result') {
+      pending.resolve(response.backtestResult);
     } else {
       pending.reject(new QuantComputeError(response.message, response.errors));
     }
@@ -205,7 +211,7 @@ export class QuantClient {
         requestId,
         cancelKey,
         cancelled: false,
-        resolve,
+        resolve: resolve as (result: unknown) => void,
         reject,
       };
       this.pendingById.set(requestId, pending);
@@ -274,7 +280,7 @@ export class QuantClient {
         requestId,
         cancelKey,
         cancelled: false,
-        resolve,
+        resolve: resolve as (result: unknown) => void,
         reject,
       };
       this.pendingById.set(requestId, pending);
@@ -310,6 +316,65 @@ export class QuantClient {
               run.errors
             )
           );
+        }
+      });
+    });
+  }
+
+  public runBacktest(
+    candles: readonly Candle[],
+    strategy: BotStrategyConfig,
+    userScripts: readonly UserScript[],
+    range?: BacktestDateRange,
+    cancelKey = 'backtest:active'
+  ): Promise<BacktestResult> {
+    if (this.disposed) {
+      return Promise.reject(new QuantCancelledError('disposed', 'QuantClient disposed'));
+    }
+
+    this.cancel(cancelKey, `Superseded by newer backtest (${cancelKey})`);
+    const requestId = this.nextRequestId;
+    this.nextRequestId += 1;
+
+    return new Promise<BacktestResult>((resolve, reject) => {
+      const pending: PendingRequest = {
+        requestId,
+        cancelKey,
+        cancelled: false,
+        resolve: resolve as (result: unknown) => void,
+        reject,
+      };
+      this.pendingById.set(requestId, pending);
+      this.latestIdByKey.set(cancelKey, requestId);
+
+      const worker = this.getOrCreateWorker();
+      if (worker) {
+        worker.postMessage({
+          type: 'run-backtest',
+          requestId,
+          candles,
+          strategy,
+          userScripts,
+          ...(range ? { range } : {}),
+        });
+        return;
+      }
+
+      queueMicrotask(() => {
+        if (pending.cancelled || this.disposed) return;
+        this.pendingById.delete(requestId);
+        if (this.latestIdByKey.get(cancelKey) === requestId) {
+          this.latestIdByKey.delete(cancelKey);
+        }
+        try {
+          const result = runStrategyBacktest(candles, strategy, userScripts, range);
+          if (!pending.cancelled) {
+            resolve(result);
+          }
+        } catch (err) {
+          if (!pending.cancelled) {
+            reject(err instanceof Error ? err : new QuantComputeError(String(err)));
+          }
         }
       });
     });

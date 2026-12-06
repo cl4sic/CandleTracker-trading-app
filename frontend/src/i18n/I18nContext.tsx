@@ -14,6 +14,8 @@ export interface Translations {
   indicators: string;
   scripts: string;
   alerts: string;
+  chartWorkspace: string;
+  botsWorkspace: string;
   exportJson: string;
   importJson: string;
   toggleWatchlist: string;
@@ -176,6 +178,7 @@ export interface Translations {
   mobileIndicators: string;
   mobileScripts: string;
   mobileAlerts: string;
+  mobileBots: string;
   mobileClearDrawings: string;
 }
 
@@ -191,6 +194,8 @@ const EN: Translations = {
   indicators: 'Indicators',
   scripts: 'Scripts',
   alerts: 'Alerts',
+  chartWorkspace: 'Chart',
+  botsWorkspace: 'Bots',
   exportJson: 'Export JSON',
   importJson: 'Import JSON',
   toggleWatchlist: 'Show or hide Watchlist',
@@ -347,6 +352,7 @@ const EN: Translations = {
   mobileIndicators: 'Indicators',
   mobileScripts: 'Scripts',
   mobileAlerts: 'Alerts',
+  mobileBots: 'Bots',
   mobileClearDrawings: 'Clear all drawings for this asset',
 };
 
@@ -362,6 +368,8 @@ const ES: Translations = {
   indicators: 'Indicadores',
   scripts: 'Scripts',
   alerts: 'Alertas',
+  chartWorkspace: 'Gráfico',
+  botsWorkspace: 'Bots',
   exportJson: 'Exportar JSON',
   importJson: 'Importar JSON',
   toggleWatchlist: 'Mostrar u ocultar Watchlist',
@@ -518,6 +526,7 @@ const ES: Translations = {
   mobileIndicators: 'Indicadores',
   mobileScripts: 'Scripts',
   mobileAlerts: 'Alertas',
+  mobileBots: 'Bots',
   mobileClearDrawings: 'Limpiar todos los dibujos de este activo',
 };
 

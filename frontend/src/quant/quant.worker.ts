@@ -1,6 +1,10 @@
 import {
   runBuiltInIndicator,
+  runStrategyBacktest,
   runUserScript,
+  type BacktestDateRange,
+  type BacktestResult,
+  type BotStrategyConfig,
   type Candle,
   type IndicatorId,
   type IndicatorResult,
@@ -24,6 +28,14 @@ export type QuantWorkerRequest =
       instanceId?: string;
       candles: readonly Candle[];
       params?: Record<string, number | boolean | string>;
+    }
+  | {
+      type: 'run-backtest';
+      requestId: number;
+      candles: readonly Candle[];
+      strategy: BotStrategyConfig;
+      userScripts: readonly UserScript[];
+      range?: BacktestDateRange;
     };
 
 export type QuantWorkerResponse =
@@ -31,6 +43,11 @@ export type QuantWorkerResponse =
       type: 'result';
       requestId: number;
       result: IndicatorResult;
+    }
+  | {
+      type: 'backtest-result';
+      requestId: number;
+      backtestResult: BacktestResult;
     }
   | {
       type: 'error';
@@ -62,6 +79,20 @@ export function handleQuantWorkerRequest(
         type: 'result',
         requestId: request.requestId,
         result,
+      };
+    }
+
+    if (request.type === 'run-backtest') {
+      const backtestResult = runStrategyBacktest(
+        request.candles,
+        request.strategy,
+        request.userScripts,
+        request.range
+      );
+      return {
+        type: 'backtest-result',
+        requestId: request.requestId,
+        backtestResult,
       };
     }
 

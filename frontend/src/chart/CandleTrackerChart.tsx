@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  BacktestTrade,
   Candle,
   ChartSeriesMode,
   DrawingObject,
@@ -45,6 +46,9 @@ export interface CandleTrackerChartProps {
   indicators: IndicatorInstanceConfig[];
   indicatorResults: ReadonlyMap<string, IndicatorResult>;
   indicatorDefinitions: ReadonlyMap<string, IndicatorDefinition>;
+  backtestTrades?: BacktestTrade[];
+  highlightedBacktestTradeId?: string | null;
+  focusTradeTime?: number | null;
   pricePrecision?: number;
   onSelectDrawing: (id: string | null) => void;
   onSaveDrawing: (drawing: DrawingObject) => void;
@@ -94,6 +98,9 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
   indicators,
   indicatorResults,
   indicatorDefinitions,
+  backtestTrades = [],
+  highlightedBacktestTradeId = null,
+  focusTradeTime = null,
   pricePrecision = 2,
   onSelectDrawing,
   onSaveDrawing,
@@ -152,6 +159,9 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
     indicators,
     indicatorResults,
     indicatorDefinitions,
+    backtestTrades,
+    highlightedBacktestTradeId,
+    focusTradeTime,
     pricePrecision,
     onSelectDrawing,
     onSaveDrawing,

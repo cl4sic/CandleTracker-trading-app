@@ -28,6 +28,7 @@ import {
 import {
   CANDLETRACKER_THEME,
   heikinAshi,
+  type BacktestTrade,
   type Candle,
   type CandleColorOverride,
   type ChartSeriesMode,
@@ -55,6 +56,7 @@ import {
   type SwingSnapResult,
 } from './drawings/drawingGeometry';
 import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
+import { BacktestOverlayPrimitive } from './indicators/BacktestOverlayPrimitive';
 import { DivergencePrimitive } from './indicators/DivergencePrimitive';
 
 export interface PaneOverlayRect {
@@ -154,6 +156,9 @@ export interface UseCandleTrackerChartOptions {
   indicators: IndicatorInstanceConfig[];
   indicatorResults: ReadonlyMap<string, IndicatorResult>;
   indicatorDefinitions: ReadonlyMap<string, IndicatorDefinition>;
+  backtestTrades?: BacktestTrade[];
+  highlightedBacktestTradeId?: string | null;
+  focusTradeTime?: number | null;
   pricePrecision?: number;
   onSelectDrawing: (id: string | null) => void;
   onSaveDrawing: (drawing: DrawingObject) => void;
@@ -419,6 +424,9 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     indicators,
     indicatorResults,
     indicatorDefinitions,
+    backtestTrades = [],
+    highlightedBacktestTradeId = null,
+    focusTradeTime = null,
     pricePrecision = 2,
     onSelectDrawing,
     onSaveDrawing,
@@ -432,6 +440,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
   const priceSeriesRef = useRef<ISeriesApi<'Candlestick' | 'Line', Time> | null>(null);
   const priceSeriesKindRef = useRef<'candlestick' | 'line' | null>(null);
   const drawingsPrimitiveRef = useRef<DrawingsPrimitive | null>(null);
+  const backtestPrimitiveRef = useRef<BacktestOverlayPrimitive | null>(null);
   const mountedIndicatorsRef = useRef<Map<string, MountedIndicator>>(new Map());
   const paneHeightsRef = useRef<Map<string, number>>(new Map());
   const prevViewportKeyRef = useRef<string>('');
@@ -700,6 +709,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     chartRef.current = chart;
     chart.panes()[0]?.setPreserveEmptyPane(true);
     drawingsPrimitiveRef.current = new DrawingsPrimitive();
+    backtestPrimitiveRef.current = new BacktestOverlayPrimitive();
 
     const onCrosshairMove = (param: MouseEventParams<Time>) => {
       const timeVal = typeof param.time === 'number' ? param.time : null;
@@ -777,6 +787,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
       priceSeriesRef.current = null;
       priceSeriesKindRef.current = null;
       drawingsPrimitiveRef.current = null;
+      backtestPrimitiveRef.current = null;
       chart.remove();
       chartRef.current = null;
     };
@@ -790,7 +801,32 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     }
     candlesByTimeRef.current = map;
     drawingsPrimitiveRef.current?.setCandles(candles);
+    backtestPrimitiveRef.current?.setCandles(candles);
   }, [candles]);
+
+  useEffect(() => {
+    backtestPrimitiveRef.current?.setTrades(backtestTrades);
+  }, [backtestTrades]);
+
+  useEffect(() => {
+    backtestPrimitiveRef.current?.setHighlightedTradeId(highlightedBacktestTradeId);
+  }, [highlightedBacktestTradeId]);
+
+  useEffect(() => {
+    if (!focusTradeTime || !chartRef.current || candles.length === 0) return;
+    const entry = candlesByTimeRef.current.get(focusTradeTime);
+    const centerIdx =
+      entry?.index ??
+      candles.findIndex((c) => c.time >= focusTradeTime);
+    if (centerIdx < 0) return;
+    const from = Math.max(0, centerIdx - 45);
+    const to = Math.min(candles.length + 6, centerIdx + 55);
+    try {
+      chartRef.current.timeScale().setVisibleLogicalRange({ from, to });
+    } catch {
+      // Ignore if chart not ready
+    }
+  }, [focusTradeTime, candles]);
 
   // Synchronize Normal/Log & Vertical AutoScale options without rewriting series data or time range
   useEffect(() => {
@@ -798,6 +834,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     if (!chart) return;
     const isLog = priceScaleMode === 'logarithmic';
     drawingsPrimitiveRef.current?.setIsLogarithmic(isLog);
+    backtestPrimitiveRef.current?.setIsLogarithmic(isLog);
     chart.timeScale().applyOptions({
       shiftVisibleRangeOnNewBar: autoScaleEnabled,
     });
@@ -886,6 +923,13 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
         } catch {
           // Ignore detach if already gone
         }
+        if (backtestPrimitiveRef.current) {
+          try {
+            oldSeries.detachPrimitive(backtestPrimitiveRef.current);
+          } catch {
+            // Ignore detach if already gone
+          }
+        }
         try {
           chart.removeSeries(oldSeries);
         } catch {
@@ -895,6 +939,9 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
 
       newSeries.setSeriesOrder(0);
       newSeries.attachPrimitive(primitive);
+      if (backtestPrimitiveRef.current) {
+        newSeries.attachPrimitive(backtestPrimitiveRef.current);
+      }
       priceSeriesRef.current = newSeries;
       priceSeriesKindRef.current = targetKind;
     } else {

@@ -37,12 +37,13 @@ function attachErrorMonitor(page: Page): AttachedErrorMonitor {
 }
 
 async function resetWorkspaceViaApi(request: APIRequestContext): Promise<void> {
-  const [drawingsRes, alertsRes, scriptsRes, watchlistRes, prefsRes] = await Promise.all([
+  const [drawingsRes, alertsRes, scriptsRes, watchlistRes, prefsRes, botsRes] = await Promise.all([
     request.get('/api/storage/drawings'),
     request.get('/api/storage/alerts'),
     request.get('/api/storage/user-scripts'),
     request.get('/api/storage/watchlist'),
     request.get('/api/storage/preferences'),
+    request.get('/api/bots'),
   ]);
 
   expect(drawingsRes.ok()).toBe(true);
@@ -50,17 +51,20 @@ async function resetWorkspaceViaApi(request: APIRequestContext): Promise<void> {
   expect(scriptsRes.ok()).toBe(true);
   expect(watchlistRes.ok()).toBe(true);
   expect(prefsRes.ok()).toBe(true);
+  expect(botsRes.ok()).toBe(true);
 
   const drawings = (await drawingsRes.json()) as Array<{ id: string }>;
   const alerts = (await alertsRes.json()) as Array<{ id: string }>;
   const scripts = (await scriptsRes.json()) as Array<{ id: string }>;
   const watchlist = (await watchlistRes.json()) as Array<{ id: string; symbol: string }>;
   const currentPrefs = (await prefsRes.json()) as { updatedAt?: number } | null;
+  const bots = (await botsRes.json()) as Array<{ id: string }>;
 
   await Promise.all([
     ...drawings.map((d) => request.delete(`/api/storage/drawings/${encodeURIComponent(d.id)}`)),
     ...alerts.map((a) => request.delete(`/api/storage/alerts/${encodeURIComponent(a.id)}`)),
     ...scripts.map((s) => request.delete(`/api/storage/user-scripts/${encodeURIComponent(s.id)}`)),
+    ...bots.map((b) => request.delete(`/api/bots/${encodeURIComponent(b.id)}`)),
     ...watchlist
       .filter((w) => !DEFAULT_SYMBOLS.has(w.symbol.toUpperCase()))
       .map((w) => request.delete(`/api/storage/watchlist/${encodeURIComponent(w.id)}`)),
@@ -1100,6 +1104,69 @@ test.describe('CandleTracker End-to-End Verification Suite', () => {
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
     await expect(page.getByTestId('language-toggle-btn')).toContainText('ES');
+
+    monitor.assertZeroErrors();
+  });
+
+  test('6. Bots & Backtest Simulator: crear estrategia, simular, ver operaciones en gráfico y persistir en SQLite', async ({
+    page,
+    request,
+    isMobile,
+  }) => {
+    const monitor = attachErrorMonitor(page);
+
+    await page.goto('/');
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+
+    // Open Bots & Backtest Workspace
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-bots').click();
+    } else {
+      await page.getByTestId('workspace-tab-bots').click();
+    }
+    await expect(page.getByTestId('bots-workspace')).toBeVisible();
+
+    // Configure strategy (AO_Norm+ADX 1h TP 10% / SL 10% Reverse)
+    await page.getByTestId('bot-name-input').fill('E2E Hourly Reversal');
+    await page.getByTestId('bot-timeframe-select').selectOption('1h');
+    await page.getByTestId('bot-tp-input').fill('10');
+    await page.getByTestId('bot-sl-input').fill('10');
+    await page.getByTestId('range-preset-30d').click();
+
+    await page.getByTestId('bot-save-btn').click();
+    await expect
+      .poll(async () => {
+        const res = await request.get('/api/bots');
+        const list = (await res.json()) as Array<{ name: string }>;
+        return list.some((b) => b.name === 'E2E Hourly Reversal');
+      })
+      .toBe(true);
+
+    // Run backtest in Web Worker and confirm KPI strip & trades render
+    await page.getByTestId('run-backtest-btn').click();
+    await expect(page.getByTestId('backtest-kpi-grid')).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByTestId('backtest-results-panel')).toContainText('Win Rate');
+
+    // Switch to Trades tab and overlay trades onto Chart
+    await page.getByTestId('backtest-tab-trades').click();
+    const overlayBtn = page.getByTestId('backtest-view-on-chart-btn');
+    if (await overlayBtn.isVisible()) {
+      await overlayBtn.click();
+      await expect(page.getByTestId('chart-backtest-overlay-pill')).toBeVisible();
+      await expect(page.getByTestId('chart-backtest-overlay-pill')).toContainText(
+        'E2E Hourly Reversal'
+      );
+    }
+
+    // Confirm zero horizontal overflow on mobile in Bots workspace
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-bots').click();
+      await expect(page.getByTestId('bots-workspace')).toBeVisible();
+      const overflowPx = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(overflowPx).toBeLessThanOrEqual(2);
+    }
 
     monitor.assertZeroErrors();
   });
