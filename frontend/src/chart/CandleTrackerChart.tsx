@@ -49,6 +49,7 @@ export interface CandleTrackerChartProps {
   backtestTrades?: BacktestTrade[];
   highlightedBacktestTradeId?: string | null;
   focusTradeTime?: number | null;
+  onConsumeFocusTrade?: () => void;
   pricePrecision?: number;
   onSelectDrawing: (id: string | null) => void;
   onSaveDrawing: (drawing: DrawingObject) => void;
@@ -101,6 +102,7 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
   backtestTrades = [],
   highlightedBacktestTradeId = null,
   focusTradeTime = null,
+  onConsumeFocusTrade,
   pricePrecision = 2,
   onSelectDrawing,
   onSaveDrawing,
@@ -147,6 +149,7 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
     symbol,
     timeframe,
     candles,
+    loading,
     seriesMode,
     priceScaleMode,
     autoScaleEnabled,
@@ -162,6 +165,7 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
     backtestTrades,
     highlightedBacktestTradeId,
     focusTradeTime,
+    onConsumeFocusTrade,
     pricePrecision,
     onSelectDrawing,
     onSaveDrawing,

@@ -142,6 +142,7 @@ export interface UseCandleTrackerChartOptions {
   symbol: string;
   timeframe: string;
   candles: readonly Candle[];
+  loading?: boolean;
   seriesMode: ChartSeriesMode;
   priceScaleMode: PriceScaleModeType;
   autoScaleEnabled?: boolean;
@@ -157,6 +158,7 @@ export interface UseCandleTrackerChartOptions {
   backtestTrades?: BacktestTrade[];
   highlightedBacktestTradeId?: string | null;
   focusTradeTime?: number | null;
+  onConsumeFocusTrade?: () => void;
   pricePrecision?: number;
   onSelectDrawing: (id: string | null) => void;
   onSaveDrawing: (drawing: DrawingObject) => void;
@@ -410,6 +412,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     symbol,
     timeframe,
     candles,
+    loading = false,
     seriesMode,
     priceScaleMode,
     autoScaleEnabled = false,
@@ -425,6 +428,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     backtestTrades = [],
     highlightedBacktestTradeId = null,
     focusTradeTime = null,
+    onConsumeFocusTrade,
     pricePrecision = 2,
     onSelectDrawing,
     onSaveDrawing,
@@ -439,6 +443,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
   const priceSeriesKindRef = useRef<'candlestick' | 'line' | null>(null);
   const drawingsPrimitiveRef = useRef<DrawingsPrimitive | null>(null);
   const backtestPrimitiveRef = useRef<BacktestOverlayPrimitive | null>(null);
+  const appliedFocusKeyRef = useRef<string | null>(null);
   const mountedIndicatorsRef = useRef<Map<string, MountedIndicator>>(new Map());
   const paneHeightsRef = useRef<Map<string, number>>(new Map());
   const prevViewportKeyRef = useRef<string>('');
@@ -485,6 +490,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     onDuplicateDrawing,
     onActiveToolComplete,
     onToggleChartFullscreen,
+    onConsumeFocusTrade,
   });
   latestRef.current = {
     symbol,
@@ -507,6 +513,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     onDuplicateDrawing,
     onActiveToolComplete,
     onToggleChartFullscreen,
+    onConsumeFocusTrade,
   };
 
   const [paneRects, setPaneRects] = useState<PaneOverlayRect[]>([]);
@@ -810,21 +817,49 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     backtestPrimitiveRef.current?.setHighlightedTradeId(highlightedBacktestTradeId);
   }, [highlightedBacktestTradeId]);
 
+  // One-shot navigation to a requested backtest trade timestamp (never re-locks viewport on live ticks)
   useEffect(() => {
-    if (!focusTradeTime || !chartRef.current || candles.length === 0) return;
+    if (!focusTradeTime) {
+      appliedFocusKeyRef.current = null;
+      return;
+    }
+    if (
+      loading ||
+      !chartRef.current ||
+      candles.length === 0 ||
+      pendingViewportFitRef.current
+    ) {
+      return;
+    }
+
+    const focusKey = `${symbol}:${timeframe}:${focusTradeTime}:${highlightedBacktestTradeId ?? 'all'}`;
+    if (appliedFocusKeyRef.current === focusKey) {
+      return;
+    }
+
     const entry = candlesByTimeRef.current.get(focusTradeTime);
     const centerIdx =
-      entry?.index ??
-      candles.findIndex((c) => c.time >= focusTradeTime);
+      entry?.index ?? candles.findIndex((c) => c.time >= focusTradeTime);
     if (centerIdx < 0) return;
-    const from = Math.max(0, centerIdx - 45);
-    const to = Math.min(candles.length + 6, centerIdx + 55);
-    try {
-      chartRef.current.timeScale().setVisibleLogicalRange({ from, to });
-    } catch {
-      // Ignore if chart not ready
-    }
-  }, [focusTradeTime, candles]);
+
+    const leftBars = highlightedBacktestTradeId ? 60 : 140;
+    const rightBars = highlightedBacktestTradeId ? 60 : 20;
+    const from = Math.max(0, centerIdx - leftBars);
+    const to = Math.min(candles.length + 8, centerIdx + rightBars);
+
+    const rafId = requestAnimationFrame(() => {
+      if (appliedFocusKeyRef.current === focusKey) return;
+      appliedFocusKeyRef.current = focusKey;
+      try {
+        chartRef.current?.timeScale().setVisibleLogicalRange({ from, to });
+      } catch {
+        // Ignore if chart not ready
+      }
+      latestRef.current.onConsumeFocusTrade?.();
+    });
+
+    return () => cancelAnimationFrame(rafId);
+  }, [focusTradeTime, highlightedBacktestTradeId, symbol, timeframe, loading, candles]);
 
   // Synchronize Normal/Log & Vertical AutoScale options without rewriting series data or time range
   useEffect(() => {

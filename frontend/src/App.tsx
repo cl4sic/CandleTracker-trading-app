@@ -1552,8 +1552,25 @@ export function App(): React.ReactElement {
                 ? backtestOverlay.trades
                 : []
             }
-            highlightedBacktestTradeId={backtestOverlay?.highlightedTradeId ?? null}
-            focusTradeTime={backtestOverlay?.focusTime ?? null}
+            highlightedBacktestTradeId={
+              backtestOverlay &&
+              backtestOverlay.symbol.toUpperCase() === activeAsset.symbol.toUpperCase() &&
+              backtestOverlay.timeframe === preferences.timeframe
+                ? backtestOverlay.highlightedTradeId
+                : null
+            }
+            focusTradeTime={
+              backtestOverlay &&
+              backtestOverlay.symbol.toUpperCase() === activeAsset.symbol.toUpperCase() &&
+              backtestOverlay.timeframe === preferences.timeframe
+                ? backtestOverlay.focusTime
+                : null
+            }
+            onConsumeFocusTrade={() =>
+              setBacktestOverlay((prev) =>
+                prev && prev.focusTime !== null ? { ...prev, focusTime: null } : prev
+              )
+            }
             pricePrecision={activeAsset.pricePrecision ?? 2}
             onSelectDrawing={setSelectedDrawingId}
             onSaveDrawing={handleSaveDrawing}
