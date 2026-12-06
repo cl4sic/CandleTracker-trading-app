@@ -15,7 +15,7 @@ import {
   type UserScript,
   type WatchlistItem,
   type WorkspaceSnapshot,
-} from '@aries/shared';
+} from '@candletracker/shared';
 
 export interface SqliteStoreOptions {
   dbPath?: string;
@@ -58,7 +58,6 @@ export class SqliteStore {
     const rawPath =
       options.dbPath ??
       process.env.CANDLETRACKER_DB_PATH ??
-      process.env.ARIES_DB_PATH ??
       path.resolve(process.cwd(), 'data/candletracker.sqlite');
 
     if (rawPath === ':memory:') {
@@ -69,9 +68,9 @@ export class SqliteStore {
       if (
         !options.dbPath &&
         !process.env.CANDLETRACKER_DB_PATH &&
-        !process.env.ARIES_DB_PATH &&
         !fs.existsSync(this.dbPath)
       ) {
+        // Silent one-time migration fallback for pre-rebrand databases
         const legacyPath = path.resolve(path.dirname(this.dbPath), 'aries.sqlite');
         if (fs.existsSync(legacyPath)) {
           fs.copyFileSync(legacyPath, this.dbPath);
@@ -210,7 +209,7 @@ export class SqliteStore {
   }
 
   private ensurePersonalScriptsFromDisk(explicitPath?: string): void {
-    if (!explicitPath && process.env.ARIES_DISABLE_PERSONAL_SEED === '1') {
+    if (!explicitPath && process.env.CANDLETRACKER_DISABLE_PERSONAL_SEED === '1') {
       return;
     }
 

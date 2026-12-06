@@ -26,7 +26,7 @@ import {
   type WhitespaceData,
 } from 'lightweight-charts';
 import {
-  ARIES_THEME,
+  CANDLETRACKER_THEME,
   heikinAshi,
   type Candle,
   type CandleColorOverride,
@@ -42,7 +42,7 @@ import {
   type MarkerSignal,
   type PlotSeriesOutput,
   type PriceScaleModeType,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import {
   resolveXToTime,
   screenPointToAnchor,
@@ -134,7 +134,7 @@ interface MountedIndicator {
   layoutSignature: string;
 }
 
-export interface UseAriesChartOptions {
+export interface UseCandleTrackerChartOptions {
   containerRef: React.RefObject<HTMLDivElement | null>;
   symbol: string;
   timeframe: string;
@@ -380,7 +380,7 @@ function syncPanePriceScales(
       mode: PriceScaleMode.Normal,
       autoScale: leftAuto,
       visible: anyPaneUsesLeft,
-      borderColor: ARIES_THEME.border,
+      borderColor: CANDLETRACKER_THEME.border,
     });
   }
 
@@ -390,7 +390,7 @@ function syncPanePriceScales(
     mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
     autoScale: pane0LeftAuto,
     visible: anyPaneUsesLeft,
-    borderColor: ARIES_THEME.border,
+    borderColor: CANDLETRACKER_THEME.border,
   });
   chart.priceScale('right', 0).applyOptions({
     mode: isLog ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
@@ -398,7 +398,7 @@ function syncPanePriceScales(
   });
 }
 
-export function useAriesChart(options: UseAriesChartOptions) {
+export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
   const {
     containerRef,
     symbol,
@@ -641,16 +641,16 @@ export function useAriesChart(options: UseAriesChartOptions) {
     const chart = createChart(container, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: ARIES_THEME.bgPrimary },
-        textColor: ARIES_THEME.textSecondary,
+        background: { type: ColorType.Solid, color: CANDLETRACKER_THEME.bgPrimary },
+        textColor: CANDLETRACKER_THEME.textSecondary,
         fontSize: 11,
         fontFamily:
           'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
         attributionLogo: false,
         panes: {
           enableResize: true,
-          separatorColor: ARIES_THEME.border,
-          separatorHoverColor: ARIES_THEME.accent,
+          separatorColor: CANDLETRACKER_THEME.border,
+          separatorHoverColor: CANDLETRACKER_THEME.accent,
         },
       },
       grid: {
@@ -663,27 +663,27 @@ export function useAriesChart(options: UseAriesChartOptions) {
           color: '#6E7681',
           width: 1,
           style: LineStyle.Dashed,
-          labelBackgroundColor: ARIES_THEME.bgElevated,
+          labelBackgroundColor: CANDLETRACKER_THEME.bgElevated,
         },
         horzLine: {
           color: '#6E7681',
           width: 1,
           style: LineStyle.Dashed,
-          labelBackgroundColor: ARIES_THEME.bgElevated,
+          labelBackgroundColor: CANDLETRACKER_THEME.bgElevated,
         },
       },
       rightPriceScale: {
-        borderColor: ARIES_THEME.border,
+        borderColor: CANDLETRACKER_THEME.border,
         scaleMargins: { top: 0.1, bottom: 0.1 },
         autoScale: latestRef.current.autoScaleEnabled,
       },
       leftPriceScale: {
-        borderColor: ARIES_THEME.border,
+        borderColor: CANDLETRACKER_THEME.border,
         autoScale: latestRef.current.autoScaleEnabled,
         visible: false,
       },
       timeScale: {
-        borderColor: ARIES_THEME.border,
+        borderColor: CANDLETRACKER_THEME.border,
         timeVisible: true,
         secondsVisible: false,
         rightOffset: 8,
@@ -853,7 +853,7 @@ export function useAriesChart(options: UseAriesChartOptions) {
           ? chart.addSeries(
               LineSeries,
               {
-                color: ARIES_THEME.accent,
+                color: CANDLETRACKER_THEME.accent,
                 lineWidth: 2,
                 priceFormat: { type: 'price', precision: pricePrecision, minMove },
                 lastValueVisible: true,
@@ -864,14 +864,14 @@ export function useAriesChart(options: UseAriesChartOptions) {
           : chart.addSeries(
               CandlestickSeries,
               {
-                upColor: ARIES_THEME.bullish,
-                downColor: ARIES_THEME.bearish,
+                upColor: CANDLETRACKER_THEME.bullish,
+                downColor: CANDLETRACKER_THEME.bearish,
                 borderVisible: true,
-                borderUpColor: ARIES_THEME.bullish,
-                borderDownColor: ARIES_THEME.bearish,
+                borderUpColor: CANDLETRACKER_THEME.bullish,
+                borderDownColor: CANDLETRACKER_THEME.bearish,
                 wickVisible: true,
-                wickUpColor: ARIES_THEME.bullishAlt,
-                wickDownColor: ARIES_THEME.bearishAlt,
+                wickUpColor: CANDLETRACKER_THEME.bullishAlt,
+                wickDownColor: CANDLETRACKER_THEME.bearishAlt,
                 priceFormat: { type: 'price', precision: pricePrecision, minMove },
               },
               0

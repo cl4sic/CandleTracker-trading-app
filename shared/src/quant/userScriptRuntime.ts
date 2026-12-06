@@ -758,7 +758,7 @@ export function createDefaultUserScriptTemplate(
   return {
     id,
     name: 'EMA Cross (Custom)',
-    description: 'Sample custom TypeScript indicator using Aries Quant primitives.',
+    description: 'Sample custom TypeScript indicator using CandleTracker Quant primitives.',
     pane: 'overlay',
     code,
     inputs,

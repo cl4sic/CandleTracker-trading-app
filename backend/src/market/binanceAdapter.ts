@@ -6,7 +6,7 @@ import {
   type RawCandleInput,
   type SymbolSearchResult,
   type Timeframe,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { MarketUpstreamError, isAbortOrTimeoutError } from './errors.js';
 import { EXCHANGE_INFO_CACHE_TTL_MS, MarketCache } from './marketCache.js';
 

@@ -6,7 +6,7 @@ import {
   type IndicatorResult,
   type UserScript,
   type UserScriptError,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import type { QuantWorkerRequest, QuantWorkerResponse } from './quant.worker';
 
 export class QuantCancelledError extends Error {

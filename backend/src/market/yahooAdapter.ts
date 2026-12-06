@@ -8,7 +8,7 @@ import {
   type RawCandleInput,
   type SymbolSearchResult,
   type Timeframe,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { MarketUpstreamError, isAbortOrTimeoutError } from './errors.js';
 
 export const YAHOO_HOSTS = [
@@ -183,7 +183,7 @@ export class YahooAdapter {
           method: 'GET',
           headers: {
             Accept: 'application/json',
-            'User-Agent': 'Mozilla/5.0 (compatible; AriesTerminal/1.0)',
+            'User-Agent': 'Mozilla/5.0 (compatible; CandleTrackerTerminal/1.0)',
           },
           signal: controller.signal,
         });

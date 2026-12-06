@@ -6,7 +6,7 @@ import {
   type IndicatorResult,
   type UserScript,
   type UserScriptError,
-} from '@aries/shared';
+} from '@candletracker/shared';
 
 export type QuantWorkerRequest =
   | {

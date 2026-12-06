@@ -1,5 +1,5 @@
 {
-  "name": "@aries/backend",
+  "name": "@candletracker/backend",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
     "test:live": "RUN_LIVE_TESTS=1 vitest run test/market.live.integration.test.ts"
   },
   "dependencies": {
-    "@aries/shared": "workspace:*",
+    "@candletracker/shared": "workspace:*",
     "@fastify/cors": "^11.0.0",
     "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.0.0",

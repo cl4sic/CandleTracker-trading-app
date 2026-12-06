@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect } from 'react';
-import type { AppLanguage } from '@aries/shared';
+import type { AppLanguage } from '@candletracker/shared';
 
 export interface Translations {
   // Header & Modes

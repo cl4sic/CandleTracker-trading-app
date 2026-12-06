@@ -5,7 +5,7 @@ import {
   type Candle,
   type MarketCandlesResponse,
   type Timeframe,
-} from '@aries/shared';
+} from '@candletracker/shared';
 
 export const BINANCE_WS_ENDPOINTS = [
   'wss://stream.binance.com:9443/ws',

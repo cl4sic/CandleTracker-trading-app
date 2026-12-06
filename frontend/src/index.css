@@ -2,13 +2,13 @@
 
 :root {
   color-scheme: dark;
-  --aries-bg-primary: #0b0e14;
-  --aries-bg-surface: #131722;
-  --aries-bg-elevated: #1e222d;
-  --aries-border: #2a2e39;
-  --aries-text-primary: #e6edf3;
-  --aries-text-secondary: #8b949e;
-  --aries-accent: #2962ff;
+  --ct-bg-primary: #0b0e14;
+  --ct-bg-surface: #131722;
+  --ct-bg-elevated: #1e222d;
+  --ct-border: #2a2e39;
+  --ct-text-primary: #e6edf3;
+  --ct-text-secondary: #8b949e;
+  --ct-accent: #2962ff;
 }
 
 html,
@@ -16,8 +16,8 @@ body,
 #root {
   height: 100%;
   min-height: 100%;
-  background-color: var(--aries-bg-primary);
-  color: var(--aries-text-primary);
+  background-color: var(--ct-bg-primary);
+  color: var(--ct-text-primary);
   overflow-x: hidden;
 }
 

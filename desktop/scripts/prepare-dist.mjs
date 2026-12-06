@@ -11,14 +11,14 @@ const outDir = path.join(desktopDir, 'dist');
 const frontendDistSrc = path.join(repoRoot, 'frontend', 'dist');
 if (!fs.existsSync(path.join(frontendDistSrc, 'index.html'))) {
   throw new Error(
-    `Frontend build output not found at ${frontendDistSrc}. Run "pnpm --filter @aries/frontend build" first.`
+    `Frontend build output not found at ${frontendDistSrc}. Run "pnpm --filter @candletracker/frontend build" first.`
   );
 }
 
 fs.rmSync(outDir, { recursive: true, force: true });
 fs.mkdirSync(outDir, { recursive: true });
 
-// Bundle Electron main + embedded Fastify backend + @aries/shared into a single CJS entrypoint.
+// Bundle Electron main + embedded Fastify backend + @candletracker/shared into a single CJS entrypoint.
 // Using bundle + external['electron', 'node:*'] avoids pnpm workspace symlink issues in electron-builder.
 await build({
   entryPoints: [path.join(desktopDir, 'src', 'main.ts')],

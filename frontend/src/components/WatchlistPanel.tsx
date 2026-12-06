@@ -1,6 +1,6 @@
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
-import type { WatchlistItem } from '@aries/shared';
+import type { WatchlistItem } from '@candletracker/shared';
 import { useI18n } from '../i18n/I18nContext';
 
 export interface WatchlistQuote {

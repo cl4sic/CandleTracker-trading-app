@@ -95,5 +95,3 @@ export const CandleTrackerLogo: React.FC<CandleTrackerLogoProps> = ({
     </svg>
   );
 };
-
-export const AriesLogo = CandleTrackerLogo;

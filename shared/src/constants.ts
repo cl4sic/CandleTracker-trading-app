@@ -2,8 +2,6 @@ import type { Asset, ChartPreferences, Timeframe, WatchlistItem } from './types.
 
 export const CANDLETRACKER_APP_NAME = 'CandleTracker';
 export const CANDLETRACKER_APP_TITLE = 'CandleTracker — Market & Quant Terminal';
-export const ARIES_APP_NAME = CANDLETRACKER_APP_NAME;
-export const ARIES_APP_TITLE = CANDLETRACKER_APP_TITLE;
 export const WORKSPACE_SNAPSHOT_VERSION = 1;
 
 export const SUPPORTED_TIMEFRAMES: readonly Timeframe[] = [
@@ -65,7 +63,7 @@ export const DEFAULT_WATCHLIST_ASSETS: readonly Asset[] = [
   },
 ] as const;
 
-export const ARIES_THEME = {
+export const CANDLETRACKER_THEME = {
   bgPrimary: '#0B0E14',
   bgSurface: '#131722',
   bgElevated: '#1E222D',

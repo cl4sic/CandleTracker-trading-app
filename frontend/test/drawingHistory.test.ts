@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DrawingObject } from '@aries/shared';
+import type { DrawingObject } from '@candletracker/shared';
 import { DrawingHistoryManager } from '../src/utils/drawingHistory';
 
 function makeTrend(id: string, symbol = 'BTCUSDT', p1 = 50000): DrawingObject {

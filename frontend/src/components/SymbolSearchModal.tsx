@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Plus, Search, X } from 'lucide-react';
-import type { SymbolSearchResult, WatchlistItem } from '@aries/shared';
+import type { SymbolSearchResult, WatchlistItem } from '@candletracker/shared';
 import {
   createDebouncedSymbolSearch,
   defaultMarketDataClient,

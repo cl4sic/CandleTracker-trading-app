@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DrawingObject, SyncResponse } from '@aries/shared';
+import type { DrawingObject, SyncResponse } from '@candletracker/shared';
 import { IndexedDbStore } from '../src/storage/indexedDbStore';
 import { SyncClient } from '../src/storage/syncClient';
 

@@ -60,7 +60,7 @@ jobs:
       - name: Package Installers (${{ matrix.platform }})
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: pnpm --filter @aries/desktop exec electron-builder ${{ matrix.flag }} --publish never
+        run: pnpm --filter @candletracker/desktop exec electron-builder ${{ matrix.flag }} --publish never
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v7

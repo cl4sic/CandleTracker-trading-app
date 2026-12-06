@@ -1,5 +1,5 @@
 /**
- * Canonical domain contracts shared across Aries (@aries/shared, @aries/backend, @aries/frontend).
+ * Canonical domain contracts shared across CandleTracker (@candletracker/shared, @candletracker/backend, @candletracker/frontend).
  */
 
 export type Timeframe = '15m' | '1h' | '4h' | '1D' | '1W' | '2W' | '1M';
@@ -20,7 +20,7 @@ export type AssetCategory = 'crypto' | 'commodity' | 'index' | 'stock' | 'forex'
 export type MarketProvider = 'binance' | 'yahoo';
 
 export interface Asset {
-  /** Canonical symbol inside Aries (e.g. BTCUSDT, GOLD, USOIL, SP500). */
+  /** Canonical symbol inside CandleTracker (e.g. BTCUSDT, GOLD, USOIL, SP500). */
   symbol: string;
   displayName: string;
   provider: MarketProvider;

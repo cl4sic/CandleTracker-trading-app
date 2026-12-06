@@ -1,4 +1,4 @@
-import type { DrawingObject } from '@aries/shared';
+import type { DrawingObject } from '@candletracker/shared';
 
 export const MAX_DRAWING_HISTORY = 50;
 

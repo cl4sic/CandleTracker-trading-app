@@ -191,7 +191,7 @@ importers:
 
   backend:
     dependencies:
-      '@aries/shared':
+      '@candletracker/shared':
         specifier: workspace:*
         version: link:../shared
       '@fastify/cors':
@@ -222,10 +222,10 @@ importers:
 
   desktop:
     dependencies:
-      '@aries/backend':
+      '@candletracker/backend':
         specifier: workspace:*
         version: link:../backend
-      '@aries/shared':
+      '@candletracker/shared':
         specifier: workspace:*
         version: link:../shared
     devDependencies:
@@ -247,7 +247,7 @@ importers:
 
   frontend:
     dependencies:
-      '@aries/shared':
+      '@candletracker/shared':
         specifier: workspace:*
         version: link:../shared
       lightweight-charts:

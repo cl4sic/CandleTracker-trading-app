@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { app, BrowserWindow, Menu, shell, type MenuItemConstructorOptions } from 'electron';
-import { buildServer, type AriesServerInstance } from '../../backend/src/server.js';
+import { buildServer, type CandleTrackerServerInstance } from '../../backend/src/server.js';
 
 const IS_SMOKE_TEST = process.env.CANDLETRACKER_DESKTOP_SMOKE === '1';
 
 let mainWindow: BrowserWindow | null = null;
-let backendServer: AriesServerInstance | null = null;
+let backendServer: CandleTrackerServerInstance | null = null;
 let isQuitting = false;
 
 function resolveFrontendDistDir(): string {
@@ -139,7 +139,7 @@ function buildAppMenu(): void {
         {
           label: 'CandleTracker on GitHub',
           click: () => {
-            void shell.openExternal('https://github.com/cl4sic/Aries-trading-app');
+            void shell.openExternal('https://github.com/cl4sic/CandleTracker-trading-app');
           },
         },
       ],

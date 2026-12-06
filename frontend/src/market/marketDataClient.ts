@@ -8,7 +8,7 @@ import {
   type MarketWsServerMessage,
   type SymbolSearchResult,
   type Timeframe,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import {
   BinanceWsClient,
   computeReconnectDelayMs,

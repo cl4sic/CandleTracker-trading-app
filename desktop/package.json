@@ -1,10 +1,10 @@
 {
-  "name": "@aries/desktop",
+  "name": "@candletracker/desktop",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "description": "CandleTracker Desktop Application (Electron + Embedded Fastify & SQLite)",
-  "homepage": "https://github.com/cl4sic/Aries-trading-app",
+  "homepage": "https://github.com/cl4sic/CandleTracker-trading-app",
   "author": {
     "name": "cl4sic",
     "email": "noreply@candletracker.app"
@@ -21,8 +21,8 @@
     "dist:mac": "pnpm run build && electron-builder --mac --publish never"
   },
   "dependencies": {
-    "@aries/backend": "workspace:*",
-    "@aries/shared": "workspace:*"
+    "@candletracker/backend": "workspace:*",
+    "@candletracker/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",

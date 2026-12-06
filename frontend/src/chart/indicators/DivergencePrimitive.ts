@@ -10,7 +10,7 @@ import type {
   SeriesType,
   Time,
 } from 'lightweight-charts';
-import type { Candle, DivergenceSegment } from '@aries/shared';
+import type { Candle, DivergenceSegment } from '@candletracker/shared';
 
 type CanvasRenderingTarget2D = Parameters<IPrimitivePaneRenderer['draw']>[0];
 import { resolveTimeToX, type ChartProjection } from '../drawings/drawingGeometry';

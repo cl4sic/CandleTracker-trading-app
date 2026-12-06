@@ -8,11 +8,11 @@
     <a href="README.md">🇺🇸 English</a> &nbsp;·&nbsp; <a href="README.es.md"><strong>🇪🇸 Español</strong></a>
   </p>
   <p>
-    <a href="https://github.com/cl4sic/Aries-trading-app/actions/workflows/ci.yml">
-      <img src="https://github.com/cl4sic/Aries-trading-app/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+    <a href="https://github.com/cl4sic/CandleTracker-trading-app/actions/workflows/ci.yml">
+      <img src="https://github.com/cl4sic/CandleTracker-trading-app/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
     </a>
-    <a href="https://github.com/cl4sic/Aries-trading-app/releases/latest">
-      <img src="https://img.shields.io/github/v/release/cl4sic/Aries-trading-app?display_name=tag&color=2962FF&style=flat-square" alt="Latest Release" />
+    <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest">
+      <img src="https://img.shields.io/github/v/release/cl4sic/CandleTracker-trading-app?display_name=tag&color=2962FF&style=flat-square" alt="Latest Release" />
     </a>
     <img src="https://img.shields.io/badge/Releases_Desktop-Windows%20%7C%20Linux%20%7C%20macOS-26A69A?style=flat-square" alt="Releases Desktop" />
     <img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron" />
@@ -55,7 +55,7 @@
 
 Los instaladores autocontenidos para escritorio se compilan y publican automáticamente mediante GitHub Actions con cada nuevo tag:
 
-👉 **[Descargar la última versión en GitHub Releases](https://github.com/cl4sic/Aries-trading-app/releases/latest)**
+👉 **[Descargar la última versión en GitHub Releases](https://github.com/cl4sic/CandleTracker-trading-app/releases/latest)**
 
 | Sistema Desktop | Formatos | Ruta local `userData` | Notas |
 | :--- | :--- | :--- | :--- |
@@ -125,7 +125,7 @@ El repositorio público y los binarios publicados en GitHub Releases incluyen **
 
 ```bash
 # 1. Clonar repositorio
-git clone https://github.com/cl4sic/Aries-trading-app.git candletracker
+git clone https://github.com/cl4sic/CandleTracker-trading-app.git candletracker
 cd candletracker
 
 # 2. Instalar dependencias del monorepo

@@ -15,7 +15,7 @@ import {
   type AlertTriggerEvent,
   type IndicatorDefinition,
   type Timeframe,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { useI18n } from '../i18n/I18nContext';
 
 export interface AlertsModalProps {

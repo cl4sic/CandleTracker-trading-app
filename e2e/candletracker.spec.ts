@@ -121,7 +121,7 @@ async function waitForChartDataLoaded(
     .poll(
       async () =>
         page.evaluate(() => {
-          const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
+          const host = document.querySelector('[data-testid="candletracker-chart-canvas-host"]');
           if (!host) return 0;
           const canvases = Array.from(host.querySelectorAll('canvas'));
           const primary = canvases[0];
@@ -187,10 +187,10 @@ function parseNumericAfterLabel(text: string, label: string): number {
 }
 
 async function captureChartScreenshot(page: Page): Promise<Buffer> {
-  return page.getByTestId('aries-chart-canvas-host').screenshot();
+  return page.getByTestId('candletracker-chart-canvas-host').screenshot();
 }
 
-test.describe('Aries End-to-End Verification Suite', () => {
+test.describe('CandleTracker End-to-End Verification Suite', () => {
   test.beforeEach(async ({ request }) => {
     await resetWorkspaceViaApi(request);
   });
@@ -361,7 +361,7 @@ test.describe('Aries End-to-End Verification Suite', () => {
 
     // Verify DOM/canvas contains multiple panes (Price + AO_Norm+ADX + RSI)
     const paneCanvasCount = await page.evaluate(() => {
-      const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
+      const host = document.querySelector('[data-testid="candletracker-chart-canvas-host"]');
       return host ? host.querySelectorAll('canvas').length : 0;
     });
     expect(paneCanvasCount).toBeGreaterThanOrEqual(3);
@@ -480,8 +480,8 @@ test.describe('Aries End-to-End Verification Suite', () => {
 
     if (!isMobile) {
       // Double-click indicator pane (Pane 1) -> maximize to fullscreen, double-click again -> restore
-      const wrapper = page.getByTestId('aries-chart-wrapper');
-      const hostBox = await page.getByTestId('aries-chart-canvas-host').boundingBox();
+      const wrapper = page.getByTestId('candletracker-chart-wrapper');
+      const hostBox = await page.getByTestId('candletracker-chart-canvas-host').boundingBox();
       expect(hostBox).not.toBeNull();
       const pane1CenterX = Math.round(hostBox!.x + hostBox!.width * 0.5);
       const pane1CenterY = Math.round(hostBox!.y + hostBox!.height - 100);
@@ -530,7 +530,7 @@ test.describe('Aries End-to-End Verification Suite', () => {
     });
 
     // Draw trendline on Pane 0 canvas with real pointer/touch clicks near vertical middle
-    const canvasHost = page.getByTestId('aries-chart-canvas-host');
+    const canvasHost = page.getByTestId('candletracker-chart-canvas-host');
     const box = await canvasHost.boundingBox();
     expect(box).not.toBeNull();
 
@@ -720,7 +720,7 @@ test.describe('Aries End-to-End Verification Suite', () => {
     const approxMidY = Math.round((p1.y + p2.y) / 2);
     const detectedMidY = await page.evaluate(
       ({ targetClientX, targetApproxY }: { targetClientX: number; targetApproxY: number }) => {
-        const host = document.querySelector('[data-testid="aries-chart-canvas-host"]');
+        const host = document.querySelector('[data-testid="candletracker-chart-canvas-host"]');
         if (!host) return null;
         const canvases = Array.from(host.querySelectorAll('canvas'));
         const candidateCenters: number[] = [];
@@ -817,7 +817,7 @@ test.describe('Aries End-to-End Verification Suite', () => {
     monitor.assertZeroErrors();
   });
 
-  test('5. Branding Aries, PWA, responsividad móvil, flujo de alertas y scripts propios TypeScript', async ({
+  test('5. Branding CandleTracker, PWA, responsividad móvil, flujo de alertas y scripts propios TypeScript', async ({
     page,
     request,
     isMobile,

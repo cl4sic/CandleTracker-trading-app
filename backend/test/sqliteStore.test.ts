@@ -9,14 +9,14 @@ import type {
   DrawingObject,
   UserScript,
   WatchlistItem,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { SqliteStore } from '../src/storage/sqliteStore.js';
 import { buildServer } from '../src/server.js';
 
 const tempDirs: string[] = [];
 
-function createTempDbPath(filename = 'nested/aries.sqlite'): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aries-backend-test-'));
+function createTempDbPath(filename = 'nested/candletracker.sqlite'): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'candletracker-backend-test-'));
   tempDirs.push(dir);
   return path.join(dir, filename);
 }
@@ -32,7 +32,7 @@ afterEach(() => {
 
 describe('SqliteStore & LWW Sync', () => {
   it('creates missing parent directories, seeds defaults, and persists across restarts', () => {
-    const dbPath = createTempDbPath('deep/dir/aries.sqlite');
+    const dbPath = createTempDbPath('deep/dir/candletracker.sqlite');
     const store1 = new SqliteStore({ dbPath });
 
     expect(store1.isReady()).toBe(true);
@@ -296,7 +296,7 @@ describe('Fastify API Routes (/api/health & /api/storage)', () => {
   });
 
   it('optionally seeds personal scripts from disk without overwriting user deletions', () => {
-    const dbPath = createTempDbPath('aries.sqlite');
+    const dbPath = createTempDbPath('candletracker.sqlite');
     const personalPath = path.join(path.dirname(dbPath), 'personal-scripts.json');
     fs.writeFileSync(
       personalPath,

@@ -3,7 +3,7 @@ import type {
   DrawingAnchor,
   DrawingLineStyle,
   DrawingObject,
-} from '@aries/shared';
+} from '@candletracker/shared';
 
 export interface ScreenPoint {
   x: number;

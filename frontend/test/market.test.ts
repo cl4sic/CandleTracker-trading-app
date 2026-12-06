@@ -3,7 +3,7 @@ import {
   TWO_WEEKS_SEC,
   type Candle,
   type MarketWsServerMessage,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import {
   BinanceWsClient,
   computeReconnectDelayMs,

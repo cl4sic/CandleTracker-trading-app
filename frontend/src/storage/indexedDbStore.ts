@@ -9,7 +9,7 @@ import {
   type UserScript,
   type WatchlistItem,
   type WorkspaceSnapshot,
-} from '@aries/shared';
+} from '@candletracker/shared';
 
 export type StoreName =
   | 'drawings'

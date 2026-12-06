@@ -1,23 +1,23 @@
-# Especificación Técnica y de Producto — Aries (`docs/SPEC.md`)
+# Especificación Técnica y de Producto — CandleTracker (`docs/SPEC.md`)
 
 > Documento de especificaciones cerrado tras `/grill-me`. Sirve como fuente de verdad única para la ejecución secuencial de `/run-workflow` (Fases 1–5).
 
 ---
 
-## 1. Identidad, Branding y PWA de **Aries**
-- **Nombre oficial**: **Aries**
-- **Título de la aplicación**: `Aries — Market & Quant Terminal`
+## 1. Identidad, Branding y PWA de **CandleTracker**
+- **Nombre oficial**: **CandleTracker**
+- **Título de la aplicación**: `CandleTracker — Market & Quant Terminal`
 - **Branding minimalista**:
-  - Logo vectorial SVG geométrico minimalista de **Aries** (cuernos estilizados simétricos de trazo limpio).
+  - Logo vectorial SVG minimalista de **CandleTracker** (velas minimalistas + línea de tendencia y retícula).
   - Assets obligatorios en `/frontend/public/`:
     - `favicon.svg`
-    - `icons/aries-192.png`
-    - `icons/aries-512.png`
-    - `icons/aries-maskable-512.png`
+    - `icons/candletracker-192.png`
+    - `icons/candletracker-512.png`
+    - `icons/candletracker-maskable-512.png`
     - `icons/apple-touch-icon.png`
 - **Configuración PWA (`manifest.json`)**:
-  - `name`: `"Aries"`
-  - `short_name`: `"Aries"`
+  - `name`: `"CandleTracker"`
+  - `short_name`: `"CandleTracker"`
   - `description`: `"Terminal financiera profesional y motor cuantitativo de indicadores."`
   - `start_url`: `"/"`
   - `display`: `"standalone"`
@@ -84,13 +84,13 @@
 - **Alertas**:
   - Condiciones soportadas: cruces de precio y señales de `ML RSI + Div [BackQuant]` (`signalLong`, `signalShort`, `DIV+`, `DIV-`) y `AO_Norm+ADX` (`changeToGreen`, `changeToRed`, `ao_crossUp`, `ao_crossDown`).
   - Canales: notificaciones **visuales in-app** (toast + centro/historial de alertas) + **aviso sonoro** Web Audio configurable (silenciable).
-  - Evaluación dual: tiempo real en Frontend mientras **Aries** está abierta + worker ligero en Backend para vigilar alertas activas en segundo plano (registrando eventos disparados en SQLite y preparado para webhook opcional Telegram/Discord).
+  - Evaluación dual: tiempo real en Frontend mientras **CandleTracker** está abierta + worker ligero en Backend para vigilar alertas activas en segundo plano (registrando eventos disparados en SQLite y preparado para webhook opcional Telegram/Discord).
 
 ---
 
 ## 5. UX/UI Desktop & Móvil PWA y Herramientas de Dibujo
 - **Layout Desktop (`>= 1024px`, validado en `1440x900`)**:
-  - **Barra superior compacta**: logo **Aries**, buscador dinámico de símbolos, selector de temporalidades (`15m`..`1M`), tipo de serie (`Velas Japonesas` / `Heikin Ashi` / `Línea`), toggle de escala **`Normal` / `Log`**, gestor de indicadores, centro de alertas, editor de scripts y export/import JSON.
+  - **Barra superior compacta**: logo **CandleTracker**, buscador dinámico de símbolos, selector de temporalidades (`15m`..`1M`), tipo de serie (`Velas Japonesas` / `Heikin Ashi` / `Línea`), toggle de escala **`Normal` / `Log`**, gestor de indicadores, centro de alertas, editor de scripts y export/import JSON.
   - **Barra vertical izquierda**: selector de puntero/crosshair, herramientas de dibujo v1, **Imán OHLC**, ocultar/mostrar dibujos y borrar seleccionados.
   - **Watchlist lateral derecha colapsable**: **abierta por defecto** en desktop, mostrando los activos configurados (`BTCUSDT`, `GOLD`, `USOIL`, `SP500` + añadidos), último precio/variación y botón rápido de búsqueda/añadir.
 - **Layout Móvil PWA (`390x844`)**:
@@ -120,14 +120,14 @@
   `sma`, `ema`, `wma`, `rma`, `hma`, `dema`, `tema`, `t3`, `alma`, `linreg`, `rsi`, `tr`, `adx`, `ao`, `pivothigh`, `pivotlow`, `crossover`, `crossunder`, `na`/`nz`, `hl2`, `heikinAshi`.
 - **Indicadores estándar**: `RSI`, `AO`, `ADX`.
 - **Migración fiel 1 — `ML RSI + Div [BackQuant]`**:
-  - Fuente exacta: [ml_rsi_backquant.pine](file:///home/cl4sic/Documents/Git/Aries-trading-app/docs/pinescript_sources/ml_rsi_backquant.pine).
+  - Scripts personales/privados: almacenados localmente fuera de Git en `personal/` (ignorado por `.gitignore`) y en la carpeta `userData` de la app de escritorio.
   - Parámetros editables completos: `src`, `rsiLength=27`, `smooth=true`, `maType="ALMA"` (10 opciones: `SMA`, `Hull`, `Ema`, `Wma`, `Dema`, `RMA`, `LINREG`, `TEMA`, `ALMA`, `T3`), `smoothP=4`, `sig=1`, `minThresh=10`, `maxThresh=90`, `step=5`, `perfAlpha=10`, `maxIter=1000`, `maxData=3000`, `showthres=true`, `paintCandles=false`, `showShapes=true`, `linew=3`, colores, `showDiv=true`, `lbL=5`, `lbR=5`, `rangeMin=5`, `rangeMax=60`.
   - **K-Means en Web Worker (barra a barra sin lookahead)**:
     - Inicialización de 3 centroides por percentiles lineales 25, 50 y 75 sobre la ventana de hasta `maxData` (3.000) valores RSI válidos.
     - Implementación limpia sobre 3 clusters `[0, 1, 2]` (evitando únicamente el patrón sintáctico `array.new_float(3)+push` que dejaría `na` en los 3 primeros índices, para garantizar que `long_S`, `short_S` y las señales Long/Short se comporten exactamente como está diseñado) y optimización algorítmica equivalente (búsqueda binaria sobre array ordenado + sumas prefijas en 1D, convergencia `1e-9`) para ejecutar 3.000 velas en **`< 150ms`**.
   - **Divergencias no repintantes**: Confirmadas en `i`, ubicadas en `i - lbR`, validando `rangeMin <= plBars/phBars <= rangeMax`, trazando segmentos y etiquetas `DIV+` / `DIV-` sobre el panel del oscilador.
 - **Migración fiel 2 — `AO_Norm+ADX`**:
-  - Fuente exacta: [ao_norm_adx.pine](file:///home/cl4sic/Documents/Git/Aries-trading-app/docs/pinescript_sources/ao_norm_adx.pine).
+  - Fuente exacta: [ao_norm_adx.pine](pinescript_sources/ao_norm_adx.pine).
   - Parámetros editables: `adxlen=14`, `dilen=14`, `adx_multi=2.0`, `lookback=200`.
   - `ao_raw = sma(hl2, 5) - sma(hl2, 34)`, `max_ao = max_ao_raw[1]` (excluyendo la barra actual `i`, protegido ante `na`/`0`), `ao_norm = (ao_raw / max_ao) * 75`, barras `#009688` / `#F44336`.
   - Trazado de `adx_visual = sig * adx_multi` + exposición explícita de `sig` (`ADX (Valor Real)`) en leyenda/ventana de datos + marcadores circulares `aqua` (`ao_crossUp`) y `yellow` (`ao_crossDown`) sobre `adx_visual`.
@@ -138,7 +138,7 @@
 ---
 
 ## 7. Criterios de Aceptación Verificables (Quality Gates 1–5)
-1. **Quality Gate 1 (Arquitectura y Branding)**: `npm run typecheck` en verde; arranque limpio de frontend y backend; `<title>`, `manifest.json`, `favicon.svg` e iconos PWA de **Aries** verificables por HTTP.
+1. **Quality Gate 1 (Arquitectura y Branding)**: `pnpm run typecheck` en verde; arranque limpio de frontend y backend; `<title>`, `manifest.json`, `favicon.svg` e iconos PWA de **CandleTracker** verificables por HTTP.
 2. **Quality Gate 2 (Datos)**: Tests de integración pasando para `BTCUSDT`, `GOLD`, `USOIL` y `SP500` (timestamps UTC crecientes, sin duplicados ni `NaN` en OHLC, agregación `4h`/`2W` validada) y buscador dinámico operativo.
 3. **Quality Gate 3 (Motor Quant)**: Suite Vitest validando exactitud matemática de todas las primitivas, no-repintado en divergencias, paridad funcional de `ML RSI + Div [BackQuant]` y `AO_Norm+ADX`, y benchmark **`< 150ms` en 3.000 velas** para ML RSI.
 4. **Quality Gate 4 (Build, UI y Dibujos)**: `npm run build` limpio sin warnings críticos; tests unitarios/componentes de proyección logarítmica de dibujos y persistencia híbrida pasando.
@@ -147,4 +147,4 @@
    - Alternancia `Normal <-> Logarítmica` y `Velas Japonesas / Heikin Ashi / Línea`.
    - Activación simultánea de `AO_Norm+ADX` y `ML RSI + Div [BackQuant]` con leyenda (`adxReal` y `adxVisual`), edición de inputs y cero errores de consola/página.
    - Trazado de línea de tendencia (y herramientas v1), recarga completa de página con persistencia intacta y consistencia visual en escala logarítmica.
-   - Verificación de branding **Aries**, `manifest.json` PWA, sin overflow horizontal en móvil (`390x844`), flujo de alertas y flujo de creación/edición de script propio.
+   - Verificación de branding **CandleTracker**, `manifest.json` PWA, sin overflow horizontal en móvil (`390x844`), flujo de alertas y flujo de creación/edición de script propio.

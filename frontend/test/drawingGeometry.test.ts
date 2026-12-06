@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Candle, DrawingAnchor, DrawingObject } from '@aries/shared';
+import type { Candle, DrawingAnchor, DrawingObject } from '@candletracker/shared';
 import {
   anchorToScreenPoint,
   computeChannelParallelAnchors,

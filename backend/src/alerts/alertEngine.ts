@@ -4,7 +4,7 @@ import {
   type AlertRule,
   type AlertTriggerEvent,
   type Timeframe,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import type { MarketService } from '../market/marketService.js';
 import type { SqliteStore } from '../storage/sqliteStore.js';
 

@@ -22,11 +22,11 @@ import type {
   IndicatorResult,
   PriceScaleModeType,
   Timeframe,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { useI18n } from '../i18n/I18nContext';
-import { useAriesChart, type IndicatorLegendReadout } from './useAriesChart';
+import { useCandleTrackerChart, type IndicatorLegendReadout } from './useCandleTrackerChart';
 
-export interface AriesChartProps {
+export interface CandleTrackerChartProps {
   symbol: string;
   displayName?: string;
   timeframe: Timeframe;
@@ -75,7 +75,7 @@ function formatReadoutNumber(value: number | null, precision = 2): string {
   return value.toFixed(Math.max(4, precision));
 }
 
-export const AriesChart: React.FC<AriesChartProps> = ({
+export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
   symbol,
   displayName,
   timeframe,
@@ -135,7 +135,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
     maximizedPaneIndex,
     toggleMaximizePane,
     cursorStyle,
-  } = useAriesChart({
+  } = useCandleTrackerChart({
     containerRef,
     symbol,
     timeframe,
@@ -394,7 +394,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
 
   return (
     <div
-      data-testid="aries-chart-wrapper"
+      data-testid="candletracker-chart-wrapper"
       data-maximized-pane={maximizedPaneIndex !== null ? String(maximizedPaneIndex) : ''}
       data-chart-fullscreen={chartFullscreen ? 'true' : 'false'}
       className="relative w-full h-full bg-[#0B0E14] select-none overflow-hidden"
@@ -403,7 +403,7 @@ export const AriesChart: React.FC<AriesChartProps> = ({
       {/* Lightweight Charts Canvas Mount */}
       <div
         ref={containerRef}
-        data-testid="aries-chart-canvas-host"
+        data-testid="candletracker-chart-canvas-host"
         className="w-full h-full"
         style={{ cursor: cursorStyle }}
       />

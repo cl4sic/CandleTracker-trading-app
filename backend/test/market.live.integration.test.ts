@@ -4,11 +4,11 @@ import {
   validateCandleIntegrity,
   type MarketCandlesResponse,
   type SymbolSearchResult,
-} from '@aries/shared';
-import { buildServer, type AriesServerInstance } from '../src/server.js';
+} from '@candletracker/shared';
+import { buildServer, type CandleTrackerServerInstance } from '../src/server.js';
 
 describe('Live Market Data Integration (Binance + Yahoo Finance)', () => {
-  let app: AriesServerInstance;
+  let app: CandleTrackerServerInstance;
 
   beforeAll(async () => {
     app = await buildServer({ dbPath: ':memory:' });
@@ -80,7 +80,7 @@ describe('Live Market Data Integration (Binance + Yahoo Finance)', () => {
     }
   }, 30_000);
 
-  it('supports all 7 canonical Aries timeframes on BTCUSDT and GOLD', async () => {
+  it('supports all 7 canonical CandleTracker timeframes on BTCUSDT and GOLD', async () => {
     for (const symbol of ['BTCUSDT', 'GOLD']) {
       for (const tf of SUPPORTED_TIMEFRAMES) {
         const res = await app.inject({

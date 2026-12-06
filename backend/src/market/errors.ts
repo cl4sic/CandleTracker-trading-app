@@ -1,4 +1,4 @@
-import type { MarketProvider } from '@aries/shared';
+import type { MarketProvider } from '@candletracker/shared';
 
 export type MarketErrorCode =
   | 'INVALID_REQUEST'

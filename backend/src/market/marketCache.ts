@@ -1,4 +1,4 @@
-import type { Timeframe } from '@aries/shared';
+import type { Timeframe } from '@candletracker/shared';
 
 export const INTRADAY_CACHE_TTL_MS = 15_000;
 export const HIGHER_TF_CACHE_TTL_MS = 300_000;

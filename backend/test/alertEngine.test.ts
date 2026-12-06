@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AlertRule, Candle, MarketCandlesResponse } from '@aries/shared';
+import type { AlertRule, Candle, MarketCandlesResponse } from '@candletracker/shared';
 import { AlertEngine } from '../src/alerts/alertEngine.js';
 import type { MarketService } from '../src/market/marketService.js';
 import { buildServer } from '../src/server.js';

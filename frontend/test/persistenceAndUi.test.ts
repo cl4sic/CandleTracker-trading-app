@@ -10,7 +10,7 @@ import {
   type SyncRequest,
   type SyncResponse,
   type WorkspaceSnapshot,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { IndexedDbStore } from '../src/storage/indexedDbStore';
 import { SyncClient } from '../src/storage/syncClient';
 

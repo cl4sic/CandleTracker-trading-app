@@ -8,11 +8,11 @@
     <a href="README.md"><strong>🇺🇸 English</strong></a> &nbsp;·&nbsp; <a href="README.es.md">🇪🇸 Español</a>
   </p>
   <p>
-    <a href="https://github.com/cl4sic/Aries-trading-app/actions/workflows/ci.yml">
-      <img src="https://github.com/cl4sic/Aries-trading-app/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+    <a href="https://github.com/cl4sic/CandleTracker-trading-app/actions/workflows/ci.yml">
+      <img src="https://github.com/cl4sic/CandleTracker-trading-app/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
     </a>
-    <a href="https://github.com/cl4sic/Aries-trading-app/releases/latest">
-      <img src="https://img.shields.io/github/v/release/cl4sic/Aries-trading-app?display_name=tag&color=2962FF&style=flat-square" alt="Latest Release" />
+    <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest">
+      <img src="https://img.shields.io/github/v/release/cl4sic/CandleTracker-trading-app?display_name=tag&color=2962FF&style=flat-square" alt="Latest Release" />
     </a>
     <img src="https://img.shields.io/badge/Desktop_Releases-Windows%20%7C%20Linux%20%7C%20macOS-26A69A?style=flat-square" alt="Desktop Releases" />
     <img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron" />
@@ -55,7 +55,7 @@
 
 Pre-built self-contained desktop installers are compiled and published automatically via GitHub Actions on every tagged release:
 
-👉 **[Download the latest release from GitHub Releases](https://github.com/cl4sic/Aries-trading-app/releases/latest)**
+👉 **[Download the latest release from GitHub Releases](https://github.com/cl4sic/CandleTracker-trading-app/releases/latest)**
 
 | Desktop Platform | Formats | Local `userData` Path | Notes |
 | :--- | :--- | :--- | :--- |
@@ -125,10 +125,10 @@ Public builds and git commits contain **only** the base indicator suite. If you 
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/cl4sic/Aries-trading-app.git candletracker
+git clone https://github.com/cl4sic/CandleTracker-trading-app.git candletracker
 cd candletracker
 
-# 2. Install workspace dependencies & build @aries/shared
+# 2. Install workspace dependencies & build @candletracker/shared
 pnpm install
 
 # 3. Start backend (port 3001) and frontend (port 5173) in parallel

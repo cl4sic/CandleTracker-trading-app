@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ARIES_APP_NAME,
+  CANDLETRACKER_APP_NAME,
   BUILT_IN_INDICATOR_DEFINITIONS,
   SUPPORTED_TIMEFRAMES,
   createDefaultChartPreferences,
@@ -31,7 +31,7 @@ import {
   type UserScript,
   type WatchlistItem,
   type WorkspaceSnapshot,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import {
   Bell,
   CandlestickChart,
@@ -48,10 +48,10 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { AriesChart } from './chart/AriesChart';
+import { CandleTrackerChart } from './chart/CandleTrackerChart';
 import { inferMedianBarIntervalSec } from './chart/drawings/drawingGeometry';
 import { AlertsModal } from './components/AlertsModal';
-import { CandleTrackerLogo } from './components/AriesLogo';
+import { CandleTrackerLogo } from './components/CandleTrackerLogo';
 import { DrawingContextBar } from './components/DrawingContextBar';
 import { DrawingToolbar } from './components/DrawingToolbar';
 import { IndicatorManagerModal } from './components/IndicatorManagerModal';
@@ -1151,7 +1151,7 @@ export function App(): React.ReactElement {
           <div className="flex items-center gap-1.5 shrink-0 pr-0.5 sm:pr-1">
             <CandleTrackerLogo size={24} />
             <span className="hidden sm:inline font-bold tracking-tight text-sm text-[#E6EDF3]">
-              {ARIES_APP_NAME}
+              {CANDLETRACKER_APP_NAME}
             </span>
           </div>
 
@@ -1458,7 +1458,7 @@ export function App(): React.ReactElement {
               : 'flex-1 min-w-0 min-h-0 relative flex flex-col'
           }
         >
-          <AriesChart
+          <CandleTrackerChart
             symbol={activeAsset.symbol}
             displayName={activeAsset.displayName}
             timeframe={preferences.timeframe}

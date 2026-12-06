@@ -23,7 +23,7 @@ export interface BuildServerOptions {
   alertPollIntervalMs?: number;
 }
 
-export type AriesServerInstance = FastifyInstance & {
+export type CandleTrackerServerInstance = FastifyInstance & {
   store: SqliteStore;
   marketService: MarketService;
   alertEngine: AlertEngine;
@@ -31,10 +31,10 @@ export type AriesServerInstance = FastifyInstance & {
 
 export async function buildServer(
   options: BuildServerOptions = {}
-): Promise<AriesServerInstance> {
+): Promise<CandleTrackerServerInstance> {
   const app = Fastify({
     logger: options.logger ?? false,
-  }) as unknown as AriesServerInstance;
+  }) as unknown as CandleTrackerServerInstance;
 
   const store = new SqliteStore({
     dbPath: options.dbPath,

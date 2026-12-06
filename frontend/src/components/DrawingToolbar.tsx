@@ -14,7 +14,7 @@ import {
   Type,
   Undo2,
 } from 'lucide-react';
-import type { DrawingToolType } from '@aries/shared';
+import type { DrawingToolType } from '@candletracker/shared';
 import { useI18n } from '../i18n/I18nContext';
 
 export interface DrawingToolbarProps {

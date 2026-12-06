@@ -7,7 +7,7 @@ import type {
   SyncRequest,
   UserScript,
   WatchlistItem,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import type { SqliteStore } from '../storage/sqliteStore.js';
 
 function parseBoolFlag(value: string | undefined): boolean {

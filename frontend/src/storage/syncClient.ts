@@ -10,7 +10,7 @@ import {
   type UserScript,
   type WatchlistItem,
   type WorkspaceSnapshot,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { IndexedDbStore } from './indexedDbStore';
 
 export interface SyncClientOptions {
@@ -220,7 +220,7 @@ export class SyncClient implements StorageAdapter {
   public async importJson(rawJson: string): Promise<WorkspaceSnapshot> {
     const parsed = JSON.parse(rawJson) as Partial<WorkspaceSnapshot>;
     if (!parsed || typeof parsed !== 'object') {
-      throw new Error('Invalid Aries workspace JSON format');
+      throw new Error('Invalid CandleTracker workspace JSON format');
     }
 
     const now = Date.now();

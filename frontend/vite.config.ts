@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 const apiProxyTarget =
-  process.env.ARIES_API_PROXY_TARGET ?? 'http://127.0.0.1:3001';
+  process.env.CANDLETRACKER_API_PROXY_TARGET ?? 'http://127.0.0.1:3001';
 const wsProxyTarget = apiProxyTarget.replace(/^http/, 'ws');
 
 export default defineConfig({

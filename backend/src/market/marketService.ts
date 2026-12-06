@@ -10,7 +10,7 @@ import {
   type MarketWsServerMessage,
   type SymbolSearchResult,
   type Timeframe,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { BinanceAdapter } from './binanceAdapter.js';
 import { MarketUpstreamError } from './errors.js';
 import {

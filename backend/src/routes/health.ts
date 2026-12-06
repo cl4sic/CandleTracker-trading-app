@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { HealthResponse } from '@aries/shared';
+import type { HealthResponse } from '@candletracker/shared';
 import type { SqliteStore } from '../storage/sqliteStore.js';
 
 export function registerHealthRoutes(

@@ -6,14 +6,14 @@ import { defineConfig } from '@playwright/test';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const backendPort = process.env.ARIES_E2E_BACKEND_PORT ?? '3101';
-const frontendPort = process.env.ARIES_E2E_FRONTEND_PORT ?? '5174';
+const backendPort = process.env.CANDLETRACKER_E2E_BACKEND_PORT ?? '3101';
+const frontendPort = process.env.CANDLETRACKER_E2E_FRONTEND_PORT ?? '5174';
 
 const e2eDbDir =
-  process.env.ARIES_E2E_DB_DIR ??
-  fs.mkdtempSync(path.join(os.tmpdir(), 'aries-e2e-'));
-process.env.ARIES_E2E_DB_DIR = e2eDbDir;
-const e2eDbPath = path.join(e2eDbDir, 'aries-e2e.sqlite');
+  process.env.CANDLETRACKER_E2E_DB_DIR ??
+  fs.mkdtempSync(path.join(os.tmpdir(), 'candletracker-e2e-'));
+process.env.CANDLETRACKER_E2E_DB_DIR = e2eDbDir;
+const e2eDbPath = path.join(e2eDbDir, 'candletracker-e2e.sqlite');
 
 const explicitBrowserPath = process.env.PLAYWRIGHT_EXECUTABLE_PATH?.trim();
 const chromiumExecutablePath =
@@ -71,8 +71,8 @@ export default defineConfig({
         ...process.env,
         PORT: backendPort,
         HOST: '127.0.0.1',
-        ARIES_DB_PATH: e2eDbPath,
-        ARIES_DISABLE_PERSONAL_SEED: '1',
+        CANDLETRACKER_DB_PATH: e2eDbPath,
+        CANDLETRACKER_DISABLE_PERSONAL_SEED: '1',
       },
     },
     {
@@ -83,7 +83,7 @@ export default defineConfig({
       timeout: 30_000,
       env: {
         ...process.env,
-        ARIES_API_PROXY_TARGET: `http://127.0.0.1:${backendPort}`,
+        CANDLETRACKER_API_PROXY_TARGET: `http://127.0.0.1:${backendPort}`,
       },
     },
   ],

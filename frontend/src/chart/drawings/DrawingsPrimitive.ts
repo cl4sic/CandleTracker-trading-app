@@ -11,7 +11,7 @@ import type {
   SeriesType,
   Time,
 } from 'lightweight-charts';
-import type { Candle, DrawingObject } from '@aries/shared';
+import type { Candle, DrawingObject } from '@candletracker/shared';
 
 type CanvasRenderingTarget2D = Parameters<IPrimitivePaneRenderer['draw']>[0];
 import {

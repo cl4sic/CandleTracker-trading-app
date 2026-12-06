@@ -5,7 +5,7 @@ import {
   type MarketProvider,
   type MarketWsClientMessage,
   type MarketWsServerMessage,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { MarketUpstreamError } from '../market/errors.js';
 import type { MarketService } from '../market/marketService.js';
 
@@ -123,7 +123,7 @@ export function registerMarketsRoutes(
         const { results, degradedProviders } =
           await marketService.searchSymbolsWithMeta(query, limit);
         if (degradedProviders.length > 0) {
-          reply.header('X-Aries-Degraded-Providers', degradedProviders.join(','));
+          reply.header('X-CandleTracker-Degraded-Providers', degradedProviders.join(','));
         }
         return reply.code(200).send(results);
       } catch (err) {

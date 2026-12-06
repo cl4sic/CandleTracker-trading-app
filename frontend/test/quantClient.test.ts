@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultUserScriptTemplate, type Candle } from '@aries/shared';
+import { createDefaultUserScriptTemplate, type Candle } from '@candletracker/shared';
 import {
   QuantCancelledError,
   QuantClient,

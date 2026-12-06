@@ -5,7 +5,7 @@ import {
   validateCandleIntegrity,
   type Candle,
   type MarketWsServerMessage,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { BinanceAdapter, type BinanceRawKline } from '../src/market/binanceAdapter.js';
 import { MarketUpstreamError } from '../src/market/errors.js';
 import {
@@ -479,7 +479,7 @@ describe('MarketCache, MarketService & Fastify Routes (/api/markets/*, /ws/marke
       url: '/api/markets/search?q=ETH',
     });
     expect(searchRes.statusCode).toBe(200);
-    expect(searchRes.headers['x-aries-degraded-providers']).toBe('yahoo');
+    expect(searchRes.headers['x-candletracker-degraded-providers']).toBe('yahoo');
     const searchBody = searchRes.json();
     expect(searchBody.some((r: { symbol: string }) => r.symbol === 'ETHUSDT')).toBe(true);
 

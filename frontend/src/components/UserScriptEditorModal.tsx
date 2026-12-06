@@ -19,7 +19,7 @@ import {
   type IndicatorPaneTarget,
   type UserScript,
   type UserScriptError,
-} from '@aries/shared';
+} from '@candletracker/shared';
 import { useI18n } from '../i18n/I18nContext';
 
 export interface UserScriptEditorModalProps {

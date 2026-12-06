@@ -1,6 +1,6 @@
 import React from 'react';
 import { Copy, Lock, Pencil, Trash2, Unlock } from 'lucide-react';
-import type { DrawingLineStyle, DrawingObject } from '@aries/shared';
+import type { DrawingLineStyle, DrawingObject } from '@candletracker/shared';
 import { useI18n } from '../i18n/I18nContext';
 
 export interface DrawingContextBarProps {
