@@ -39,6 +39,12 @@ function resolveDevPersonalScriptsFallback(): string | undefined {
   return fs.existsSync(localDevPersonal) ? localDevPersonal : undefined;
 }
 
+function resolveDevPersonalBotsFallback(): string | undefined {
+  if (app.isPackaged) return undefined;
+  const localDevPersonal = path.resolve(__dirname, '../../personal/bots.json');
+  return fs.existsSync(localDevPersonal) ? localDevPersonal : undefined;
+}
+
 async function startEmbeddedBackend(): Promise<string> {
   const userDataDir = app.getPath('userData');
   const dbDir = path.join(userDataDir, 'data');
@@ -59,13 +65,28 @@ async function startEmbeddedBackend(): Promise<string> {
     personalScriptsPath = devPersonalFallback;
   }
 
+  const userPersonalBots = path.join(userDataDir, 'personal-bots.json');
+  const dataPersonalBots = path.join(dbDir, 'personal-bots.json');
+  const devPersonalBotsFallback = resolveDevPersonalBotsFallback();
+
+  let personalBotsPath: string | undefined;
+  if (fs.existsSync(userPersonalBots)) {
+    personalBotsPath = userPersonalBots;
+  } else if (fs.existsSync(dataPersonalBots)) {
+    personalBotsPath = dataPersonalBots;
+  } else if (devPersonalBotsFallback) {
+    personalBotsPath = devPersonalBotsFallback;
+  }
+
   backendServer = await buildServer({
     dbPath,
     personalScriptsPath,
+    personalBotsPath,
     frontendDistDir: resolveFrontendDistDir(),
     logger: false,
     seedDefaults: true,
     startAlertEngine: !IS_SMOKE_TEST,
+    startBotEngine: !IS_SMOKE_TEST,
   });
 
   const addressUrl = await backendServer.listen({

@@ -8,6 +8,8 @@ import websocket from '@fastify/websocket';
 import { SqliteStore } from './storage/sqliteStore.js';
 import { MarketService } from './market/marketService.js';
 import { AlertEngine } from './alerts/alertEngine.js';
+import { BotEngine } from './bots/botEngine.js';
+import { registerBotsRoutes } from './routes/bots.js';
 import { registerHealthRoutes } from './routes/health.js';
 import { registerMarketsRoutes } from './routes/markets.js';
 import { registerStorageRoutes } from './routes/storage.js';
@@ -15,18 +17,22 @@ import { registerStorageRoutes } from './routes/storage.js';
 export interface BuildServerOptions {
   dbPath?: string;
   personalScriptsPath?: string;
+  personalBotsPath?: string;
   frontendDistDir?: string;
   logger?: boolean;
   seedDefaults?: boolean;
   marketService?: MarketService;
   startAlertEngine?: boolean;
   alertPollIntervalMs?: number;
+  startBotEngine?: boolean;
+  botPollIntervalMs?: number;
 }
 
 export type CandleTrackerServerInstance = FastifyInstance & {
   store: SqliteStore;
   marketService: MarketService;
   alertEngine: AlertEngine;
+  botEngine: BotEngine;
 };
 
 export async function buildServer(
@@ -40,6 +46,7 @@ export async function buildServer(
     dbPath: options.dbPath,
     seedDefaults: options.seedDefaults,
     personalScriptsPath: options.personalScriptsPath,
+    personalBotsPath: options.personalBotsPath,
   });
   const marketService = options.marketService ?? new MarketService();
   const alertEngine = new AlertEngine({
@@ -48,10 +55,17 @@ export async function buildServer(
     pollIntervalMs: options.alertPollIntervalMs,
     logger: app.log,
   });
+  const botEngine = new BotEngine({
+    store,
+    marketService,
+    pollIntervalMs: options.botPollIntervalMs,
+    logger: app.log,
+  });
 
   app.store = store;
   app.marketService = marketService;
   app.alertEngine = alertEngine;
+  app.botEngine = botEngine;
 
   await app.register(cors, {
     origin: true,
@@ -62,6 +76,7 @@ export async function buildServer(
   registerHealthRoutes(app, store);
   registerStorageRoutes(app, store);
   registerMarketsRoutes(app, marketService);
+  registerBotsRoutes(app, store, botEngine);
 
   const staticDir =
     options.frontendDistDir ?? process.env.CANDLETRACKER_FRONTEND_DIST;
@@ -87,9 +102,13 @@ export async function buildServer(
   if (options.startAlertEngine === true) {
     alertEngine.start();
   }
+  if (options.startBotEngine === true) {
+    botEngine.start();
+  }
 
   app.addHook('onClose', async () => {
     alertEngine.stop();
+    botEngine.stop();
     marketService.close();
     store.close();
   });
@@ -108,7 +127,11 @@ if (isMainModule) {
     const port = Number(process.env.PORT ?? 3001);
     const host = process.env.HOST ?? '0.0.0.0';
 
-    const app = await buildServer({ logger: true, startAlertEngine: true });
+    const app = await buildServer({
+      logger: true,
+      startAlertEngine: true,
+      startBotEngine: true,
+    });
 
     const shutdown = async (signal: string) => {
       app.log.info({ signal }, 'Shutting down CandleTracker backend');

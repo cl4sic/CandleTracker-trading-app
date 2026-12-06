@@ -4,10 +4,14 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
   WORKSPACE_SNAPSHOT_VERSION,
+  createDefaultBotStrategy,
   createDefaultChartPreferences,
   createDefaultWatchlistItems,
   type AlertRule,
   type AlertTriggerEvent,
+  type BinanceCredentialsStatus,
+  type BotExecutionLog,
+  type BotStrategyConfig,
   type ChartPreferences,
   type DrawingObject,
   type SyncRequest,
@@ -16,11 +20,13 @@ import {
   type WatchlistItem,
   type WorkspaceSnapshot,
 } from '@candletracker/shared';
+import type { BinanceStoredCredentials } from '../bots/binanceExecutor.js';
 
 export interface SqliteStoreOptions {
   dbPath?: string;
   seedDefaults?: boolean;
   personalScriptsPath?: string;
+  personalBotsPath?: string;
 }
 
 interface ExistingTimestampRow {
@@ -88,6 +94,7 @@ export class SqliteStore {
     if (options.seedDefaults !== false) {
       this.ensureDefaultWatchlist();
       this.ensurePersonalScriptsFromDisk(options.personalScriptsPath);
+      this.ensurePersonalBotsFromDisk(options.personalBotsPath);
     }
   }
 
@@ -185,6 +192,30 @@ export class SqliteStore {
         updated_at INTEGER NOT NULL,
         deleted_at INTEGER
       );
+
+      CREATE TABLE IF NOT EXISTS bots (
+        id TEXT PRIMARY KEY,
+        data_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER
+      );
+
+      CREATE TABLE IF NOT EXISTS bot_executions (
+        id TEXT PRIMARY KEY,
+        bot_id TEXT NOT NULL,
+        data_json TEXT NOT NULL,
+        executed_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_bot_executions_bot_time
+        ON bot_executions(bot_id, executed_at DESC);
+
+      CREATE TABLE IF NOT EXISTS bot_credentials (
+        provider TEXT PRIMARY KEY,
+        api_key TEXT NOT NULL,
+        api_secret TEXT NOT NULL,
+        testnet INTEGER NOT NULL DEFAULT 1,
+        updated_at INTEGER NOT NULL
+      );
     `);
   }
 
@@ -259,6 +290,61 @@ export class SqliteStore {
       }
     } catch {
       // Ignore malformed optional personal scripts bundle
+    }
+  }
+
+  private ensurePersonalBotsFromDisk(explicitPath?: string): void {
+    if (!explicitPath && process.env.CANDLETRACKER_DISABLE_PERSONAL_SEED === '1') {
+      return;
+    }
+
+    const candidates: string[] = [];
+    if (explicitPath) {
+      candidates.push(path.resolve(explicitPath));
+    } else {
+      if (this.dbPath !== ':memory:') {
+        candidates.push(path.resolve(path.dirname(this.dbPath), 'personal-bots.json'));
+        candidates.push(
+          path.resolve(path.dirname(path.dirname(this.dbPath)), 'personal-bots.json')
+        );
+      }
+      const inTmpDir =
+        this.dbPath !== ':memory:' && this.dbPath.startsWith(os.tmpdir());
+      if (!inTmpDir) {
+        candidates.push(path.resolve(process.cwd(), 'personal/bots.json'));
+        candidates.push(path.resolve(process.cwd(), '../personal/bots.json'));
+      }
+    }
+
+    const filePath = candidates.find((p) => fs.existsSync(p));
+    if (!filePath) return;
+
+    try {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw) as unknown;
+      if (!Array.isArray(parsed)) return;
+
+      for (const item of parsed) {
+        if (!item || typeof item !== 'object') continue;
+        const partial = item as Partial<BotStrategyConfig>;
+        if (typeof partial.id !== 'string' || typeof partial.name !== 'string') continue;
+
+        const existing = this.db
+          .prepare('SELECT id FROM bots WHERE id = ?')
+          .get(partial.id) as { id: string } | undefined;
+        if (!existing) {
+          this.upsertBot(
+            createDefaultBotStrategy({
+              ...partial,
+              createdAt: partial.createdAt || 1,
+              updatedAt: partial.updatedAt || 1,
+              deletedAt: null,
+            })
+          );
+        }
+      }
+    } catch {
+      // Ignore malformed optional personal bots bundle
     }
   }
 
@@ -1037,6 +1123,172 @@ export class SqliteStore {
       );
 
     return this.getPreferences(normalized.id) ?? normalized;
+  }
+
+  // -------------------- Trading Bots & Executions --------------------
+
+  public listBots(includeDeleted = false): BotStrategyConfig[] {
+    const rows = this.db
+      .prepare(
+        includeDeleted
+          ? 'SELECT data_json FROM bots ORDER BY updated_at DESC'
+          : 'SELECT data_json FROM bots WHERE deleted_at IS NULL ORDER BY updated_at DESC'
+      )
+      .all() as Array<{ data_json: string }>;
+
+    const out: BotStrategyConfig[] = [];
+    for (const row of rows) {
+      const parsed = parseJson<BotStrategyConfig | null>(row.data_json, null);
+      if (parsed) out.push(parsed);
+    }
+    return out;
+  }
+
+  public getBot(id: string): BotStrategyConfig | null {
+    const row = this.db
+      .prepare('SELECT data_json, deleted_at FROM bots WHERE id = ?')
+      .get(id) as { data_json: string; deleted_at: number | null } | undefined;
+    if (!row || row.deleted_at !== null) return null;
+    return parseJson<BotStrategyConfig | null>(row.data_json, null);
+  }
+
+  public upsertBot(bot: BotStrategyConfig): BotStrategyConfig {
+    const existing = this.db
+      .prepare('SELECT updated_at, deleted_at FROM bots WHERE id = ?')
+      .get(bot.id) as ExistingTimestampRow | undefined;
+
+    const deletedAt = bot.deletedAt ?? null;
+    const nextUpdatedAt = existing
+      ? Math.max(bot.updatedAt, existing.updated_at + 1, Date.now())
+      : bot.updatedAt || Date.now();
+
+    const normalized: BotStrategyConfig = {
+      ...bot,
+      updatedAt: nextUpdatedAt,
+      deletedAt,
+    };
+
+    this.db
+      .prepare(
+        `INSERT INTO bots (id, data_json, updated_at, deleted_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           data_json = excluded.data_json,
+           updated_at = excluded.updated_at,
+           deleted_at = excluded.deleted_at`
+      )
+      .run(
+        normalized.id,
+        JSON.stringify(normalized),
+        normalized.updatedAt,
+        deletedAt
+      );
+
+    return normalized;
+  }
+
+  public softDeleteBot(id: string, deletedAt = Date.now()): boolean {
+    const existing = this.db
+      .prepare('SELECT updated_at FROM bots WHERE id = ?')
+      .get(id) as { updated_at: number } | undefined;
+    if (!existing) return false;
+    const ts = Math.max(existing.updated_at + 1, deletedAt);
+    this.db
+      .prepare('UPDATE bots SET deleted_at = ?, updated_at = ? WHERE id = ?')
+      .run(ts, ts, id);
+    return true;
+  }
+
+  public insertBotExecution(log: BotExecutionLog): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO bot_executions (id, bot_id, data_json, executed_at)
+         VALUES (?, ?, ?, ?)`
+      )
+      .run(log.id, log.botId, JSON.stringify(log), log.executedAt);
+  }
+
+  public listBotExecutions(botId?: string, limit = 150): BotExecutionLog[] {
+    const rows = (
+      botId
+        ? this.db
+            .prepare(
+              'SELECT data_json FROM bot_executions WHERE bot_id = ? ORDER BY executed_at DESC LIMIT ?'
+            )
+            .all(botId, limit)
+        : this.db
+            .prepare(
+              'SELECT data_json FROM bot_executions ORDER BY executed_at DESC LIMIT ?'
+            )
+            .all(limit)
+    ) as Array<{ data_json: string }>;
+
+    const out: BotExecutionLog[] = [];
+    for (const row of rows) {
+      const parsed = parseJson<BotExecutionLog | null>(row.data_json, null);
+      if (parsed) out.push(parsed);
+    }
+    return out;
+  }
+
+  // -------------------- Local-only Exchange Credentials --------------------
+
+  public getBinanceCredentials(): BinanceStoredCredentials | null {
+    const row = this.db
+      .prepare(
+        'SELECT api_key, api_secret, testnet, updated_at FROM bot_credentials WHERE provider = ?'
+      )
+      .get('binance') as
+      | { api_key: string; api_secret: string; testnet: number; updated_at: number }
+      | undefined;
+    if (!row) return null;
+    return {
+      apiKey: row.api_key,
+      apiSecret: row.api_secret,
+      testnet: row.testnet === 1,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  public getBinanceCredentialsStatus(): BinanceCredentialsStatus {
+    const creds = this.getBinanceCredentials();
+    if (!creds) {
+      return { configured: false, testnet: true };
+    }
+    const masked =
+      creds.apiKey.length > 8
+        ? `${creds.apiKey.slice(0, 4)}••••${creds.apiKey.slice(-4)}`
+        : '••••••••';
+    return {
+      configured: true,
+      testnet: creds.testnet,
+      apiKeyMasked: masked,
+      updatedAt: creds.updatedAt,
+    };
+  }
+
+  public saveBinanceCredentials(input: {
+    apiKey: string;
+    apiSecret: string;
+    testnet: boolean;
+  }): BinanceCredentialsStatus {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO bot_credentials (provider, api_key, api_secret, testnet, updated_at)
+         VALUES ('binance', ?, ?, ?, ?)
+         ON CONFLICT(provider) DO UPDATE SET
+           api_key = excluded.api_key,
+           api_secret = excluded.api_secret,
+           testnet = excluded.testnet,
+           updated_at = excluded.updated_at`
+      )
+      .run(input.apiKey, input.apiSecret, input.testnet ? 1 : 0, now);
+    return this.getBinanceCredentialsStatus();
+  }
+
+  public deleteBinanceCredentials(): void {
+    this.db.prepare("DELETE FROM bot_credentials WHERE provider = 'binance'").run();
   }
 
   // -------------------- Snapshot & LWW Sync --------------------
