@@ -54,7 +54,6 @@ export interface Translations {
   // Drawing Toolbar & Context Bar
   toolPointer: string;
   toolTrendline: string;
-  toolAutoTrend: string;
   toolVline: string;
   toolHline: string;
   toolChannel: string;
@@ -232,7 +231,6 @@ const EN: Translations = {
 
   toolPointer: 'Pointer / Crosshair',
   toolTrendline: 'Trendline',
-  toolAutoTrend: 'Auto-Snap Trendline (Highs / Lows)',
   toolVline: 'Vertical Line',
   toolHline: 'Horizontal Line',
   toolChannel: 'Parallel Channel',
@@ -406,7 +404,6 @@ const ES: Translations = {
 
   toolPointer: 'Puntero / Crosshair',
   toolTrendline: 'Línea de tendencia',
-  toolAutoTrend: 'Tendencia Auto-Snap (Máx / Mín)',
   toolVline: 'Línea vertical',
   toolHline: 'Línea horizontal',
   toolChannel: 'Canal paralelo',

@@ -294,7 +294,6 @@ export interface IndicatorPlugin {
 
 export type DrawingToolType =
   | 'trendline'
-  | 'autotrend'
   | 'vline'
   | 'hline'
   | 'channel'

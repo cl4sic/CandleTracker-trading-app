@@ -818,7 +818,7 @@ test.describe('CandleTracker End-to-End Verification Suite', () => {
         .toBe(2);
     }
 
-    // Place a Vertical Line (vline), a Long Position (long_position), and an Auto-Trendline (autotrend)
+    // Place a Vertical Line (vline) and a Long Position (long_position)
     const vPoint = {
       x: Math.round(box!.x + box!.width * 0.52),
       y: Math.round(box!.y + box!.height * 0.5),
@@ -857,21 +857,6 @@ test.describe('CandleTracker End-to-End Verification Suite', () => {
         return pos ? pos.anchors.length : 0;
       })
       .toBe(3);
-
-    if (!isMobile) {
-      await page.getByTestId('tool-autotrend').click();
-      await page.mouse.click(Math.round(box!.x + box!.width * 0.25), Math.round(box!.y + box!.height * 0.35));
-      await page.mouse.move(Math.round(box!.x + box!.width * 0.65), Math.round(box!.y + box!.height * 0.35));
-      await page.mouse.click(Math.round(box!.x + box!.width * 0.65), Math.round(box!.y + box!.height * 0.35));
-      await expect
-        .poll(async () => {
-          const res = await request.get('/api/storage/drawings?symbol=BTCUSDT');
-          const list = (await res.json()) as Array<{ tool: string; anchors: unknown[]; deletedAt: number | null }>;
-          const auto = list.find((d) => d.deletedAt === null && d.tool === 'autotrend');
-          return auto ? auto.anchors.length : 0;
-        })
-        .toBe(2);
-    }
 
     monitor.assertZeroErrors();
   });

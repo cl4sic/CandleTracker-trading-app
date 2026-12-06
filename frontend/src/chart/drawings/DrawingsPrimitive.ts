@@ -27,7 +27,6 @@ import {
   type ChartProjection,
   type PointerInputType,
   type ScreenPoint,
-  type SwingSnapResult,
   type TextBoxBounds,
 } from './drawingGeometry';
 
@@ -107,8 +106,7 @@ class DrawingsPaneRenderer implements IPrimitivePaneRenderer {
     if (!projection) return;
 
     const drawingsToDraw = this.owner.getVisibleRenderList();
-    const snapPreview = this.owner.getSnapPreview();
-    if (drawingsToDraw.length === 0 && !snapPreview) return;
+    if (drawingsToDraw.length === 0) return;
 
     const selectedId = this.owner.getSelectedDrawingId();
     const hoveredId = this.owner.getHoveredDrawingId();
@@ -209,8 +207,7 @@ class DrawingsPaneRenderer implements IPrimitivePaneRenderer {
               break;
             }
 
-            case 'trendline':
-            case 'autotrend': {
+            case 'trendline': {
               if (pts.length < 2) break;
               const a = pts[0]!;
               const b = pts[1]!;
@@ -232,19 +229,6 @@ class DrawingsPaneRenderer implements IPrimitivePaneRenderer {
               context.lineTo(b.x * hpr, b.y * vpr);
               context.stroke();
               context.setLineDash([]);
-
-              // Subtle wick-lock halos on autotrend endpoints
-              if (drawing.tool === 'autotrend') {
-                for (const pt of [a, b]) {
-                  context.beginPath();
-                  context.arc(pt.x * hpr, pt.y * vpr, 3.5 * minPr, 0, Math.PI * 2);
-                  context.fillStyle = '#0B0E14';
-                  context.fill();
-                  context.lineWidth = 1.6 * minPr;
-                  context.strokeStyle = strokeColor;
-                  context.stroke();
-                }
-              }
 
               if (showHandles) {
                 drawAnchorHandle(context, a, hpr, vpr, strokeColor, isSelected);
@@ -598,46 +582,6 @@ class DrawingsPaneRenderer implements IPrimitivePaneRenderer {
 
           context.restore();
         }
-
-        // Render live swing-extreme magnetic target when hovering/placing with Auto-Trendline
-        if (snapPreview) {
-          const snapPt = anchorToScreenPoint(
-            { time: snapPreview.time, price: snapPreview.price },
-            projection
-          );
-          if (snapPt) {
-            const cx = snapPt.x * hpr;
-            const cy = snapPt.y * vpr;
-            const ringColor = snapPreview.kind === 'high' ? '#FF9800' : '#26A69A';
-            context.save();
-            context.beginPath();
-            context.arc(cx, cy, 9 * minPr, 0, Math.PI * 2);
-            context.fillStyle = hexToRgba(ringColor, 0.2);
-            context.fill();
-            context.lineWidth = 1.8 * minPr;
-            context.strokeStyle = ringColor;
-            context.stroke();
-
-            context.beginPath();
-            context.arc(cx, cy, 3 * minPr, 0, Math.PI * 2);
-            context.fillStyle = '#FFFFFF';
-            context.fill();
-
-            const tag = snapPreview.kind === 'high' ? 'HIGH' : 'LOW';
-            const fz = Math.round(9.5 * vpr);
-            context.font = `700 ${fz}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-            const tw = context.measureText(tag).width;
-            const bx = cx - (tw + 8 * hpr) / 2;
-            const by = snapPreview.kind === 'high' ? cy - 26 * vpr : cy + 12 * vpr;
-            drawRoundedRect(context, bx, by, tw + 8 * hpr, 15 * vpr, 3 * minPr);
-            context.fillStyle = ringColor;
-            context.fill();
-            context.fillStyle = '#0B0E14';
-            context.textBaseline = 'middle';
-            context.fillText(tag, bx + 4 * hpr, by + 7.5 * vpr);
-            context.restore();
-          }
-        }
       }
     );
   }
@@ -672,7 +616,6 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   private isLogarithmic = false;
   private candles: readonly Candle[] = [];
   private lastPointerType: PointerInputType = 'mouse';
-  private snapPreview: SwingSnapResult | null = null;
   private textBoundsById = new Map<string, TextBoxBounds>();
   private readonly paneViewsList: readonly IPrimitivePaneView[];
 
@@ -747,23 +690,6 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
 
   setLastPointerType(pointerType: PointerInputType): void {
     this.lastPointerType = pointerType;
-  }
-
-  setSnapPreview(preview: SwingSnapResult | null): void {
-    const prev = this.snapPreview;
-    if (
-      prev?.time === preview?.time &&
-      prev?.price === preview?.price &&
-      prev?.kind === preview?.kind
-    ) {
-      return;
-    }
-    this.snapPreview = preview;
-    this.requestUpdate();
-  }
-
-  getSnapPreview(): SwingSnapResult | null {
-    return this.snapPreview;
   }
 
   setMeasuredTextBounds(drawingId: string, bounds: TextBoxBounds): void {

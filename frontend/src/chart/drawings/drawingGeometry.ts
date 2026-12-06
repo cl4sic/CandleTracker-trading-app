@@ -62,13 +62,6 @@ export interface OhlcSnapResult {
   snapped: boolean;
 }
 
-export interface SwingSnapResult {
-  time: number;
-  price: number;
-  kind: 'high' | 'low';
-  candleIndex: number;
-}
-
 export interface PositionMetrics {
   isLong: boolean;
   entryPrice: number;
@@ -564,115 +557,6 @@ export function snapToNearestOhlc(
 }
 
 /**
- * Smart wick-snapper for the Auto-Trendline tool: searches a local window around the pointer
- * for prominent swing highs (local peaks) and swing lows (local troughs), snapping cleanly
- * onto the exact wick extreme nearest to the cursor.
- */
-export function snapToLocalSwingExtreme(
-  rawTime: number,
-  rawPrice: number,
-  candles: readonly Candle[],
-  projection: ChartProjection,
-  pointerScreen: ScreenPoint,
-  options?: { windowBars?: number; preferredKind?: 'high' | 'low' }
-): SwingSnapResult | null {
-  const n = candles.length;
-  if (n === 0) return null;
-
-  const centerIdx = findNearestCandleIndex(candles, rawTime);
-  if (centerIdx < 0) return null;
-
-  const windowBars = Math.max(2, options?.windowBars ?? 10);
-  const start = Math.max(0, centerIdx - windowBars);
-  const end = Math.min(n - 1, centerIdx + windowBars);
-
-  const isLocalHigh = (idx: number): boolean => {
-    const h = candles[idx]!.high;
-    const lo = Math.max(0, idx - 2);
-    const hi = Math.min(n - 1, idx + 2);
-    for (let j = lo; j <= hi; j += 1) {
-      if (j !== idx && candles[j]!.high > h) return false;
-    }
-    return true;
-  };
-
-  const isLocalLow = (idx: number): boolean => {
-    const l = candles[idx]!.low;
-    const lo = Math.max(0, idx - 2);
-    const hi = Math.min(n - 1, idx + 2);
-    for (let j = lo; j <= hi; j += 1) {
-      if (j !== idx && candles[j]!.low < l) return false;
-    }
-    return true;
-  };
-
-  const highPivots: number[] = [];
-  const lowPivots: number[] = [];
-  let maxHighIdx = start;
-  let minLowIdx = start;
-
-  for (let i = start; i <= end; i += 1) {
-    const c = candles[i]!;
-    if (c.high > candles[maxHighIdx]!.high) maxHighIdx = i;
-    if (c.low < candles[minLowIdx]!.low) minLowIdx = i;
-    if (isLocalHigh(i)) highPivots.push(i);
-    if (isLocalLow(i)) lowPivots.push(i);
-  }
-
-  if (highPivots.length === 0) highPivots.push(maxHighIdx);
-  if (lowPivots.length === 0) lowPivots.push(minLowIdx);
-
-  const scoreCandidate = (idx: number, kind: 'high' | 'low'): number => {
-    const c = candles[idx]!;
-    const price = kind === 'high' ? c.high : c.low;
-    const x = resolveTimeToX(c.time, projection);
-    const y = projection.priceToY(price);
-    if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
-      const barDist = Math.abs(idx - centerIdx);
-      const priceDist = Math.abs(price - rawPrice) / Math.max(Math.abs(rawPrice), 1e-6);
-      return barDist * 5 + priceDist * 1000;
-    }
-    // Emphasize vertical closeness + slight preference for stronger extremes
-    const dx = (x - pointerScreen.x) * 0.75;
-    const dy = y - pointerScreen.y;
-    let dist = Math.hypot(dx, dy);
-    if (options?.preferredKind && kind === options.preferredKind) {
-      dist *= 0.72;
-    }
-    return dist;
-  };
-
-  let bestIdx = maxHighIdx;
-  let bestKind: 'high' | 'low' = 'high';
-  let bestScore = Number.POSITIVE_INFINITY;
-
-  for (const idx of highPivots) {
-    const s = scoreCandidate(idx, 'high');
-    if (s < bestScore) {
-      bestScore = s;
-      bestIdx = idx;
-      bestKind = 'high';
-    }
-  }
-  for (const idx of lowPivots) {
-    const s = scoreCandidate(idx, 'low');
-    if (s < bestScore) {
-      bestScore = s;
-      bestIdx = idx;
-      bestKind = 'low';
-    }
-  }
-
-  const chosen = candles[bestIdx]!;
-  return {
-    time: chosen.time,
-    price: bestKind === 'high' ? chosen.high : chosen.low,
-    kind: bestKind,
-    candleIndex: bestIdx,
-  };
-}
-
-/**
  * Computes default `[entry, tp, sl]` anchors for a Long or Short Risk/Reward Position tool
  * using recent candle volatility (or ±3% / ±1.5% fallback) with a 2:1 R:R ratio.
  */
@@ -930,8 +814,7 @@ export function hitTestSingleDrawing(
       break;
     }
 
-    case 'trendline':
-    case 'autotrend': {
+    case 'trendline': {
       if (screenAnchors.length >= 2) {
         const [a, b] = screenAnchors;
         bodyDist = distanceToSegment(x, y, a!.x, a!.y, b!.x, b!.y);

@@ -15,7 +15,6 @@ import {
   resolveTimeToX,
   resolveXToTime,
   screenPointToAnchor,
-  snapToLocalSwingExtreme,
   snapToNearestOhlc,
   translateAnchorsByScreenDelta,
   translateAnchorsInMarketSpace,
@@ -371,58 +370,6 @@ describe('drawingGeometry (Normal vs Logarithmic projection, channel, ruler, hit
 
     const midDayTime = start + 4 * 86_400 + 43_200;
     expect(resolveTimeToX(midDayTime, lwcProj)).toBeCloseTo(450, 6);
-  });
-
-  it('snaps Auto-Trendline pointers onto local swing high and swing low wicks', () => {
-    const start = 1_700_000_000;
-    const candles: Candle[] = Array.from({ length: 21 }, (_, i) => {
-      // Clear peak at bar 5 (high=150) and clear trough at bar 14 (low=65)
-      const mid = i === 5 ? 138 : i === 14 ? 75 : 100;
-      return {
-        time: start + i * 3600,
-        open: mid,
-        high: i === 5 ? 150 : mid + 4,
-        low: i === 14 ? 65 : mid - 4,
-        close: mid,
-        volume: 100,
-      };
-    });
-
-    const proj = makeMockProjection(candles, {
-      isLogarithmic: false,
-      minPrice: 50,
-      maxPrice: 170,
-    });
-
-    const nearPeakX = resolveTimeToX(candles[6]!.time, proj)!;
-    const nearPeakY = proj.priceToY(144)!;
-    const highSnap = snapToLocalSwingExtreme(
-      candles[6]!.time,
-      144,
-      candles,
-      proj,
-      { x: nearPeakX, y: nearPeakY },
-      { windowBars: 6 }
-    );
-    expect(highSnap).not.toBeNull();
-    expect(highSnap?.kind).toBe('high');
-    expect(highSnap?.candleIndex).toBe(5);
-    expect(highSnap?.price).toBe(150);
-
-    const nearTroughX = resolveTimeToX(candles[13]!.time, proj)!;
-    const nearTroughY = proj.priceToY(70)!;
-    const lowSnap = snapToLocalSwingExtreme(
-      candles[13]!.time,
-      70,
-      candles,
-      proj,
-      { x: nearTroughX, y: nearTroughY },
-      { windowBars: 6 }
-    );
-    expect(lowSnap).not.toBeNull();
-    expect(lowSnap?.kind).toBe('low');
-    expect(lowSnap?.candleIndex).toBe(14);
-    expect(lowSnap?.price).toBe(65);
   });
 
   it('supports vertical line hit-testing and Long/Short Risk-Reward geometry & metrics', () => {

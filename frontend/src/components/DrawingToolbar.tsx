@@ -16,7 +16,6 @@ import {
   TrendingUp,
   Type,
   Undo2,
-  WandSparkles,
 } from 'lucide-react';
 import type { DrawingToolType } from '@candletracker/shared';
 import { useI18n } from '../i18n/I18nContext';
@@ -68,7 +67,6 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   const toolItems: readonly ToolItem[] = [
     { id: 'pointer', tool: null, label: t.toolPointer, testId: 'tool-pointer', icon: MousePointer },
     { id: 'trendline', tool: 'trendline', label: t.toolTrendline, testId: 'tool-trendline', icon: TrendingUp },
-    { id: 'autotrend', tool: 'autotrend', label: t.toolAutoTrend, testId: 'tool-autotrend', icon: WandSparkles },
     { id: 'hline', tool: 'hline', label: t.toolHline, testId: 'tool-hline', icon: Minus },
     { id: 'vline', tool: 'vline', label: t.toolVline, testId: 'tool-vline', icon: SeparatorVertical },
     { id: 'channel', tool: 'channel', label: t.toolChannel, testId: 'tool-channel', icon: Columns2 },
