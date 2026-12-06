@@ -1111,19 +1111,33 @@ test.describe('CandleTracker End-to-End Verification Suite', () => {
     }
     await expect(page.getByTestId('bots-workspace')).toBeVisible();
 
-    // Configure strategy (AO_Norm+ADX 1h TP 10% / SL 10% Reverse)
+    // Configure strategy (AO_Norm+ADX 1h Runner + SL 2% + SMA 200 filter + Break-Even @ 1%)
     await page.getByTestId('bot-name-input').fill('E2E Hourly Reversal');
     await page.getByTestId('bot-timeframe-select').selectOption('1h');
-    await page.getByTestId('bot-tp-input').fill('10');
-    await page.getByTestId('bot-sl-input').fill('10');
+    await page.getByTestId('bot-tp-input').fill('0');
+    await page.getByTestId('bot-sl-input').fill('2');
+    await expect(page.getByTestId('bot-confluence-filters')).toBeVisible();
+    await page.getByTestId('bot-filter-sma-toggle').check();
+    await page.getByTestId('bot-section-risk').click();
+    await page.getByTestId('bot-be-input').fill('1');
+    await expect(page.getByTestId('bot-risk-summary')).toBeVisible();
     await page.getByTestId('range-preset-30d').click();
 
     await page.getByTestId('bot-save-btn').click();
     await expect
       .poll(async () => {
         const res = await request.get('/api/bots');
-        const list = (await res.json()) as Array<{ name: string }>;
-        return list.some((b) => b.name === 'E2E Hourly Reversal');
+        const list = (await res.json()) as Array<{
+          name: string;
+          breakEvenTriggerPct?: number;
+          filters?: { smaEnabled?: boolean };
+        }>;
+        return list.some(
+          (b) =>
+            b.name === 'E2E Hourly Reversal' &&
+            b.breakEvenTriggerPct === 1 &&
+            b.filters?.smaEnabled === true
+        );
       })
       .toBe(true);
 
@@ -1131,6 +1145,12 @@ test.describe('CandleTracker End-to-End Verification Suite', () => {
     await page.getByTestId('run-backtest-btn').click();
     await expect(page.getByTestId('backtest-kpi-grid')).toBeVisible({ timeout: 25_000 });
     await expect(page.getByTestId('backtest-results-panel')).toContainText('Win Rate');
+
+    // Run Multi-Regime Optimizer in Web Worker and apply #1 candidate
+    await page.getByTestId('run-optimize-btn').click();
+    await expect(page.getByTestId('optimizer-results-table')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('optimizer-apply-0').click();
+    await expect(page.getByTestId('backtest-kpi-grid')).toBeVisible({ timeout: 25_000 });
 
     // Switch to Trades tab and overlay trades onto Chart
     await page.getByTestId('backtest-tab-trades').click();

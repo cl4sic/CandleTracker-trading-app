@@ -1,8 +1,10 @@
 import {
   runBuiltInIndicator,
   runStrategyBacktest,
+  runStrategyOptimizationGrid,
   runUserScript,
   type BacktestDateRange,
+  type BacktestOptimizationResult,
   type BacktestResult,
   type BotStrategyConfig,
   type Candle,
@@ -36,6 +38,14 @@ export type QuantWorkerRequest =
       strategy: BotStrategyConfig;
       userScripts: readonly UserScript[];
       range?: BacktestDateRange;
+    }
+  | {
+      type: 'run-optimization';
+      requestId: number;
+      candles: readonly Candle[];
+      strategy: BotStrategyConfig;
+      userScripts: readonly UserScript[];
+      range?: BacktestDateRange;
     };
 
 export type QuantWorkerResponse =
@@ -48,6 +58,11 @@ export type QuantWorkerResponse =
       type: 'backtest-result';
       requestId: number;
       backtestResult: BacktestResult;
+    }
+  | {
+      type: 'optimization-result';
+      requestId: number;
+      optimizationResult: BacktestOptimizationResult;
     }
   | {
       type: 'error';
@@ -93,6 +108,20 @@ export function handleQuantWorkerRequest(
         type: 'backtest-result',
         requestId: request.requestId,
         backtestResult,
+      };
+    }
+
+    if (request.type === 'run-optimization') {
+      const optimizationResult = runStrategyOptimizationGrid(
+        request.candles,
+        request.strategy,
+        request.userScripts,
+        request.range
+      );
+      return {
+        type: 'optimization-result',
+        requestId: request.requestId,
+        optimizationResult,
       };
     }
 

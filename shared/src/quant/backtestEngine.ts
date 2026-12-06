@@ -4,15 +4,20 @@ import type {
   BacktestExitReason,
   BacktestMetrics,
   BacktestMonthlyReturn,
+  BacktestOptimizationCandidate,
+  BacktestOptimizationPatch,
+  BacktestOptimizationResult,
   BacktestResult,
   BacktestTrade,
+  BotConfluenceFilters,
+  BotPositionMode,
   BotStrategyConfig,
   Candle,
   IndicatorId,
   IndicatorResult,
   UserScript,
 } from '../types.js';
-import { nowMs } from './primitives.js';
+import { adx, ao, nowMs, sma } from './primitives.js';
 import { getIndicatorPlugin, runBuiltInIndicator } from './registry.js';
 import { runUserScript } from './userScriptRuntime.js';
 
@@ -171,6 +176,18 @@ export function createDefaultBotStrategy(
     ...(overrides.trailingStopPct !== undefined
       ? { trailingStopPct: overrides.trailingStopPct }
       : {}),
+    ...(overrides.breakEvenTriggerPct !== undefined
+      ? { breakEvenTriggerPct: overrides.breakEvenTriggerPct }
+      : {}),
+    ...(overrides.partialTpPct !== undefined
+      ? { partialTpPct: overrides.partialTpPct }
+      : {}),
+    ...(overrides.partialClosePct !== undefined
+      ? { partialClosePct: overrides.partialClosePct }
+      : {}),
+    ...(overrides.filters !== undefined
+      ? { filters: { ...overrides.filters } }
+      : {}),
     tpSlMode: overrides.tpSlMode ?? 'price',
     initialCapital: overrides.initialCapital ?? 10_000,
     positionSizePct: overrides.positionSizePct ?? 100,
@@ -283,6 +300,173 @@ export function evaluateStrategySignals(
   };
 }
 
+export interface ConfluenceSeriesCache {
+  close: Float64Array;
+  smaByPeriod: Map<number, Float64Array>;
+  adxByPeriod: Map<number, Float64Array>;
+  aoSeries?: Float64Array;
+}
+
+export function createConfluenceSeriesCache(candles: readonly Candle[]): ConfluenceSeriesCache {
+  const close = new Float64Array(candles.length);
+  for (let i = 0; i < candles.length; i += 1) {
+    close[i] = candles[i]!.close;
+  }
+  return {
+    close,
+    smaByPeriod: new Map(),
+    adxByPeriod: new Map(),
+  };
+}
+
+export function hasActiveConfluenceFilters(filters?: BotConfluenceFilters): boolean {
+  if (!filters) return false;
+  return Boolean(filters.smaEnabled || filters.adxEnabled || filters.aoEnabled);
+}
+
+/**
+ * Applies optional market regime & momentum confluence filters (SMA trend, Min ADX, AO direction)
+ * to raw indicator Long/Short signal arrays with zero look-ahead.
+ */
+export function applyConfluenceFilters(
+  candles: readonly Candle[],
+  rawLong: readonly boolean[],
+  rawShort: readonly boolean[],
+  filters?: BotConfluenceFilters,
+  cache?: ConfluenceSeriesCache
+): { longSignals: boolean[]; shortSignals: boolean[] } {
+  const n = candles.length;
+  if (!hasActiveConfluenceFilters(filters) || n === 0) {
+    return {
+      longSignals: rawLong.slice(),
+      shortSignals: rawShort.slice(),
+    };
+  }
+
+  const seriesCache = cache ?? createConfluenceSeriesCache(candles);
+
+  let smaArr: Float64Array | null = null;
+  if (filters?.smaEnabled) {
+    const period = Math.max(2, Math.round(Number(filters.smaPeriod) || 200));
+    smaArr = seriesCache.smaByPeriod.get(period) ?? null;
+    if (!smaArr) {
+      smaArr = sma(seriesCache.close, period);
+      seriesCache.smaByPeriod.set(period, smaArr);
+    }
+  }
+
+  let adxArr: Float64Array | null = null;
+  const minAdx = Math.max(0, Number(filters?.minAdx ?? 18));
+  if (filters?.adxEnabled) {
+    const period = Math.max(2, Math.round(Number(filters.adxPeriod) || 14));
+    adxArr = seriesCache.adxByPeriod.get(period) ?? null;
+    if (!adxArr) {
+      adxArr = adx(candles, period, period);
+      seriesCache.adxByPeriod.set(period, adxArr);
+    }
+  }
+
+  let aoArr: Float64Array | null = null;
+  if (filters?.aoEnabled) {
+    if (!seriesCache.aoSeries) {
+      seriesCache.aoSeries = ao(candles);
+    }
+    aoArr = seriesCache.aoSeries;
+  }
+
+  const longSignals = new Array<boolean>(n).fill(false);
+  const shortSignals = new Array<boolean>(n).fill(false);
+
+  for (let i = 0; i < n; i += 1) {
+    const wantLong = Boolean(rawLong[i]);
+    const wantShort = Boolean(rawShort[i]);
+    if (!wantLong && !wantShort) continue;
+
+    if (adxArr) {
+      const a = adxArr[i]!;
+      if (!Number.isFinite(a) || a < minAdx) continue;
+    }
+
+    const closePrice = candles[i]!.close;
+    if (wantLong) {
+      let ok = true;
+      if (smaArr) {
+        const s = smaArr[i]!;
+        if (!Number.isFinite(s) || closePrice <= s) ok = false;
+      }
+      if (ok && aoArr) {
+        const o = aoArr[i]!;
+        if (!Number.isFinite(o) || o <= 0) ok = false;
+      }
+      longSignals[i] = ok;
+    }
+
+    if (wantShort) {
+      let ok = true;
+      if (smaArr) {
+        const s = smaArr[i]!;
+        if (!Number.isFinite(s) || closePrice >= s) ok = false;
+      }
+      if (ok && aoArr) {
+        const o = aoArr[i]!;
+        if (!Number.isFinite(o) || o >= 0) ok = false;
+      }
+      shortSignals[i] = ok;
+    }
+  }
+
+  return { longSignals, shortSignals };
+}
+
+/**
+ * Evaluates raw indicator signals and applies the bot strategy's optional confluence filters.
+ * Shared by both historical backtests and the live backend BotEngine for 100% parity.
+ */
+export function evaluateFilteredStrategySignals(
+  candles: readonly Candle[],
+  strategy: Pick<
+    BotStrategyConfig,
+    'indicatorId' | 'indicatorParams' | 'longSignalKey' | 'shortSignalKey' | 'filters'
+  >,
+  userScripts: readonly UserScript[] = []
+): EvaluatedStrategySignals {
+  const raw = evaluateStrategySignals(
+    candles,
+    strategy.indicatorId,
+    strategy.indicatorParams,
+    userScripts,
+    strategy.longSignalKey,
+    strategy.shortSignalKey
+  );
+  if (raw.error || !hasActiveConfluenceFilters(strategy.filters)) {
+    return raw;
+  }
+  const filtered = applyConfluenceFilters(
+    candles,
+    raw.longSignals,
+    raw.shortSignals,
+    strategy.filters
+  );
+  return {
+    ...raw,
+    longSignals: filtered.longSignals,
+    shortSignals: filtered.shortSignals,
+  };
+}
+
+export function computeBreakEvenPrice(
+  side: 'long' | 'short',
+  entryPrice: number,
+  commissionRate: number,
+  slippageRate: number
+): number {
+  const buffer = Math.max(0, 2 * commissionRate + slippageRate);
+  if (side === 'long') {
+    return entryPrice * (1 + buffer);
+  }
+  return Math.max(1e-9, entryPrice * (1 - buffer));
+}
+
 export function computeTpSlPrices(
   side: 'long' | 'short',
   entryPrice: number,
@@ -319,6 +503,8 @@ interface ActiveSimPosition {
   slPrice: number;
   trailingStopPct: number;
   peakPrice: number;
+  breakEvenActive: boolean;
+  partialTaken: boolean;
 }
 
 function formatYearMonth(unixSec: number): string {
@@ -342,54 +528,11 @@ function downsampleEquityCurve(
   return out;
 }
 
-/**
- * Deterministic, zero-lookahead historical backtesting engine.
- * - Indicator runs on ALL provided `candles` for accurate warmup before evaluating the target range.
- * - Signals confirmed on bar `i` close execute at `open[i + 1]` (with slippage & commission).
- * - Intrabar `high`/`low` checks TP/SL (and optional trailing stop) with conservative SL-first tie-breaker.
- */
-export function runStrategyBacktest(
+function resolveRangeIndices(
   candles: readonly Candle[],
-  strategy: BotStrategyConfig,
-  userScripts: readonly UserScript[] = [],
-  range: BacktestDateRange = {}
-): BacktestResult {
-  const t0 = nowMs();
+  range: BacktestDateRange
+): { startIdx: number; endIdx: number } {
   const n = candles.length;
-
-  const initialCapital = Math.max(1, Number(strategy.initialCapital) || 10_000);
-  const positionSizePct = Math.max(1, Math.min(100, Number(strategy.positionSizePct) || 100));
-  const leverage = Math.max(1, Math.min(125, Number(strategy.leverage) || 1));
-  const commissionRate = Math.max(0, Number(strategy.commissionPct) || 0) / 100;
-  const slippageRate = Math.max(0, Number(strategy.slippagePct) || 0) / 100;
-  const tpPct = Math.max(0, Number(strategy.takeProfitPct) || 0);
-  const slPct = Math.max(0, Number(strategy.stopLossPct) || 0);
-  const trailingStopPct = Math.max(0, Number(strategy.trailingStopPct ?? 0));
-  const maxConcurrent = strategy.positionMode === 'pyramiding' ? 5 : 1;
-
-  const evaluated = evaluateStrategySignals(
-    candles,
-    strategy.indicatorId,
-    strategy.indicatorParams,
-    userScripts,
-    strategy.longSignalKey,
-    strategy.shortSignalKey
-  );
-
-  if (n < 2) {
-    return {
-      strategyId: strategy.id,
-      symbol: strategy.symbol,
-      timeframe: strategy.timeframe,
-      metrics: buildEmptyMetrics(initialCapital),
-      trades: [],
-      equityCurve: [],
-      monthlyReturns: [],
-      availableSignals: evaluated.availableSignals,
-      computeTimeMs: nowMs() - t0,
-    };
-  }
-
   let startIdx = 0;
   let endIdx = n - 1;
   if (range.startTimeSec !== undefined && Number.isFinite(range.startTimeSec)) {
@@ -406,8 +549,43 @@ export function runStrategyBacktest(
     }
     endIdx = foundEnd;
   }
+  return { startIdx, endIdx };
+}
 
-  if (startIdx >= n || endIdx <= startIdx) {
+interface SimulationSliceOptions {
+  startIdx: number;
+  endIdx: number;
+  availableSignals: string[];
+  collectCurve?: boolean;
+}
+
+function simulateFromSignals(
+  candles: readonly Candle[],
+  strategy: BotStrategyConfig,
+  longSignals: readonly boolean[],
+  shortSignals: readonly boolean[],
+  opts: SimulationSliceOptions
+): BacktestResult {
+  const t0 = nowMs();
+  const n = candles.length;
+  const { startIdx, endIdx, availableSignals, collectCurve = true } = opts;
+
+  const initialCapital = Math.max(1, Number(strategy.initialCapital) || 10_000);
+  const positionSizePct = Math.max(1, Math.min(100, Number(strategy.positionSizePct) || 100));
+  const leverage = Math.max(1, Math.min(125, Number(strategy.leverage) || 1));
+  const commissionRate = Math.max(0, Number(strategy.commissionPct) || 0) / 100;
+  const slippageRate = Math.max(0, Number(strategy.slippagePct) || 0) / 100;
+  const tpPct = Math.max(0, Number(strategy.takeProfitPct) || 0);
+  const slPct = Math.max(0, Number(strategy.stopLossPct) || 0);
+  const trailingStopPct = Math.max(0, Number(strategy.trailingStopPct ?? 0));
+  const breakEvenTriggerPct = Math.max(0, Number(strategy.breakEvenTriggerPct ?? 0));
+  const partialTpPct = Math.max(0, Number(strategy.partialTpPct ?? 0));
+  const partialCloseFraction =
+    Math.max(5, Math.min(95, Number(strategy.partialClosePct ?? 50))) / 100;
+  const effLeverage = strategy.tpSlMode === 'roe' ? leverage : 1;
+  const maxConcurrent = strategy.positionMode === 'pyramiding' ? 5 : 1;
+
+  if (n < 2 || startIdx >= n || endIdx <= startIdx) {
     return {
       strategyId: strategy.id,
       symbol: strategy.symbol,
@@ -416,12 +594,13 @@ export function runStrategyBacktest(
       trades: [],
       equityCurve: [],
       monthlyReturns: [],
-      availableSignals: evaluated.availableSignals,
+      availableSignals,
       computeTimeMs: nowMs() - t0,
     };
   }
 
-  const buyHoldStartPrice = candles[startIdx]!.open > 0 ? candles[startIdx]!.open : candles[startIdx]!.close;
+  const buyHoldStartPrice =
+    candles[startIdx]!.open > 0 ? candles[startIdx]!.open : candles[startIdx]!.close;
   let cash = initialCapital;
   let peakEquity = initialCapital;
   let maxDrawdown = 0;
@@ -493,7 +672,89 @@ export function runStrategyBacktest(
       slPrice,
       trailingStopPct,
       peakPrice: fillPrice,
+      breakEvenActive: false,
+      partialTaken: false,
     });
+  };
+
+  const closePartialPositionAt = (
+    pos: ActiveSimPosition,
+    barIdx: number,
+    rawExitPrice: number,
+    fraction: number
+  ): void => {
+    const exitFill =
+      pos.side === 'long'
+        ? Math.max(1e-9, rawExitPrice * (1 - slippageRate))
+        : rawExitPrice * (1 + slippageRate);
+
+    const partQty = pos.quantity * fraction;
+    const partMargin = pos.marginAllocated * fraction;
+    const partEntryFee = pos.entryFee * fraction;
+
+    pos.quantity -= partQty;
+    pos.marginAllocated -= partMargin;
+    pos.entryFee -= partEntryFee;
+    pos.partialTaken = true;
+
+    const grossPnl =
+      pos.side === 'long'
+        ? (exitFill - pos.entryPrice) * partQty
+        : (pos.entryPrice - exitFill) * partQty;
+    const exitFee = exitFill * partQty * commissionRate;
+    totalFees += exitFee;
+
+    const totalTradeFee = partEntryFee + exitFee;
+    const netPnl = grossPnl - totalTradeFee;
+    const returnedCash = Math.max(0, partMargin + grossPnl - exitFee);
+    cash += returnedCash;
+
+    const priceMovePct =
+      pos.entryPrice > 0
+        ? ((pos.side === 'long' ? exitFill - pos.entryPrice : pos.entryPrice - exitFill) /
+            pos.entryPrice) *
+          100
+        : 0;
+    const roePct = partMargin > 0 ? (netPnl / partMargin) * 100 : 0;
+    const equityAfter = getMarkToMarketEquity(exitFill);
+
+    trades.push({
+      id: `tr-${trades.length + 1}-${pos.entryTime}`,
+      index: trades.length + 1,
+      side: pos.side,
+      entryTime: pos.entryTime,
+      entryPrice: pos.entryPrice,
+      exitTime: candles[barIdx]!.time,
+      exitPrice: exitFill,
+      quantity: partQty,
+      grossPnl,
+      feePaid: totalTradeFee,
+      netPnl,
+      pnlPct: priceMovePct,
+      roePct,
+      exitReason: 'partial_tp',
+      tpPrice: Number.isFinite(pos.tpPrice) ? pos.tpPrice : 0,
+      slPrice: Number.isFinite(pos.slPrice) ? pos.slPrice : 0,
+      barsHeld: Math.max(1, barIdx - pos.entryBarIndex),
+      equityAfter,
+    });
+
+    // Automatically protect the remaining runner at Break-Even
+    const bePrice = computeBreakEvenPrice(
+      pos.side,
+      pos.entryPrice,
+      commissionRate,
+      slippageRate
+    );
+    if (pos.side === 'long') {
+      if (bePrice > pos.slPrice) {
+        pos.slPrice = bePrice;
+        pos.breakEvenActive = true;
+      }
+    } else if (bePrice < pos.slPrice) {
+      pos.slPrice = bePrice;
+      pos.breakEvenActive = true;
+    }
   };
 
   const closePositionAt = (
@@ -555,8 +816,8 @@ export function runStrategyBacktest(
     // 1. Check pending signal from previous bar `i - 1` (zero look-ahead: executes at bar[i].open)
     if (i > startIdx) {
       const prevIdx = i - 1;
-      const sigLong = Boolean(strategy.allowLong && evaluated.longSignals[prevIdx]);
-      const sigShort = Boolean(strategy.allowShort && evaluated.shortSignals[prevIdx]);
+      const sigLong = Boolean(strategy.allowLong && longSignals[prevIdx]);
+      const sigShort = Boolean(strategy.allowShort && shortSignals[prevIdx]);
 
       const desiredSide: 'long' | 'short' | null =
         sigLong && !sigShort ? 'long' : sigShort && !sigLong ? 'short' : null;
@@ -577,20 +838,17 @@ export function runStrategyBacktest(
         } else if (strategy.positionMode === 'pyramiding') {
           openPositionAtBar(desiredSide, i, bar.open);
         }
-        // In 'ignore_while_open', ignore all new signals while any position is active.
       }
     }
 
-    // 2. Check intrabar Stop Loss, Trailing Stop, and Take Profit on current bar[i]
+    // 2. Check intrabar Stop Loss / Break-Even / Trailing, Partial TP, Full TP, and BE Arming
     for (let k = openPositions.length - 1; k >= 0; k -= 1) {
       const pos = openPositions[k]!;
 
-      // Update trailing stop peak before evaluating exit
       let effectiveSl = pos.slPrice;
       let isTrailingSl = false;
       if (pos.trailingStopPct > 0) {
-        const effLev = strategy.tpSlMode === 'roe' ? Math.max(1, leverage) : 1;
-        const trailMove = pos.trailingStopPct / 100 / effLev;
+        const trailMove = pos.trailingStopPct / 100 / effLeverage;
         if (pos.side === 'long') {
           if (bar.high > pos.peakPrice) pos.peakPrice = bar.high;
           const trailSl = pos.peakPrice * (1 - trailMove);
@@ -608,28 +866,96 @@ export function runStrategyBacktest(
         }
       }
 
+      const slExitReason: BacktestExitReason = isTrailingSl
+        ? 'trailing_stop'
+        : pos.breakEvenActive
+          ? 'break_even'
+          : 'stop_loss';
+
       if (pos.side === 'long') {
         const slHit = effectiveSl > 0 && bar.low <= effectiveSl;
-        const tpHit = Number.isFinite(pos.tpPrice) && bar.high >= pos.tpPrice;
-
-        // Conservative tie-breaker: SL fills first if both touch within the same candle
+        // Conservative tie-breaker: active SL fills first if touched within the same candle
         if (slHit) {
           const fillPx = bar.open <= effectiveSl ? bar.open : effectiveSl;
-          closePositionAt(k, i, fillPx, isTrailingSl ? 'trailing_stop' : 'stop_loss');
-        } else if (tpHit) {
+          closePositionAt(k, i, fillPx, slExitReason);
+          continue;
+        }
+
+        // Partial TP + automatic Break-Even upgrade on remaining runner
+        if (partialTpPct > 0 && !pos.partialTaken) {
+          const partialTrigger = pos.entryPrice * (1 + partialTpPct / 100 / effLeverage);
+          if (bar.high >= partialTrigger) {
+            const fillPx = bar.open >= partialTrigger ? bar.open : partialTrigger;
+            closePartialPositionAt(pos, i, fillPx, partialCloseFraction);
+          }
+        }
+
+        const tpHit = Number.isFinite(pos.tpPrice) && bar.high >= pos.tpPrice;
+        if (tpHit) {
           const fillPx = bar.open >= pos.tpPrice ? bar.open : pos.tpPrice;
           closePositionAt(k, i, fillPx, 'take_profit');
+          continue;
+        }
+
+        // Arm Break-Even stop for subsequent bars once favorable move crosses trigger
+        if (breakEvenTriggerPct > 0 && !pos.breakEvenActive) {
+          const beTrigger = pos.entryPrice * (1 + breakEvenTriggerPct / 100 / effLeverage);
+          if (bar.high >= beTrigger) {
+            const bePrice = computeBreakEvenPrice(
+              'long',
+              pos.entryPrice,
+              commissionRate,
+              slippageRate
+            );
+            if (bePrice > pos.slPrice) {
+              pos.slPrice = bePrice;
+              pos.breakEvenActive = true;
+            }
+          }
         }
       } else {
         const slHit = Number.isFinite(effectiveSl) && bar.high >= effectiveSl;
-        const tpHit = pos.tpPrice > 0 && bar.low <= pos.tpPrice;
-
         if (slHit) {
           const fillPx = bar.open >= effectiveSl ? bar.open : effectiveSl;
-          closePositionAt(k, i, fillPx, isTrailingSl ? 'trailing_stop' : 'stop_loss');
-        } else if (tpHit) {
+          closePositionAt(k, i, fillPx, slExitReason);
+          continue;
+        }
+
+        if (partialTpPct > 0 && !pos.partialTaken) {
+          const partialTrigger = Math.max(
+            1e-9,
+            pos.entryPrice * (1 - partialTpPct / 100 / effLeverage)
+          );
+          if (bar.low <= partialTrigger) {
+            const fillPx = bar.open <= partialTrigger ? bar.open : partialTrigger;
+            closePartialPositionAt(pos, i, fillPx, partialCloseFraction);
+          }
+        }
+
+        const tpHit = pos.tpPrice > 0 && bar.low <= pos.tpPrice;
+        if (tpHit) {
           const fillPx = bar.open <= pos.tpPrice ? bar.open : pos.tpPrice;
           closePositionAt(k, i, fillPx, 'take_profit');
+          continue;
+        }
+
+        if (breakEvenTriggerPct > 0 && !pos.breakEvenActive) {
+          const beTrigger = Math.max(
+            1e-9,
+            pos.entryPrice * (1 - breakEvenTriggerPct / 100 / effLeverage)
+          );
+          if (bar.low <= beTrigger) {
+            const bePrice = computeBreakEvenPrice(
+              'short',
+              pos.entryPrice,
+              commissionRate,
+              slippageRate
+            );
+            if (bePrice < pos.slPrice) {
+              pos.slPrice = bePrice;
+              pos.breakEvenActive = true;
+            }
+          }
         }
       }
     }
@@ -684,17 +1010,21 @@ export function runStrategyBacktest(
   let curLosses = 0;
   let barsHeldSum = 0;
   let tpHits = 0;
+  let partialTpHits = 0;
+  let beHits = 0;
   let slHits = 0;
   let reverseHits = 0;
 
   const monthlyMap = new Map<string, { startEq: number; endEq: number; trades: number }>();
-  for (const pt of rawEquityCurve) {
-    const m = formatYearMonth(pt.time);
-    const existing = monthlyMap.get(m);
-    if (!existing) {
-      monthlyMap.set(m, { startEq: pt.equity, endEq: pt.equity, trades: 0 });
-    } else {
-      existing.endEq = pt.equity;
+  if (collectCurve) {
+    for (const pt of rawEquityCurve) {
+      const m = formatYearMonth(pt.time);
+      const existing = monthlyMap.get(m);
+      if (!existing) {
+        monthlyMap.set(m, { startEq: pt.equity, endEq: pt.equity, trades: 0 });
+      } else {
+        existing.endEq = pt.equity;
+      }
     }
   }
 
@@ -704,12 +1034,16 @@ export function runStrategyBacktest(
     barsHeldSum += tr.barsHeld;
 
     if (tr.exitReason === 'take_profit') tpHits += 1;
+    else if (tr.exitReason === 'partial_tp') partialTpHits += 1;
+    else if (tr.exitReason === 'break_even') beHits += 1;
     else if (tr.exitReason === 'stop_loss' || tr.exitReason === 'trailing_stop') slHits += 1;
     else if (tr.exitReason === 'signal_reverse') reverseHits += 1;
 
-    const exitMonth = formatYearMonth(tr.exitTime);
-    const mEntry = monthlyMap.get(exitMonth);
-    if (mEntry) mEntry.trades += 1;
+    if (collectCurve) {
+      const exitMonth = formatYearMonth(tr.exitTime);
+      const mEntry = monthlyMap.get(exitMonth);
+      if (mEntry) mEntry.trades += 1;
+    }
 
     if (tr.netPnl > 0) {
       winningTrades += 1;
@@ -741,16 +1075,20 @@ export function runStrategyBacktest(
   const expectancy = totalTrades > 0 ? netProfit / totalTrades : 0;
   const avgHoldBars = totalTrades > 0 ? barsHeldSum / totalTrades : 0;
 
-  // Annualized Sharpe & Sortino from per-trade returns (or bar equity returns)
-  const { sharpeRatio, sortinoRatio } = computeRiskAdjustedRatios(rawEquityCurve, strategy.timeframe);
+  const { sharpeRatio, sortinoRatio } = computeRiskAdjustedRatios(
+    rawEquityCurve,
+    strategy.timeframe
+  );
 
   const monthlyReturns: BacktestMonthlyReturn[] = [];
-  let prevEndEq = initialCapital;
-  for (const [month, entry] of monthlyMap.entries()) {
-    const base = prevEndEq > 0 ? prevEndEq : entry.startEq || initialCapital;
-    const returnPct = base > 0 ? ((entry.endEq - base) / base) * 100 : 0;
-    monthlyReturns.push({ month, returnPct, trades: entry.trades });
-    prevEndEq = entry.endEq;
+  if (collectCurve) {
+    let prevEndEq = initialCapital;
+    for (const [month, entry] of monthlyMap.entries()) {
+      const base = prevEndEq > 0 ? prevEndEq : entry.startEq || initialCapital;
+      const returnPct = base > 0 ? ((entry.endEq - base) / base) * 100 : 0;
+      monthlyReturns.push({ month, returnPct, trades: entry.trades });
+      prevEndEq = entry.endEq;
+    }
   }
 
   const metrics: BacktestMetrics = {
@@ -779,6 +1117,8 @@ export function runStrategyBacktest(
     totalFees,
     avgHoldBars,
     tpHits,
+    partialTpHits,
+    beHits,
     slHits,
     reverseHits,
     rangeStartTime: candles[startIdx]!.time,
@@ -791,10 +1131,315 @@ export function runStrategyBacktest(
     symbol: strategy.symbol,
     timeframe: strategy.timeframe,
     metrics,
-    trades,
-    equityCurve: downsampleEquityCurve(rawEquityCurve),
+    trades: collectCurve ? trades : [],
+    equityCurve: collectCurve ? downsampleEquityCurve(rawEquityCurve) : [],
     monthlyReturns,
-    availableSignals: evaluated.availableSignals,
+    availableSignals,
+    computeTimeMs: nowMs() - t0,
+  };
+}
+
+/**
+ * Deterministic, zero-lookahead historical backtesting engine.
+ * - Indicator runs on ALL provided `candles` for accurate warmup before evaluating the target range.
+ * - Signals confirmed on bar `i` close execute at `open[i + 1]` (with slippage & commission).
+ * - Supports optional SMA/ADX/AO confluence filters, Break-Even SL, Partial TP + Auto-BE Runner,
+ *   uncapped TP (`takeProfitPct = 0`), and conservative intrabar SL-first ordering.
+ */
+export function runStrategyBacktest(
+  candles: readonly Candle[],
+  strategy: BotStrategyConfig,
+  userScripts: readonly UserScript[] = [],
+  range: BacktestDateRange = {}
+): BacktestResult {
+  const t0 = nowMs();
+  const evaluated = evaluateFilteredStrategySignals(candles, strategy, userScripts);
+  const { startIdx, endIdx } = resolveRangeIndices(candles, range);
+
+  const result = simulateFromSignals(
+    candles,
+    strategy,
+    evaluated.longSignals,
+    evaluated.shortSignals,
+    {
+      startIdx,
+      endIdx,
+      availableSignals: evaluated.availableSignals,
+      collectCurve: true,
+    }
+  );
+  return {
+    ...result,
+    computeTimeMs: nowMs() - t0,
+  };
+}
+
+function normalizeFilters(f?: BotConfluenceFilters): BotConfluenceFilters {
+  return {
+    smaEnabled: Boolean(f?.smaEnabled),
+    smaPeriod: Math.max(2, Math.round(Number(f?.smaPeriod) || 200)),
+    adxEnabled: Boolean(f?.adxEnabled),
+    adxPeriod: Math.max(2, Math.round(Number(f?.adxPeriod) || 14)),
+    minAdx: Math.max(0, Number(f?.minAdx ?? 18)),
+    aoEnabled: Boolean(f?.aoEnabled),
+  };
+}
+
+function patchFingerprint(p: BacktestOptimizationPatch): string {
+  const f = normalizeFilters(p.filters);
+  return [
+    p.takeProfitPct.toFixed(2),
+    p.stopLossPct.toFixed(2),
+    p.breakEvenTriggerPct.toFixed(2),
+    p.partialTpPct.toFixed(2),
+    p.partialTpPct > 0 ? p.partialClosePct.toFixed(0) : '0',
+    p.positionMode,
+    f.smaEnabled ? `sma${f.smaPeriod}` : 'nosma',
+    f.adxEnabled ? `adx${f.adxPeriod}:${f.minAdx}` : 'noadx',
+    f.aoEnabled ? 'ao' : 'noao',
+  ].join('|');
+}
+
+function formatPatchLabel(p: BacktestOptimizationPatch): string {
+  const f = normalizeFilters(p.filters);
+  const regimeParts: string[] = [];
+  if (f.smaEnabled) regimeParts.push(`SMA${f.smaPeriod}`);
+  if (f.adxEnabled) regimeParts.push(`ADX≥${f.minAdx}`);
+  if (f.aoEnabled) regimeParts.push('AO');
+  const regime = regimeParts.length > 0 ? regimeParts.join('+') : 'Raw';
+
+  const exitParts: string[] = [];
+  if (p.partialTpPct > 0) {
+    exitParts.push(`Part ${p.partialClosePct}%@${p.partialTpPct}%`);
+  }
+  exitParts.push(p.takeProfitPct > 0 ? `TP ${p.takeProfitPct}%` : 'Runner');
+  exitParts.push(`SL ${p.stopLossPct}%`);
+  if (p.breakEvenTriggerPct > 0) {
+    exitParts.push(`BE@${p.breakEvenTriggerPct}%`);
+  }
+  if (p.positionMode === 'ignore_while_open') {
+    exitParts.push('1Pos');
+  }
+  return `${regime} · ${exitParts.join(' / ')}`;
+}
+
+/**
+ * Fast, anti-overfitting strategy parameter sweep with H1/H2 out-of-sample validation.
+ * Evaluates the underlying indicator and SMA/ADX/AO series ONCE, then tests curated
+ * combinations of confluence filters, TP/SL/Runner, Break-Even, and Partial TP.
+ */
+export function runStrategyOptimizationGrid(
+  candles: readonly Candle[],
+  baseStrategy: BotStrategyConfig,
+  userScripts: readonly UserScript[] = [],
+  range: BacktestDateRange = {}
+): BacktestOptimizationResult {
+  const t0 = nowMs();
+  const { startIdx, endIdx } = resolveRangeIndices(candles, range);
+
+  if (candles.length < 4 || startIdx >= candles.length || endIdx - startIdx < 4) {
+    return {
+      strategyId: baseStrategy.id,
+      symbol: baseStrategy.symbol,
+      timeframe: baseStrategy.timeframe,
+      candidatesEvaluated: 0,
+      candidates: [],
+      buyAndHoldPct: 0,
+      splitTime: 0,
+      computeTimeMs: nowMs() - t0,
+    };
+  }
+
+  const rawEval = evaluateStrategySignals(
+    candles,
+    baseStrategy.indicatorId,
+    baseStrategy.indicatorParams,
+    userScripts,
+    baseStrategy.longSignalKey,
+    baseStrategy.shortSignalKey
+  );
+
+  const seriesCache = createConfluenceSeriesCache(candles);
+  const midIdx = Math.floor((startIdx + endIdx) / 2);
+  const splitTime = candles[midIdx]!.time;
+  const scale =
+    baseStrategy.tpSlMode === 'roe' ? Math.max(1, Number(baseStrategy.leverage) || 1) : 1;
+  const sc = (pct: number): number => Number((pct * scale).toFixed(2));
+
+  const filterRegimes: BotConfluenceFilters[] = [
+    { smaEnabled: false, smaPeriod: 200, adxEnabled: false, adxPeriod: 14, minAdx: 18, aoEnabled: false },
+    { smaEnabled: true, smaPeriod: 200, adxEnabled: false, adxPeriod: 14, minAdx: 18, aoEnabled: false },
+    { smaEnabled: true, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, aoEnabled: false },
+    { smaEnabled: true, smaPeriod: 200, adxEnabled: false, adxPeriod: 14, minAdx: 18, aoEnabled: true },
+    { smaEnabled: true, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, aoEnabled: true },
+  ];
+
+  const exitProfiles: Array<{
+    tp: number;
+    sl: number;
+    be: number;
+    partialTp: number;
+    partialClose: number;
+    mode: BotPositionMode;
+  }> = [
+    { tp: sc(1), sl: sc(1), be: 0, partialTp: 0, partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: sc(2), sl: sc(1), be: 0, partialTp: 0, partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: sc(3), sl: sc(1.5), be: 0, partialTp: 0, partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: sc(4), sl: sc(1.5), be: sc(1), partialTp: 0, partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: 0, sl: sc(1.5), be: 0, partialTp: 0, partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: 0, sl: sc(2), be: 0, partialTp: 0, partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: 0, sl: sc(2), be: sc(1), partialTp: 0, partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: 0, sl: sc(1.5), be: sc(0.8), partialTp: 0, partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: 0, sl: sc(1.5), be: sc(1), partialTp: sc(1), partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: 0, sl: sc(2), be: sc(1), partialTp: sc(1), partialClose: 50, mode: 'reverse_on_opposite' },
+    { tp: sc(4), sl: sc(2), be: sc(1.5), partialTp: sc(1.5), partialClose: 50, mode: 'ignore_while_open' },
+  ];
+
+  const currentPatch: BacktestOptimizationPatch = {
+    takeProfitPct: Math.max(0, Number(baseStrategy.takeProfitPct) || 0),
+    stopLossPct: Math.max(0, Number(baseStrategy.stopLossPct) || 0),
+    breakEvenTriggerPct: Math.max(0, Number(baseStrategy.breakEvenTriggerPct ?? 0)),
+    partialTpPct: Math.max(0, Number(baseStrategy.partialTpPct ?? 0)),
+    partialClosePct: Math.max(5, Math.min(95, Number(baseStrategy.partialClosePct ?? 50))),
+    positionMode: baseStrategy.positionMode,
+    filters: normalizeFilters(baseStrategy.filters),
+  };
+
+  const uniquePatches: Array<{ patch: BacktestOptimizationPatch; isCurrentConfig: boolean }> = [];
+  const seen = new Set<string>();
+
+  const currentKey = patchFingerprint(currentPatch);
+  seen.add(currentKey);
+  uniquePatches.push({ patch: currentPatch, isCurrentConfig: true });
+
+  for (const filters of filterRegimes) {
+    for (const profile of exitProfiles) {
+      const patch: BacktestOptimizationPatch = {
+        takeProfitPct: profile.tp,
+        stopLossPct: profile.sl,
+        breakEvenTriggerPct: profile.be,
+        partialTpPct: profile.partialTp,
+        partialClosePct: profile.partialClose,
+        positionMode: profile.mode,
+        filters: { ...filters },
+      };
+      const key = patchFingerprint(patch);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniquePatches.push({ patch, isCurrentConfig: false });
+    }
+  }
+
+  // Cache filtered signal arrays per filter regime key
+  const filteredSignalCache = new Map<
+    string,
+    { longSignals: boolean[]; shortSignals: boolean[] }
+  >();
+  const getFilteredSignals = (filters: BotConfluenceFilters) => {
+    const f = normalizeFilters(filters);
+    const fKey = `${f.smaEnabled ? f.smaPeriod : 0}|${f.adxEnabled ? `${f.adxPeriod}:${f.minAdx}` : 0}|${f.aoEnabled ? 1 : 0}`;
+    let entry = filteredSignalCache.get(fKey);
+    if (!entry) {
+      entry = applyConfluenceFilters(
+        candles,
+        rawEval.longSignals,
+        rawEval.shortSignals,
+        f,
+        seriesCache
+      );
+      filteredSignalCache.set(fKey, entry);
+    }
+    return entry;
+  };
+
+  let buyAndHoldPct = 0;
+  const evaluatedCandidates: BacktestOptimizationCandidate[] = [];
+
+  for (let idx = 0; idx < uniquePatches.length; idx += 1) {
+    const { patch, isCurrentConfig } = uniquePatches[idx]!;
+    const candidateStrategy: BotStrategyConfig = {
+      ...baseStrategy,
+      takeProfitPct: patch.takeProfitPct,
+      stopLossPct: patch.stopLossPct,
+      breakEvenTriggerPct: patch.breakEvenTriggerPct,
+      partialTpPct: patch.partialTpPct,
+      partialClosePct: patch.partialClosePct,
+      positionMode: patch.positionMode,
+      filters: patch.filters,
+    };
+    const { longSignals, shortSignals } = getFilteredSignals(patch.filters);
+
+    const full = simulateFromSignals(candles, candidateStrategy, longSignals, shortSignals, {
+      startIdx,
+      endIdx,
+      availableSignals: rawEval.availableSignals,
+      collectCurve: false,
+    });
+    if (idx === 0) buyAndHoldPct = full.metrics.buyAndHoldPct;
+
+    const h1 = simulateFromSignals(candles, candidateStrategy, longSignals, shortSignals, {
+      startIdx,
+      endIdx: midIdx,
+      availableSignals: rawEval.availableSignals,
+      collectCurve: false,
+    });
+    const h2 = simulateFromSignals(candles, candidateStrategy, longSignals, shortSignals, {
+      startIdx: midIdx,
+      endIdx,
+      availableSignals: rawEval.availableSignals,
+      collectCurve: false,
+    });
+
+    const m = full.metrics;
+    const h1ReturnPct = h1.metrics.netProfitPct;
+    const h2ReturnPct = h2.metrics.netProfitPct;
+    const consistentOos = h1ReturnPct > 0 && h2ReturnPct > 0 && m.totalTrades >= 6;
+
+    const calmar =
+      m.maxDrawdownPct > 0.5 ? m.netProfitPct / m.maxDrawdownPct : m.netProfitPct;
+    const pfClamped = Math.min(m.profitFactor, 5);
+    const oosBonus = consistentOos
+      ? 25
+      : h1ReturnPct > 0 || h2ReturnPct > 0
+        ? 0
+        : -15;
+    const samplePenalty = m.totalTrades < 5 ? -40 : m.totalTrades < 10 ? -10 : 0;
+    const score = calmar * 10 + (pfClamped - 1) * 15 + oosBonus + samplePenalty;
+
+    evaluatedCandidates.push({
+      id: `opt-${idx + 1}`,
+      label: formatPatchLabel(patch),
+      ...(isCurrentConfig ? { isCurrentConfig: true } : {}),
+      patch,
+      netProfitPct: m.netProfitPct,
+      h1ReturnPct,
+      h2ReturnPct,
+      consistentOos,
+      profitFactor: m.profitFactor,
+      winRatePct: m.winRatePct,
+      maxDrawdownPct: m.maxDrawdownPct,
+      sharpeRatio: m.sharpeRatio,
+      totalTrades: m.totalTrades,
+      expectancy: m.expectancy,
+      score,
+    });
+  }
+
+  evaluatedCandidates.sort((a, b) => b.score - a.score);
+  const top = evaluatedCandidates.slice(0, 20);
+  if (!top.some((c) => c.isCurrentConfig)) {
+    const current = evaluatedCandidates.find((c) => c.isCurrentConfig);
+    if (current) top.push(current);
+  }
+
+  return {
+    strategyId: baseStrategy.id,
+    symbol: baseStrategy.symbol,
+    timeframe: baseStrategy.timeframe,
+    candidatesEvaluated: evaluatedCandidates.length,
+    candidates: top,
+    buyAndHoldPct,
+    splitTime,
     computeTimeMs: nowMs() - t0,
   };
 }
@@ -888,6 +1533,8 @@ function buildEmptyMetrics(initialCapital: number): BacktestMetrics {
     totalFees: 0,
     avgHoldBars: 0,
     tpHits: 0,
+    partialTpHits: 0,
+    beHits: 0,
     slHits: 0,
     reverseHits: 0,
     rangeStartTime: 0,

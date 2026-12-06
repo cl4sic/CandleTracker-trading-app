@@ -6,6 +6,7 @@ import {
   inferDefaultSignalKeys,
   renderWebhookTemplate,
   runStrategyBacktest,
+  runStrategyOptimizationGrid,
 } from '../src/quant/backtestEngine.js';
 
 function makeCustomSignalScript(longBars: number[], shortBars: number[]): UserScript {
@@ -185,5 +186,146 @@ describe('Backtest Engine (zero-lookahead TP/SL, Reverse, Warmup & Webhooks)', (
     expect(parsed.symbol).toBe('BTCUSDT');
     expect(parsed.takeProfit).toBe('71500');
     expect(parsed.stopLoss).toBe('58500');
+  });
+
+  it('arms Break-Even stop after trigger move and protects runner with conservative intrabar ordering', () => {
+    const candles = makeHourlyCandles([
+      { o: 100, h: 100.5, l: 99.5, c: 100 }, // bar 0: signalLong -> enters bar 1 @ 100 (SL=98, TP=Runner)
+      { o: 100, h: 100.8, l: 99.2, c: 100.5 }, // bar 1: open Long, below +1% BE trigger
+      { o: 100.5, h: 101.6, l: 100.2, c: 101.2 }, // bar 2: high >= 101 -> arms BE @ ~100.12 for next bars
+      { o: 101.2, h: 101.3, l: 99.0, c: 99.2 }, // bar 3: low <= BE -> exits at break_even instead of 98 SL
+      { o: 99.2, h: 99.5, l: 99.0, c: 99.3 },
+    ]);
+
+    const script = makeCustomSignalScript([0], []);
+    const strategy = createDefaultBotStrategy({
+      indicatorId: script.id,
+      longSignalKey: 'signalLong',
+      shortSignalKey: 'signalShort',
+      takeProfitPct: 0, // uncapped runner
+      stopLossPct: 2,
+      breakEvenTriggerPct: 1,
+      commissionPct: 0.05,
+      slippagePct: 0.02,
+      initialCapital: 10_000,
+      positionSizePct: 100,
+      leverage: 1,
+    });
+
+    const res = runStrategyBacktest(candles, strategy, [script]);
+    expect(res.trades).toHaveLength(1);
+    expect(res.trades[0]!.exitReason).toBe('break_even');
+    expect(res.metrics.beHits).toBe(1);
+    expect(res.metrics.slHits).toBe(0);
+    // Net PnL at break-even should be virtually zero (within ±$5 on $10k)
+    expect(Math.abs(res.trades[0]!.netPnl)).toBeLessThan(5);
+
+    // Conservative intrabar test: if SL (98) and BE trigger (101) BOTH touch on bar 1, SL fills first!
+    const whipsawCandles = makeHourlyCandles([
+      { o: 100, h: 100.5, l: 99.5, c: 100 },
+      { o: 100, h: 102.0, l: 97.5, c: 101.0 }, // touches both SL 98 and BE trigger 101
+      { o: 101, h: 102, l: 100, c: 101 },
+    ]);
+    const whipRes = runStrategyBacktest(whipsawCandles, strategy, [script]);
+    expect(whipRes.trades[0]!.exitReason).toBe('stop_loss');
+  });
+
+  it('executes Partial TP + automatic Break-Even runner with exact capital conservation', () => {
+    const candles = makeHourlyCandles([
+      { o: 100, h: 100.2, l: 99.8, c: 100 }, // bar 0: signalLong
+      { o: 100, h: 100.5, l: 99.5, c: 100.4 }, // bar 1: enters Long @ 100 (SL=98, TP=0, Partial 50% @ 101)
+      { o: 100.4, h: 101.5, l: 100.3, c: 101.2 }, // bar 2: hits partial TP @ 101 -> closes 50% (+1%), moves SL to 100
+      { o: 101.2, h: 103.0, l: 101.0, c: 102.5 }, // bar 3: runner rides higher
+      { o: 102.5, h: 102.6, l: 99.0, c: 99.5 }, // bar 4: pulls back to BE @ 100 -> closes remaining 50% at 0%
+      { o: 99.5, h: 99.8, l: 99.2, c: 99.5 },
+    ]);
+
+    const script = makeCustomSignalScript([0], []);
+    const strategy = createDefaultBotStrategy({
+      indicatorId: script.id,
+      longSignalKey: 'signalLong',
+      shortSignalKey: 'signalShort',
+      takeProfitPct: 0,
+      stopLossPct: 2,
+      partialTpPct: 1,
+      partialClosePct: 50,
+      commissionPct: 0,
+      slippagePct: 0,
+      initialCapital: 10_000,
+      positionSizePct: 100,
+      leverage: 1,
+    });
+
+    const res = runStrategyBacktest(candles, strategy, [script]);
+    expect(res.trades).toHaveLength(2);
+    expect(res.trades[0]!.exitReason).toBe('partial_tp');
+    expect(res.trades[0]!.netPnl).toBeCloseTo(50, 4); // 50% of $10,000 * +1% = +$50
+    expect(res.trades[1]!.exitReason).toBe('break_even');
+    expect(res.trades[1]!.netPnl).toBeCloseTo(0, 4);
+    expect(res.metrics.partialTpHits).toBe(1);
+    expect(res.metrics.beHits).toBe(1);
+    expect(res.metrics.finalEquity).toBeCloseTo(10_050, 4);
+  });
+
+  it('applies SMA/ADX/AO confluence filters and evaluates multi-regime H1/H2 optimization grid', () => {
+    // 65-bar steady downtrend (close < SMA 10, ADX > 15, AO < 0 after 34-bar warmup)
+    const downCandles = makeHourlyCandles(
+      Array.from({ length: 65 }, (_, i) => {
+        const p = 250 - i * 1.5;
+        return { o: p + 0.3, h: p + 1.0, l: p - 1.0, c: p };
+      })
+    );
+    const script = makeCustomSignalScript([40], [45]);
+    const filteredStrategy = createDefaultBotStrategy({
+      indicatorId: script.id,
+      longSignalKey: 'signalLong',
+      shortSignalKey: 'signalShort',
+      takeProfitPct: 5,
+      stopLossPct: 5,
+      commissionPct: 0,
+      slippagePct: 0,
+      filters: {
+        smaEnabled: true,
+        smaPeriod: 10,
+        adxEnabled: true,
+        adxPeriod: 14,
+        minAdx: 15,
+        aoEnabled: true,
+      },
+    });
+
+    const filteredRes = runStrategyBacktest(downCandles, filteredStrategy, [script]);
+    // Bar 20 Long MUST be blocked (close < SMA 10 and AO < 0), only bar 25 Short executes
+    expect(filteredRes.trades).toHaveLength(1);
+    expect(filteredRes.trades[0]!.side).toBe('short');
+
+    // Run optimization grid on alternating sine wave candles with built-in ao-norm-adx
+    const waveCandles = makeHourlyCandles(
+      Array.from({ length: 120 }, (_, i) => {
+        const base = 100 + Math.sin(i / 6) * 8 + i * 0.1;
+        return { o: base, h: base + 1.2, l: base - 1.2, c: base + Math.cos(i / 6) * 0.5 };
+      })
+    );
+    const baseAoStrategy = createDefaultBotStrategy({
+      id: 'opt-test',
+      indicatorId: 'ao-norm-adx',
+      longSignalKey: 'changeToGreen',
+      shortSignalKey: 'changeToRed',
+      takeProfitPct: 1,
+      stopLossPct: 1,
+      positionSizePct: 10,
+      leverage: 10,
+    });
+
+    const optRes = runStrategyOptimizationGrid(waveCandles, baseAoStrategy, []);
+    expect(optRes.candidatesEvaluated).toBeGreaterThanOrEqual(40);
+    expect(optRes.candidates.length).toBeGreaterThan(0);
+    expect(optRes.candidates.some((c) => c.isCurrentConfig)).toBe(true);
+    expect(optRes.splitTime).toBeGreaterThan(waveCandles[0]!.time);
+    for (let i = 1; i < optRes.candidates.length; i += 1) {
+      if (!optRes.candidates[i]!.isCurrentConfig) {
+        expect(optRes.candidates[i - 1]!.score).toBeGreaterThanOrEqual(optRes.candidates[i]!.score);
+      }
+    }
   });
 });

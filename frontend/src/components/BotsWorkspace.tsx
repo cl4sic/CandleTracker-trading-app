@@ -14,7 +14,9 @@ import {
   Save,
   Send,
   ShieldAlert,
+  ShieldCheck,
   Sliders,
+  Sparkles,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -32,10 +34,13 @@ import {
   userScriptToDefinition,
   type BacktestDateRange,
   type BacktestEquityPoint,
+  type BacktestOptimizationCandidate,
+  type BacktestOptimizationResult,
   type BacktestResult,
   type BacktestTrade,
   type BinanceCredentialsStatus,
   type BotBinanceMarketType,
+  type BotConfluenceFilters,
   type BotExecutionLog,
   type BotPositionMode,
   type BotStrategyConfig,
@@ -80,8 +85,21 @@ export interface BotsWorkspaceProps {
 
 type RangePreset = '7d' | '30d' | '90d' | '180d' | '1y' | 'all';
 type EditorSection = 'strategy' | 'risk' | 'actions';
-type ResultTab = 'overview' | 'trades' | 'executions';
+type ResultTab = 'overview' | 'trades' | 'optimizer' | 'executions';
 type TradeFilter = 'all' | 'wins' | 'losses' | 'long' | 'short';
+
+function formatMoveEquivalence(
+  pct: number,
+  leverage: number,
+  tpSlMode: BotTpSlMode,
+  isEs: boolean
+): string | null {
+  if (!Number.isFinite(pct) || pct <= 0 || leverage <= 1) return null;
+  if (tpSlMode === 'price') {
+    return `${(pct * leverage).toFixed(1)}% ROE @ ${leverage}x`;
+  }
+  return `${(pct / leverage).toFixed(2)}% ${isEs ? 'precio' : 'price'} @ ${leverage}x`;
+}
 
 function formatMoney(v: number): string {
   const sign = v > 0 ? '+' : v < 0 ? '-' : '';
@@ -356,6 +374,9 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
   const [backtesting, setBacktesting] = useState(false);
   const [backtestError, setBacktestError] = useState<string | null>(null);
   const [backtestResult, setBacktestResult] = useState<BacktestResult | null>(null);
+  const [optimizing, setOptimizing] = useState(false);
+  const [optimizationResult, setOptimizationResult] =
+    useState<BacktestOptimizationResult | null>(null);
   const [cachedCandlesMeta, setCachedCandlesMeta] = useState<{
     key: string;
     candles: Candle[];
@@ -425,6 +446,7 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
     setSelectedBotId(bot.id);
     setDraft(bot);
     setBacktestResult(null);
+    setOptimizationResult(null);
     setBacktestError(null);
     setSaveFeedback(null);
     setWebhookTestMsg(null);
@@ -444,12 +466,17 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
       longSignalKey: firstScript ? 'signalLong' : 'changeToGreen',
       shortSignalKey: firstScript ? 'signalShort' : 'changeToRed',
       positionMode: 'reverse_on_opposite',
-      takeProfitPct: 10,
-      stopLossPct: 10,
+      takeProfitPct: 0,
+      stopLossPct: 2,
+      breakEvenTriggerPct: 1,
+      positionSizePct: 10,
+      leverage: 10,
+      filters: { smaEnabled: true, smaPeriod: 200 },
     });
     setSelectedBotId(null);
     setDraft(created);
     setBacktestResult(null);
+    setOptimizationResult(null);
     setBacktestError(null);
     setSaveFeedback(null);
   };
@@ -542,22 +569,23 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
     }));
   };
 
-  const handleRunBacktest = useCallback(async () => {
-    setBacktesting(true);
-    setBacktestError(null);
-
-    try {
-      const asset = resolveAssetDescriptor(draft.symbol);
-      const neededLimit = estimateNeededCandles(draft.timeframe, rangePreset);
-      const cacheKey = `${asset.symbol}:${asset.provider}:${draft.timeframe}:${neededLimit}`;
+  const loadCandlesAndRange = useCallback(
+    async (target: BotStrategyConfig): Promise<{ candles: Candle[]; range: BacktestDateRange; asset: ReturnType<typeof resolveAssetDescriptor> }> => {
+      const asset = resolveAssetDescriptor(target.symbol);
+      const neededLimit = estimateNeededCandles(target.timeframe, rangePreset);
+      const cacheKey = `${asset.symbol}:${asset.provider}:${target.timeframe}:${neededLimit}`;
 
       let candles: Candle[];
-      if (cachedCandlesMeta && cachedCandlesMeta.key === cacheKey && cachedCandlesMeta.candles.length > 0) {
+      if (
+        cachedCandlesMeta &&
+        cachedCandlesMeta.key === cacheKey &&
+        cachedCandlesMeta.candles.length > 0
+      ) {
         candles = cachedCandlesMeta.candles;
       } else {
         const marketRes = await defaultMarketDataClient.loadHistoricalCandles(
           asset,
-          draft.timeframe,
+          target.timeframe,
           neededLimit
         );
         candles = marketRes.candles;
@@ -567,8 +595,8 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
       if (candles.length < 10) {
         throw new Error(
           isEs
-            ? `Histórico insuficiente para ${asset.symbol} (${draft.timeframe}).`
-            : `Not enough historical candles for ${asset.symbol} (${draft.timeframe}).`
+            ? `Histórico insuficiente para ${asset.symbol} (${target.timeframe}).`
+            : `Not enough historical candles for ${asset.symbol} (${target.timeframe}).`
         );
       }
 
@@ -588,7 +616,79 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
         if (Number.isFinite(parsed)) range.endTimeSec = Math.floor(parsed / 1000);
       }
 
-      const result = await defaultQuantClient.runBacktest(
+      return { candles, range, asset };
+    },
+    [cachedCandlesMeta, customFromDate, customToDate, isEs, rangePreset]
+  );
+
+  const executeBacktest = useCallback(
+    async (overrideStrategy?: BotStrategyConfig) => {
+      const target = overrideStrategy ?? draft;
+      setBacktesting(true);
+      setBacktestError(null);
+
+      try {
+        const { candles, range, asset } = await loadCandlesAndRange(target);
+
+        const result = await defaultQuantClient.runBacktest(
+          candles,
+          {
+            ...target,
+            symbol: asset.symbol,
+            provider: asset.provider,
+            upstreamSymbol: asset.upstreamSymbol,
+          },
+          userScripts,
+          range,
+          `backtest:${target.id}`
+        );
+
+        // Auto-suggest detected signals if the selected keys didn't match anything on a custom script
+        if (
+          result.availableSignals.length > 0 &&
+          !result.availableSignals.includes(target.longSignalKey) &&
+          !result.availableSignals.includes(target.shortSignalKey)
+        ) {
+          const inferred = inferDefaultSignalKeys(result.availableSignals);
+          const rerun = await defaultQuantClient.runBacktest(
+            candles,
+            {
+              ...target,
+              longSignalKey: inferred.longSignalKey,
+              shortSignalKey: inferred.shortSignalKey,
+            },
+            userScripts,
+            range,
+            `backtest:${target.id}:inferred`
+          );
+          setDraft((prev) => ({
+            ...prev,
+            longSignalKey: inferred.longSignalKey,
+            shortSignalKey: inferred.shortSignalKey,
+          }));
+          setBacktestResult(rerun);
+        } else {
+          setBacktestResult(result);
+        }
+      } catch (err) {
+        setBacktestError(err instanceof Error ? err.message : 'Backtest failed');
+      } finally {
+        setBacktesting(false);
+      }
+    },
+    [draft, loadCandlesAndRange, userScripts]
+  );
+
+  const handleRunBacktest = useCallback(() => executeBacktest(), [executeBacktest]);
+
+  const handleRunOptimization = useCallback(async () => {
+    setOptimizing(true);
+    setBacktestError(null);
+    setResultTab('optimizer');
+
+    try {
+      const { candles, range, asset } = await loadCandlesAndRange(draft);
+      const optRes = await defaultQuantClient.runOptimization(
         candles,
         {
           ...draft,
@@ -598,42 +698,49 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
         },
         userScripts,
         range,
-        `backtest:${draft.id}`
+        `optimize:${draft.id}`
       );
-
-      // Auto-suggest detected signals if the selected keys didn't match anything on a custom script
-      if (
-        result.availableSignals.length > 0 &&
-        !result.availableSignals.includes(draft.longSignalKey) &&
-        !result.availableSignals.includes(draft.shortSignalKey)
-      ) {
-        const inferred = inferDefaultSignalKeys(result.availableSignals);
-        const rerun = await defaultQuantClient.runBacktest(
-          candles,
-          {
-            ...draft,
-            longSignalKey: inferred.longSignalKey,
-            shortSignalKey: inferred.shortSignalKey,
-          },
-          userScripts,
-          range,
-          `backtest:${draft.id}:inferred`
-        );
-        setDraft((prev) => ({
-          ...prev,
-          longSignalKey: inferred.longSignalKey,
-          shortSignalKey: inferred.shortSignalKey,
-        }));
-        setBacktestResult(rerun);
-      } else {
-        setBacktestResult(result);
-      }
+      setOptimizationResult(optRes);
     } catch (err) {
-      setBacktestError(err instanceof Error ? err.message : 'Backtest failed');
+      setBacktestError(err instanceof Error ? err.message : 'Optimization failed');
     } finally {
-      setBacktesting(false);
+      setOptimizing(false);
     }
-  }, [cachedCandlesMeta, customFromDate, customToDate, draft, isEs, rangePreset, userScripts]);
+  }, [draft, loadCandlesAndRange, userScripts]);
+
+  const handleApplyCandidate = useCallback(
+    (candidate: BacktestOptimizationCandidate) => {
+      const patched: BotStrategyConfig = {
+        ...draft,
+        takeProfitPct: candidate.patch.takeProfitPct,
+        stopLossPct: candidate.patch.stopLossPct,
+        breakEvenTriggerPct: candidate.patch.breakEvenTriggerPct,
+        partialTpPct: candidate.patch.partialTpPct,
+        partialClosePct: candidate.patch.partialClosePct,
+        positionMode: candidate.patch.positionMode,
+        filters: { ...candidate.patch.filters },
+      };
+      setDraft(patched);
+      setResultTab('overview');
+      setSaveFeedback(
+        isEs
+          ? `Preset aplicado (${candidate.label}). Pulsa Guardar si deseas conservarlo.`
+          : `Preset applied (${candidate.label}). Click Save Bot to persist it.`
+      );
+      void executeBacktest(patched);
+    },
+    [draft, executeBacktest, isEs]
+  );
+
+  const updateFilters = (patch: Partial<BotConfluenceFilters>) => {
+    setDraft((prev) => ({
+      ...prev,
+      filters: {
+        ...(prev.filters ?? {}),
+        ...patch,
+      },
+    }));
+  };
 
   const handleTestWebhook = async () => {
     setWebhookTesting(true);
@@ -790,7 +897,9 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                         {bot.name}
                       </div>
                       <div className="text-[11px] text-[#8B949E] tabular-nums mt-0.5">
-                        {bot.symbol} · {bot.timeframe} · TP {bot.takeProfitPct}% / SL {bot.stopLossPct}%
+                        {bot.symbol} · {bot.timeframe} ·{' '}
+                        {bot.takeProfitPct > 0 ? `TP ${bot.takeProfitPct}%` : 'Runner'} / SL {bot.stopLossPct}%
+                        {bot.leverage > 1 ? ` · ${bot.leverage}x` : ''}
                       </div>
                     </div>
                     <button
@@ -830,6 +939,21 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                       {bot.binanceAction.enabled && (
                         <span className="px-1.5 py-0.5 rounded bg-yellow-500/15 text-yellow-300 text-[9.5px] font-semibold">
                           {bot.binanceAction.testnet ? 'BINANCE TEST' : 'BINANCE LIVE'}
+                        </span>
+                      )}
+                      {bot.filters?.smaEnabled && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#26A69A]/15 text-[#26A69A] text-[9.5px] font-semibold">
+                          SMA{bot.filters.smaPeriod ?? 200}
+                        </span>
+                      )}
+                      {(bot.breakEvenTriggerPct ?? 0) > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 text-[9.5px] font-semibold">
+                          BE
+                        </span>
+                      )}
+                      {(bot.partialTpPct ?? 0) > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-[9.5px] font-semibold">
+                          PTP
                         </span>
                       )}
                     </div>
@@ -939,8 +1063,31 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
 
               <button
                 type="button"
+                data-testid="run-optimize-btn"
+                disabled={optimizing || backtesting}
+                onClick={() => void handleRunOptimization()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {optimizing ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {optimizing
+                    ? isEs
+                      ? 'Optimizando...'
+                      : 'Optimizing...'
+                    : isEs
+                      ? 'Optimizar / Comparar'
+                      : 'Optimize / Compare'}
+                </span>
+              </button>
+
+              <button
+                type="button"
                 data-testid="run-backtest-btn"
-                disabled={backtesting}
+                disabled={backtesting || optimizing}
                 onClick={() => void handleRunBacktest()}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#2962FF] hover:bg-[#1E53E5] text-white text-xs font-semibold shadow-sm cursor-pointer disabled:opacity-50"
               >
@@ -1171,12 +1318,31 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-medium text-[#26A69A]">
-                    Take Profit (%)
-                  </label>
+                  <div className="flex items-center justify-between gap-1">
+                    <label className="block text-[11px] font-medium text-[#26A69A]">
+                      Take Profit ({draft.tpSlMode === 'roe' ? '% ROE' : '%'})
+                    </label>
+                    {draft.takeProfitPct === 0 ? (
+                      <span
+                        data-testid="bot-tp-roe-badge"
+                        className="text-[10px] font-semibold text-cyan-300"
+                      >
+                        {isEs ? '0 = Runner libre' : '0 = Uncapped Runner'}
+                      </span>
+                    ) : (
+                      formatMoveEquivalence(draft.takeProfitPct, draft.leverage, draft.tpSlMode, isEs) && (
+                        <span
+                          data-testid="bot-tp-roe-badge"
+                          className="text-[10px] font-semibold text-[#26A69A]/90 tabular-nums"
+                        >
+                          ≈ +{formatMoveEquivalence(draft.takeProfitPct, draft.leverage, draft.tpSlMode, isEs)}
+                        </span>
+                      )
+                    )}
+                  </div>
                   <input
                     type="number"
-                    step="0.5"
+                    step="0.25"
                     min="0"
                     data-testid="bot-tp-input"
                     value={draft.takeProfitPct}
@@ -1188,12 +1354,22 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-medium text-[#EF5350]">
-                    Stop Loss (%)
-                  </label>
+                  <div className="flex items-center justify-between gap-1">
+                    <label className="block text-[11px] font-medium text-[#EF5350]">
+                      Stop Loss ({draft.tpSlMode === 'roe' ? '% ROE' : '%'})
+                    </label>
+                    {formatMoveEquivalence(draft.stopLossPct, draft.leverage, draft.tpSlMode, isEs) && (
+                      <span
+                        data-testid="bot-sl-roe-badge"
+                        className="text-[10px] font-semibold text-[#EF5350]/90 tabular-nums"
+                      >
+                        ≈ -{formatMoveEquivalence(draft.stopLossPct, draft.leverage, draft.tpSlMode, isEs)}
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="number"
-                    step="0.5"
+                    step="0.25"
                     min="0"
                     data-testid="bot-sl-input"
                     value={draft.stopLossPct}
@@ -1202,6 +1378,117 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                     }
                     className="w-full px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#EF5350]/40 text-xs text-[#E6EDF3] tabular-nums"
                   />
+                </div>
+              </div>
+
+              {/* Optional Confluence Filters (SMA Trend, Min ADX, AO Momentum) */}
+              <div
+                data-testid="bot-confluence-filters"
+                className="md:col-span-3 pt-2 border-t border-[#2A2E39]/60 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-[#8B949E] inline-flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#26A69A]" />
+                    <span>
+                      {isEs
+                        ? 'Filtros de Confluencia / Régimen de Mercado (Opcionales)'
+                        : 'Market Regime & Confluence Filters (Optional)'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] text-[#8B949E]">
+                    {isEs
+                      ? 'Evita operar contra tendencia o en rangos laterales'
+                      : 'Filters counter-trend and choppy range entries'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {/* SMA Trend Filter */}
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39]">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer min-w-0">
+                      <input
+                        type="checkbox"
+                        data-testid="bot-filter-sma-toggle"
+                        checked={Boolean(draft.filters?.smaEnabled)}
+                        onChange={(e) =>
+                          updateFilters({
+                            smaEnabled: e.target.checked,
+                            smaPeriod: draft.filters?.smaPeriod ?? 200,
+                          })
+                        }
+                        className="accent-[#26A69A]"
+                      />
+                      <span className="truncate font-medium text-[#E6EDF3]">
+                        {isEs ? 'Tendencia SMA' : 'SMA Trend'}
+                      </span>
+                    </label>
+                    <input
+                      type="number"
+                      min="5"
+                      max="500"
+                      data-testid="bot-filter-sma-period"
+                      disabled={!draft.filters?.smaEnabled}
+                      value={draft.filters?.smaPeriod ?? 200}
+                      onChange={(e) =>
+                        updateFilters({
+                          smaPeriod: Math.max(5, Math.min(500, Math.round(Number(e.target.value) || 200))),
+                        })
+                      }
+                      className="w-16 px-1.5 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[11px] text-right tabular-nums disabled:opacity-40"
+                    />
+                  </div>
+
+                  {/* Min ADX Filter */}
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39]">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer min-w-0">
+                      <input
+                        type="checkbox"
+                        data-testid="bot-filter-adx-toggle"
+                        checked={Boolean(draft.filters?.adxEnabled)}
+                        onChange={(e) =>
+                          updateFilters({
+                            adxEnabled: e.target.checked,
+                            adxPeriod: draft.filters?.adxPeriod ?? 14,
+                            minAdx: draft.filters?.minAdx ?? 18,
+                          })
+                        }
+                        className="accent-[#2962FF]"
+                      />
+                      <span className="truncate font-medium text-[#E6EDF3]">
+                        {isEs ? 'ADX Mínimo ≥' : 'Min ADX ≥'}
+                      </span>
+                    </label>
+                    <input
+                      type="number"
+                      min="5"
+                      max="60"
+                      data-testid="bot-filter-adx-min"
+                      disabled={!draft.filters?.adxEnabled}
+                      value={draft.filters?.minAdx ?? 18}
+                      onChange={(e) =>
+                        updateFilters({
+                          minAdx: Math.max(5, Math.min(60, Number(e.target.value) || 18)),
+                        })
+                      }
+                      className="w-16 px-1.5 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[11px] text-right tabular-nums disabled:opacity-40"
+                    />
+                  </div>
+
+                  {/* AO Direction Filter */}
+                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39]">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] cursor-pointer min-w-0">
+                      <input
+                        type="checkbox"
+                        data-testid="bot-filter-ao-toggle"
+                        checked={Boolean(draft.filters?.aoEnabled)}
+                        onChange={(e) => updateFilters({ aoEnabled: e.target.checked })}
+                        className="accent-amber-400"
+                      />
+                      <span className="truncate font-medium text-[#E6EDF3]">
+                        {isEs ? 'Dirección AO (L>0 / S<0)' : 'AO Momentum (L>0 / S<0)'}
+                      </span>
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -1395,7 +1682,7 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                 </label>
                 <input
                   type="number"
-                  step="0.5"
+                  step="0.25"
                   min="0"
                   value={draft.trailingStopPct ?? 0}
                   onChange={(e) =>
@@ -1407,6 +1694,137 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                   className="w-full px-2 py-1.5 rounded-lg bg-[#0B0E14] border border-[#2A2E39] text-xs tabular-nums"
                 />
               </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <label className="block text-[11px] text-amber-300">
+                    {isEs ? 'Break-Even @ (%)' : 'Break-Even @ (%)'}
+                  </label>
+                  {formatMoveEquivalence(draft.breakEvenTriggerPct ?? 0, draft.leverage, draft.tpSlMode, isEs) && (
+                    <span className="text-[9.5px] text-amber-300/80 tabular-nums">
+                      {formatMoveEquivalence(draft.breakEvenTriggerPct ?? 0, draft.leverage, draft.tpSlMode, isEs)}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="number"
+                  step="0.25"
+                  min="0"
+                  data-testid="bot-be-input"
+                  value={draft.breakEvenTriggerPct ?? 0}
+                  onChange={(e) =>
+                    setDraft((p) => ({
+                      ...p,
+                      breakEvenTriggerPct: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                  className="w-full px-2 py-1.5 rounded-lg bg-[#0B0E14] border border-amber-500/40 text-xs tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <label className="block text-[11px] text-cyan-300">
+                    {isEs ? 'TP Parcial @ (%)' : 'Partial TP @ (%)'}
+                  </label>
+                  {formatMoveEquivalence(draft.partialTpPct ?? 0, draft.leverage, draft.tpSlMode, isEs) && (
+                    <span className="text-[9.5px] text-cyan-300/80 tabular-nums">
+                      {formatMoveEquivalence(draft.partialTpPct ?? 0, draft.leverage, draft.tpSlMode, isEs)}
+                    </span>
+                  )}
+                </div>
+                <input
+                  type="number"
+                  step="0.25"
+                  min="0"
+                  data-testid="bot-partial-tp-input"
+                  value={draft.partialTpPct ?? 0}
+                  onChange={(e) =>
+                    setDraft((p) => ({
+                      ...p,
+                      partialTpPct: Math.max(0, Number(e.target.value) || 0),
+                    }))
+                  }
+                  className="w-full px-2 py-1.5 rounded-lg bg-[#0B0E14] border border-cyan-500/40 text-xs tabular-nums"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="block text-[11px] text-cyan-300/90">
+                  {isEs ? 'Cierre Parcial (%)' : 'Partial Close (%)'}
+                </label>
+                <input
+                  type="number"
+                  step="5"
+                  min="5"
+                  max="95"
+                  data-testid="bot-partial-close-input"
+                  disabled={(draft.partialTpPct ?? 0) <= 0}
+                  value={draft.partialClosePct ?? 50}
+                  onChange={(e) =>
+                    setDraft((p) => ({
+                      ...p,
+                      partialClosePct: Math.max(5, Math.min(95, Number(e.target.value) || 50)),
+                    }))
+                  }
+                  className="w-full px-2 py-1.5 rounded-lg bg-[#0B0E14] border border-cyan-500/30 text-xs tabular-nums disabled:opacity-40"
+                />
+              </div>
+
+              {/* Live Risk-per-Trade & Leverage/ROE Summary */}
+              {(() => {
+                const effNotionalX = (draft.positionSizePct * draft.leverage) / 100;
+                const slRoePct =
+                  draft.tpSlMode === 'roe'
+                    ? draft.stopLossPct
+                    : draft.stopLossPct * draft.leverage;
+                const acctRiskPct = (draft.positionSizePct * slRoePct) / 100;
+                const tpRoePct =
+                  draft.tpSlMode === 'roe'
+                    ? draft.takeProfitPct
+                    : draft.takeProfitPct * draft.leverage;
+                return (
+                  <div
+                    data-testid="bot-risk-summary"
+                    className="col-span-2 sm:col-span-3 lg:col-span-6 px-3 py-2 rounded-lg bg-[#0B0E14] border border-[#2A2E39] flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums"
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="text-[#8B949E]">
+                        {isEs ? 'Exposición Nominal:' : 'Notional Exposure:'}{' '}
+                        <strong className="text-[#E6EDF3]">
+                          {effNotionalX.toFixed(2)}x
+                        </strong>{' '}
+                        ({draft.positionSizePct}% × {draft.leverage}x)
+                      </span>
+                      <span className="text-[#EF5350]">
+                        {isEs ? 'Riesgo por SL:' : 'SL Risk:'}{' '}
+                        <strong>-{slRoePct.toFixed(1)}% ROE</strong> ({`-${acctRiskPct.toFixed(2)}%`}{' '}
+                        {isEs ? 'cuenta' : 'acct'})
+                      </span>
+                      <span className="text-[#26A69A]">
+                        {draft.takeProfitPct > 0
+                          ? `TP: +${tpRoePct.toFixed(1)}% ROE`
+                          : isEs
+                            ? 'TP: Runner (sin techo)'
+                            : 'TP: Uncapped Runner'}
+                      </span>
+                    </div>
+                    <span className="text-[10.5px] text-[#8B949E]">
+                      {(draft.partialTpPct ?? 0) > 0
+                        ? isEs
+                          ? `Parcial ${draft.partialClosePct ?? 50}% @ +${draft.partialTpPct}% + BE automático`
+                          : `Partial ${draft.partialClosePct ?? 50}% @ +${draft.partialTpPct}% + auto-BE`
+                        : (draft.breakEvenTriggerPct ?? 0) > 0
+                          ? isEs
+                            ? `Mueve SL a Break-Even (+comisiones) al tocar +${draft.breakEvenTriggerPct}%`
+                            : `Moves SL to Break-Even (+fees) after +${draft.breakEvenTriggerPct}% move`
+                          : isEs
+                            ? 'Tip: TP = 0 deja correr ganancias hasta señal opuesta o SL'
+                            : 'Tip: Set TP = 0 to let winners run until opposite signal or SL'}
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -1849,6 +2267,12 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                       label: `${isEs ? 'Operaciones' : 'Trades'} (${backtestResult?.trades.length ?? 0})`,
                     },
                     {
+                      id: 'optimizer',
+                      label: `${isEs ? 'Optimizador' : 'Optimizer'}${
+                        optimizationResult ? ` (${optimizationResult.candidatesEvaluated})` : ''
+                      }`,
+                    },
+                    {
                       id: 'executions',
                       label: `${isEs ? 'Logs en Vivo' : 'Live Logs'} (${executions.length})`,
                     },
@@ -1965,8 +2389,14 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                 <div className="text-[10.5px] text-[#8B949E]">
                   {isEs ? 'Desglose Salidas' : 'Exit Breakdown'}
                 </div>
-                <div className="text-xs font-semibold mt-1 flex items-center gap-2">
+                <div className="text-xs font-semibold mt-1 flex flex-wrap items-center gap-2">
                   <span className="text-[#26A69A]">TP {m.tpHits}</span>
+                  {m.partialTpHits > 0 && (
+                    <span className="text-cyan-300">PTP {m.partialTpHits}</span>
+                  )}
+                  {m.beHits > 0 && (
+                    <span className="text-amber-300">BE {m.beHits}</span>
+                  )}
                   <span className="text-[#EF5350]">SL {m.slHits}</span>
                   <span className="text-[#8AB4F8]">REV {m.reverseHits}</span>
                 </div>
@@ -2123,9 +2553,13 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                               className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                                 tr.exitReason === 'take_profit'
                                   ? 'bg-[#26A69A]/20 text-[#26A69A]'
-                                  : tr.exitReason === 'stop_loss' || tr.exitReason === 'trailing_stop'
-                                    ? 'bg-[#EF5350]/20 text-[#EF5350]'
-                                    : 'bg-[#2962FF]/20 text-[#8AB4F8]'
+                                  : tr.exitReason === 'partial_tp'
+                                    ? 'bg-cyan-500/20 text-cyan-300'
+                                    : tr.exitReason === 'break_even'
+                                      ? 'bg-amber-500/20 text-amber-300'
+                                      : tr.exitReason === 'stop_loss' || tr.exitReason === 'trailing_stop'
+                                        ? 'bg-[#EF5350]/20 text-[#EF5350]'
+                                        : 'bg-[#2962FF]/20 text-[#8AB4F8]'
                               }`}
                             >
                               {tr.exitReason.replace('_', ' ')}
@@ -2156,7 +2590,179 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
             </div>
           )}
 
-          {/* TAB 3: LIVE BOT EXECUTION LOGS */}
+          {/* TAB 3: STRATEGY OPTIMIZER / OUT-OF-SAMPLE COMPARATOR */}
+          {resultTab === 'optimizer' && (
+            <div data-testid="optimizer-results-panel" className="space-y-2.5">
+              {!optimizationResult ? (
+                <div className="p-6 rounded-lg border border-dashed border-[#2A2E39] bg-[#0B0E14] text-center space-y-2">
+                  <Sparkles className="w-5 h-5 text-amber-300 mx-auto" />
+                  <div className="text-xs font-semibold text-[#E6EDF3]">
+                    {isEs
+                      ? 'Optimizador Multi-Régimen con Validación Out-of-Sample (H1 / H2)'
+                      : 'Multi-Regime Optimizer with H1 / H2 Out-of-Sample Split'}
+                  </div>
+                  <p className="text-[11px] text-[#8B949E] max-w-xl mx-auto">
+                    {isEs
+                      ? 'Evalúa automáticamente más de 50 combinaciones de filtros (SMA 200, ADX, AO), Break-Even, TP Parcial y Runner libre en un Web Worker, separando la primera y segunda mitad del periodo para detectar estrategias robustas sin sobreajuste.'
+                      : 'Automatically evaluates 50+ combinations of filters (SMA 200, ADX, AO), Break-Even, Partial TP, and uncapped Runner exits in a Web Worker, checking both H1 and H2 halves to surface robust strategies.'}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={optimizing}
+                    onClick={() => void handleRunOptimization()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/50 text-amber-200 text-xs font-semibold cursor-pointer"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>
+                      {optimizing
+                        ? isEs
+                          ? 'Calculando combinaciones...'
+                          : 'Evaluating grid...'
+                        : isEs
+                          ? 'Ejecutar Optimizador Ahora'
+                          : 'Run Optimizer Now'}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8B949E] tabular-nums">
+                    <span>
+                      {isEs ? 'Combinaciones evaluadas:' : 'Evaluated:'}{' '}
+                      <strong className="text-[#E6EDF3]">{optimizationResult.candidatesEvaluated}</strong> ·{' '}
+                      {isEs ? 'Corte H1/H2:' : 'H1/H2 Split:'}{' '}
+                      <strong className="text-[#E6EDF3]">
+                        {toIsoDateInput(optimizationResult.splitTime)}
+                      </strong>{' '}
+                      · Buy &amp; Hold:{' '}
+                      <strong
+                        className={
+                          optimizationResult.buyAndHoldPct >= 0 ? 'text-[#26A69A]' : 'text-[#EF5350]'
+                        }
+                      >
+                        {optimizationResult.buyAndHoldPct >= 0 ? '+' : ''}
+                        {optimizationResult.buyAndHoldPct.toFixed(1)}%
+                      </strong>
+                    </span>
+                    <span>{optimizationResult.computeTimeMs.toFixed(0)}ms</span>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-lg border border-[#2A2E39] max-h-96 overflow-y-auto">
+                    <table
+                      data-testid="optimizer-results-table"
+                      className="w-full text-left border-collapse text-[11px] tabular-nums"
+                    >
+                      <thead className="bg-[#0B0E14] text-[#8B949E] sticky top-0">
+                        <tr>
+                          <th className="px-2.5 py-2">#</th>
+                          <th className="px-2.5 py-2">
+                            {isEs ? 'Configuración' : 'Strategy Preset'}
+                          </th>
+                          <th className="px-2.5 py-2 text-right">
+                            {isEs ? 'Retorno' : 'Return'}
+                          </th>
+                          <th className="px-2.5 py-2 text-right">H1</th>
+                          <th className="px-2.5 py-2 text-right">H2</th>
+                          <th className="px-2.5 py-2 text-right">PF</th>
+                          <th className="px-2.5 py-2 text-right">WR</th>
+                          <th className="px-2.5 py-2 text-right">Max DD</th>
+                          <th className="px-2.5 py-2 text-right">
+                            {isEs ? 'Ops' : 'Trades'}
+                          </th>
+                          <th className="px-2.5 py-2 text-right">
+                            {isEs ? 'Acción' : 'Action'}
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#2A2E39]/60">
+                        {optimizationResult.candidates.map((cand, idx) => (
+                          <tr
+                            key={cand.id}
+                            className={`hover:bg-[#1E222D] transition-colors ${
+                              cand.isCurrentConfig ? 'bg-[#2962FF]/10' : ''
+                            }`}
+                          >
+                            <td className="px-2.5 py-1.5 text-[#8B949E]">{idx + 1}</td>
+                            <td className="px-2.5 py-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium text-[#E6EDF3]">{cand.label}</span>
+                                {cand.consistentOos && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#26A69A]/20 text-[#26A69A] text-[9.5px] font-bold">
+                                    OOS ✓
+                                  </span>
+                                )}
+                                {cand.isCurrentConfig && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[#2962FF]/25 text-[#8AB4F8] text-[9.5px] font-bold">
+                                    {isEs ? 'ACTUAL' : 'CURRENT'}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td
+                              className={`px-2.5 py-1.5 text-right font-bold ${
+                                cand.netProfitPct >= 0 ? 'text-[#26A69A]' : 'text-[#EF5350]'
+                              }`}
+                            >
+                              {cand.netProfitPct >= 0 ? '+' : ''}
+                              {cand.netProfitPct.toFixed(1)}%
+                            </td>
+                            <td
+                              className={`px-2.5 py-1.5 text-right ${
+                                cand.h1ReturnPct >= 0 ? 'text-[#26A69A]' : 'text-[#EF5350]'
+                              }`}
+                            >
+                              {cand.h1ReturnPct >= 0 ? '+' : ''}
+                              {cand.h1ReturnPct.toFixed(1)}%
+                            </td>
+                            <td
+                              className={`px-2.5 py-1.5 text-right ${
+                                cand.h2ReturnPct >= 0 ? 'text-[#26A69A]' : 'text-[#EF5350]'
+                              }`}
+                            >
+                              {cand.h2ReturnPct >= 0 ? '+' : ''}
+                              {cand.h2ReturnPct.toFixed(1)}%
+                            </td>
+                            <td
+                              className={`px-2.5 py-1.5 text-right font-semibold ${
+                                cand.profitFactor >= 1.2
+                                  ? 'text-[#26A69A]'
+                                  : cand.profitFactor >= 1
+                                    ? 'text-[#FFB74D]'
+                                    : 'text-[#EF5350]'
+                              }`}
+                            >
+                              {cand.profitFactor.toFixed(2)}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-right text-[#E6EDF3]">
+                              {cand.winRatePct.toFixed(0)}%
+                            </td>
+                            <td className="px-2.5 py-1.5 text-right text-[#EF5350]">
+                              -{cand.maxDrawdownPct.toFixed(1)}%
+                            </td>
+                            <td className="px-2.5 py-1.5 text-right text-[#8B949E]">
+                              {cand.totalTrades}
+                            </td>
+                            <td className="px-2.5 py-1.5 text-right">
+                              <button
+                                type="button"
+                                data-testid={`optimizer-apply-${idx}`}
+                                onClick={() => handleApplyCandidate(cand)}
+                                className="px-2 py-0.5 rounded bg-[#2962FF]/20 hover:bg-[#2962FF] text-[#8AB4F8] hover:text-white border border-[#2962FF]/50 text-[10.5px] font-semibold cursor-pointer transition-colors"
+                              >
+                                {isEs ? 'Aplicar' : 'Apply'}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: LIVE BOT EXECUTION LOGS */}
           {resultTab === 'executions' && (
             <div className="space-y-2">
               <div className="flex justify-end">

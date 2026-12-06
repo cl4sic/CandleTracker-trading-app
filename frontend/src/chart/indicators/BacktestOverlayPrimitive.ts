@@ -19,6 +19,10 @@ function exitReasonTag(reason: BacktestTrade['exitReason']): string {
   switch (reason) {
     case 'take_profit':
       return 'TP';
+    case 'partial_tp':
+      return 'PTP';
+    case 'break_even':
+      return 'BE';
     case 'stop_loss':
       return 'SL';
     case 'trailing_stop':

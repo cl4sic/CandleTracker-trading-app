@@ -1,6 +1,7 @@
 import {
+  computeBreakEvenPrice,
   computeTpSlPrices,
-  evaluateStrategySignals,
+  evaluateFilteredStrategySignals,
   renderWebhookTemplate,
   type AlertTriggerEvent,
   type BotExecutionActionType,
@@ -132,13 +133,10 @@ export class BotEngine {
         for (const bot of groupBots) {
           if (bot.lastEvaluatedCandleTime === closedBar.time) continue;
 
-          const evalRes = evaluateStrategySignals(
+          const evalRes = evaluateFilteredStrategySignals(
             candles.slice(0, closedIdx + 1),
-            bot.indicatorId,
-            bot.indicatorParams,
-            userScripts,
-            bot.longSignalKey,
-            bot.shortSignalKey
+            bot,
+            userScripts
           );
 
           const sigLong = Boolean(bot.allowLong && evalRes.longSignals[closedIdx]);
@@ -148,19 +146,56 @@ export class BotEngine {
 
           let nextPos: BotPaperPosition | null = bot.openPosition ? { ...bot.openPosition } : null;
           const execPrice = liveBar.open > 0 ? liveBar.open : closedBar.close;
+          const effLev = bot.tpSlMode === 'roe' ? Math.max(1, bot.leverage) : 1;
+          const commRate = Math.max(0, Number(bot.commissionPct) || 0) / 100;
+          const slipRate = Math.max(0, Number(bot.slippagePct) || 0) / 100;
+          const trailingStopPct = Math.max(0, Number(bot.trailingStopPct ?? 0));
+          const breakEvenTriggerPct = Math.max(0, Number(bot.breakEvenTriggerPct ?? 0));
+          const partialTpPct = Math.max(0, Number(bot.partialTpPct ?? 0));
+          const partialCloseFrac =
+            Math.max(5, Math.min(95, Number(bot.partialClosePct ?? 50))) / 100;
 
-          // 1. Check TP / SL on existing tracked position over the closed bar
+          // 1. Check SL / Break-Even / Trailing, Partial TP, Full TP, and BE Arming on closed bar
           if (nextPos) {
             const isLong = nextPos.side === 'long';
-            const slHit = isLong
-              ? nextPos.slPrice > 0 && closedBar.low <= nextPos.slPrice
-              : Number.isFinite(nextPos.slPrice) && closedBar.high >= nextPos.slPrice;
-            const tpHit = isLong
-              ? Number.isFinite(nextPos.tpPrice) && closedBar.high >= nextPos.tpPrice
-              : nextPos.tpPrice > 0 && closedBar.low <= nextPos.tpPrice;
+            let effectiveSl =
+              Number.isFinite(nextPos.slPrice) && nextPos.slPrice > 0 ? nextPos.slPrice : 0;
+            let isTrailingSl = false;
 
-            if (slHit || tpHit) {
-              const exitPrice = slHit ? nextPos.slPrice : nextPos.tpPrice;
+            if (trailingStopPct > 0) {
+              const trailMove = trailingStopPct / 100 / effLev;
+              if (isLong) {
+                const peak = Math.max(
+                  nextPos.highestSinceEntry ?? nextPos.entryPrice,
+                  closedBar.high
+                );
+                nextPos.highestSinceEntry = peak;
+                const trailSl = peak * (1 - trailMove);
+                if (effectiveSl === 0 || trailSl > effectiveSl) {
+                  effectiveSl = trailSl;
+                  isTrailingSl = true;
+                }
+              } else {
+                const trough = Math.min(
+                  nextPos.lowestSinceEntry ?? nextPos.entryPrice,
+                  closedBar.low
+                );
+                nextPos.lowestSinceEntry = trough;
+                const trailSl = trough * (1 + trailMove);
+                if (effectiveSl === 0 || trailSl < effectiveSl) {
+                  effectiveSl = trailSl;
+                  isTrailingSl = true;
+                }
+              }
+            }
+
+            const hasTp = Number.isFinite(nextPos.tpPrice) && nextPos.tpPrice > 0;
+            const slHit =
+              effectiveSl > 0 &&
+              (isLong ? closedBar.low <= effectiveSl : closedBar.high >= effectiveSl);
+
+            if (slHit) {
+              const exitPrice = effectiveSl;
               const pnl = isLong
                 ? (exitPrice - nextPos.entryPrice) * nextPos.quantity
                 : (nextPos.entryPrice - exitPrice) * nextPos.quantity;
@@ -170,23 +205,148 @@ export class BotEngine {
                       nextPos.entryPrice) *
                     100
                   : 0;
-              const action: BotExecutionActionType = slHit ? 'CLOSE_SL' : 'CLOSE_TP';
+              const action: BotExecutionActionType = isTrailingSl
+                ? 'CLOSE_TRAILING'
+                : nextPos.breakEvenActive
+                  ? 'CLOSE_BE'
+                  : 'CLOSE_SL';
+              const reason = isTrailingSl
+                ? 'trailing_stop'
+                : nextPos.breakEvenActive
+                  ? 'break_even'
+                  : 'stop_loss';
               const logs = await this.dispatchBotAction(bot, {
                 action,
                 side: nextPos.side,
                 price: exitPrice,
                 quantity: nextPos.quantity,
-                tpPrice: nextPos.tpPrice,
-                slPrice: nextPos.slPrice,
+                tpPrice: hasTp ? nextPos.tpPrice : 0,
+                slPrice: effectiveSl,
                 pnl,
                 pnlPct,
-                reason: slHit ? 'stop_loss' : 'take_profit',
+                reason,
                 candleTime: closedBar.time,
                 executedAt: now,
                 isClose: true,
               });
               createdLogs.push(...logs);
               nextPos = null;
+            } else {
+              // Partial TP + automatic Break-Even upgrade on remaining runner
+              if (partialTpPct > 0 && !nextPos.partialTaken) {
+                const partialPrice = isLong
+                  ? nextPos.entryPrice * (1 + partialTpPct / 100 / effLev)
+                  : Math.max(1e-9, nextPos.entryPrice * (1 - partialTpPct / 100 / effLev));
+                const partialHit = isLong
+                  ? closedBar.high >= partialPrice
+                  : closedBar.low <= partialPrice;
+
+                if (partialHit) {
+                  const partQty = nextPos.quantity * partialCloseFrac;
+                  const pnl = isLong
+                    ? (partialPrice - nextPos.entryPrice) * partQty
+                    : (nextPos.entryPrice - partialPrice) * partQty;
+                  const pnlPct =
+                    nextPos.entryPrice > 0
+                      ? ((isLong
+                          ? partialPrice - nextPos.entryPrice
+                          : nextPos.entryPrice - partialPrice) /
+                          nextPos.entryPrice) *
+                        100
+                      : 0;
+                  nextPos.quantity = Math.max(0, nextPos.quantity - partQty);
+                  nextPos.partialTaken = true;
+                  const bePrice = computeBreakEvenPrice(
+                    nextPos.side,
+                    nextPos.entryPrice,
+                    commRate,
+                    slipRate
+                  );
+                  if (isLong) {
+                    if (nextPos.slPrice <= 0 || bePrice > nextPos.slPrice) {
+                      nextPos.slPrice = bePrice;
+                      nextPos.breakEvenActive = true;
+                    }
+                  } else if (nextPos.slPrice <= 0 || bePrice < nextPos.slPrice) {
+                    nextPos.slPrice = bePrice;
+                    nextPos.breakEvenActive = true;
+                  }
+
+                  const logs = await this.dispatchBotAction(bot, {
+                    action: 'PARTIAL_TP',
+                    side: nextPos.side,
+                    price: partialPrice,
+                    quantity: partQty,
+                    tpPrice: hasTp ? nextPos.tpPrice : 0,
+                    slPrice: nextPos.slPrice,
+                    pnl,
+                    pnlPct,
+                    reason: 'partial_tp',
+                    candleTime: closedBar.time,
+                    executedAt: now,
+                    isClose: true,
+                  });
+                  createdLogs.push(...logs);
+                }
+              }
+
+              // Full TP check
+              const tpHit =
+                hasTp &&
+                (isLong ? closedBar.high >= nextPos.tpPrice : closedBar.low <= nextPos.tpPrice);
+              if (tpHit) {
+                const exitPrice = nextPos.tpPrice;
+                const pnl = isLong
+                  ? (exitPrice - nextPos.entryPrice) * nextPos.quantity
+                  : (nextPos.entryPrice - exitPrice) * nextPos.quantity;
+                const pnlPct =
+                  nextPos.entryPrice > 0
+                    ? ((isLong ? exitPrice - nextPos.entryPrice : nextPos.entryPrice - exitPrice) /
+                        nextPos.entryPrice) *
+                      100
+                    : 0;
+                const logs = await this.dispatchBotAction(bot, {
+                  action: 'CLOSE_TP',
+                  side: nextPos.side,
+                  price: exitPrice,
+                  quantity: nextPos.quantity,
+                  tpPrice: nextPos.tpPrice,
+                  slPrice: nextPos.slPrice,
+                  pnl,
+                  pnlPct,
+                  reason: 'take_profit',
+                  candleTime: closedBar.time,
+                  executedAt: now,
+                  isClose: true,
+                });
+                createdLogs.push(...logs);
+                nextPos = null;
+              } else if (breakEvenTriggerPct > 0 && !nextPos.breakEvenActive) {
+                // Arm Break-Even stop for subsequent bars
+                const beTrigger = isLong
+                  ? nextPos.entryPrice * (1 + breakEvenTriggerPct / 100 / effLev)
+                  : Math.max(1e-9, nextPos.entryPrice * (1 - breakEvenTriggerPct / 100 / effLev));
+                const reachedBe = isLong
+                  ? closedBar.high >= beTrigger
+                  : closedBar.low <= beTrigger;
+                if (reachedBe) {
+                  const bePrice = computeBreakEvenPrice(
+                    nextPos.side,
+                    nextPos.entryPrice,
+                    commRate,
+                    slipRate
+                  );
+                  if (isLong) {
+                    if (nextPos.slPrice <= 0 || bePrice > nextPos.slPrice) {
+                      nextPos.slPrice = bePrice;
+                      nextPos.breakEvenActive = true;
+                    }
+                  } else if (nextPos.slPrice <= 0 || bePrice < nextPos.slPrice) {
+                    nextPos.slPrice = bePrice;
+                    nextPos.breakEvenActive = true;
+                  }
+                }
+              }
             }
           }
 
@@ -220,7 +380,7 @@ export class BotEngine {
                 100 *
                 Math.max(1, bot.leverage);
               const quantity = execPrice > 0 ? notional / execPrice : 0;
-              const { tpPrice, slPrice } = computeTpSlPrices(
+              const { tpPrice: rawTpPrice, slPrice: rawSlPrice } = computeTpSlPrices(
                 desiredSide,
                 execPrice,
                 bot.takeProfitPct,
@@ -228,6 +388,8 @@ export class BotEngine {
                 bot.leverage,
                 bot.tpSlMode
               );
+              const tpPrice = Number.isFinite(rawTpPrice) && rawTpPrice > 0 ? rawTpPrice : 0;
+              const slPrice = Number.isFinite(rawSlPrice) && rawSlPrice > 0 ? rawSlPrice : 0;
 
               const action: BotExecutionActionType = shouldReverse
                 ? desiredSide === 'long'
@@ -260,6 +422,10 @@ export class BotEngine {
                 quantity,
                 tpPrice,
                 slPrice,
+                highestSinceEntry: execPrice,
+                lowestSinceEntry: execPrice,
+                breakEvenActive: false,
+                partialTaken: false,
               };
             }
           }
@@ -304,6 +470,11 @@ export class BotEngine {
       logs.push(log);
     };
 
+    const tpLabel =
+      Number.isFinite(ctx.tpPrice) && ctx.tpPrice > 0 ? ctx.tpPrice.toFixed(2) : 'Runner';
+    const slLabel =
+      Number.isFinite(ctx.slPrice) && ctx.slPrice > 0 ? ctx.slPrice.toFixed(2) : 'None';
+
     // 1. Paper ledger
     if (bot.paperEnabled) {
       const pnlPart =
@@ -322,7 +493,7 @@ export class BotEngine {
         ...(ctx.pnlPct !== undefined ? { pnlPct: ctx.pnlPct } : {}),
         channel: 'paper',
         status: 'ok',
-        detail: `${ctx.action} ${bot.symbol} @ ${ctx.price.toFixed(2)} (TP ${ctx.tpPrice.toFixed(2)} / SL ${ctx.slPrice.toFixed(2)})${pnlPart}`,
+        detail: `${ctx.action} ${bot.symbol} @ ${ctx.price.toFixed(2)} (TP ${tpLabel} / SL ${slLabel})${pnlPart}`,
         candleTime: ctx.candleTime,
         executedAt: ctx.executedAt,
       });
@@ -330,7 +501,7 @@ export class BotEngine {
 
     // 2. Alert notification (in-app alert event + optional Discord/Telegram webhook)
     if (bot.alertAction.enabled) {
-      const msg = `[BOT ${bot.name}] ${ctx.action} ${bot.symbol} (${bot.timeframe}) @ ${ctx.price.toFixed(2)} | TP: ${ctx.tpPrice.toFixed(2)} | SL: ${ctx.slPrice.toFixed(2)}`;
+      const msg = `[BOT ${bot.name}] ${ctx.action} ${bot.symbol} (${bot.timeframe}) @ ${ctx.price.toFixed(2)} | TP: ${tpLabel} | SL: ${slLabel}`;
       const alertEvent: AlertTriggerEvent = {
         id: `evt-bot-${bot.id}-${ctx.candleTime}-${ctx.action}`,
         alertId: bot.id,

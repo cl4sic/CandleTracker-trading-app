@@ -234,4 +234,132 @@ describe('Backend BotEngine, BinanceExecutor & /api/bots routes', () => {
       await app.close();
     }
   });
+
+  it('honors SMA confluence filters, Partial TP, and Break-Even SL in live BotEngine evaluations', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:', seedDefaults: false });
+    try {
+      // Bar 12 fires signalLong (index 12)
+      store.upsertUserScript(makeMockSignalScript(12, -1));
+
+      // 14 candles in steady uptrend (close > SMA 5 at bar 12)
+      const baseCandles: Candle[] = Array.from({ length: 14 }, (_, i) => ({
+        time: 1_700_000_000 + i * 3600,
+        open: 100 + i * 0.5,
+        high: 100.5 + i * 0.5,
+        low: 99.8 + i * 0.5,
+        close: 100.4 + i * 0.5,
+        volume: 500,
+      }));
+      // Ensure live bar 13 opens cleanly at 107
+      baseCandles[13] = {
+        time: 1_700_000_000 + 13 * 3600,
+        open: 107,
+        high: 107.2,
+        low: 106.8,
+        close: 107,
+        volume: 500,
+      };
+
+      let activeCandles = [...baseCandles];
+      const mockMarketService = {
+        getCandles: async (): Promise<MarketCandlesResponse> => ({
+          symbol: 'BTCUSDT',
+          upstreamSymbol: 'BTCUSDT',
+          provider: 'binance',
+          timeframe: '1h',
+          candles: activeCandles,
+          fetchedAt: Date.now(),
+        }),
+      } as unknown as MarketService;
+
+      store.upsertBot(
+        createDefaultBotStrategy({
+          id: 'bot-pro-live',
+          name: 'Pro Runner Live',
+          symbol: 'BTCUSDT',
+          timeframe: '1h',
+          indicatorId: 'test-bot-signal',
+          longSignalKey: 'signalLong',
+          shortSignalKey: 'signalShort',
+          takeProfitPct: 0, // uncapped runner
+          stopLossPct: 2,
+          partialTpPct: 1,
+          partialClosePct: 50,
+          commissionPct: 0,
+          slippagePct: 0,
+          filters: { smaEnabled: true, smaPeriod: 5 },
+          enabled: true,
+          paperEnabled: true,
+          alertAction: { enabled: false, soundEnabled: false },
+        })
+      );
+
+      const engine = new BotEngine({ store, marketService: mockMarketService });
+
+      // Step 1: closedIdx=12 fires Long above SMA 5 -> opens @ 107 with tpPrice=0 (Runner)
+      const openLogs = await engine.evaluateOnce(1_700_050_000_000);
+      expect(openLogs).toHaveLength(1);
+      expect(openLogs[0]!.action).toBe('OPEN_LONG');
+      let bot = store.getBot('bot-pro-live')!;
+      expect(bot.openPosition?.tpPrice).toBe(0);
+      expect(bot.openPosition?.entryPrice).toBeCloseTo(107, 4);
+      const initialQty = bot.openPosition!.quantity;
+
+      // Step 2: bar 13 closes with high 108.5 (>= +1% partial TP @ 108.07) -> PARTIAL_TP + auto-BE!
+      activeCandles = [
+        ...baseCandles.slice(0, 13),
+        {
+          time: 1_700_000_000 + 13 * 3600,
+          open: 107,
+          high: 108.5,
+          low: 106.9,
+          close: 108.1,
+          volume: 600,
+        },
+        {
+          time: 1_700_000_000 + 14 * 3600,
+          open: 108.1,
+          high: 108.2,
+          low: 108.0,
+          close: 108.1,
+          volume: 400,
+        },
+      ];
+      const partialLogs = await engine.evaluateOnce(1_700_053_600_000);
+      expect(partialLogs).toHaveLength(1);
+      expect(partialLogs[0]!.action).toBe('PARTIAL_TP');
+      bot = store.getBot('bot-pro-live')!;
+      expect(bot.openPosition?.partialTaken).toBe(true);
+      expect(bot.openPosition?.breakEvenActive).toBe(true);
+      expect(bot.openPosition?.quantity).toBeCloseTo(initialQty * 0.5, 6);
+      expect(bot.openPosition?.slPrice).toBeCloseTo(107, 4);
+
+      // Step 3: bar 14 pulls back below BE (low 106.5 <= 107) -> closes runner with CLOSE_BE!
+      activeCandles = [
+        ...activeCandles.slice(0, 14),
+        {
+          time: 1_700_000_000 + 14 * 3600,
+          open: 108.1,
+          high: 108.2,
+          low: 106.5,
+          close: 106.8,
+          volume: 600,
+        },
+        {
+          time: 1_700_000_000 + 15 * 3600,
+          open: 106.8,
+          high: 107.0,
+          low: 106.6,
+          close: 106.9,
+          volume: 400,
+        },
+      ];
+      const beLogs = await engine.evaluateOnce(1_700_057_200_000);
+      expect(beLogs).toHaveLength(1);
+      expect(beLogs[0]!.action).toBe('CLOSE_BE');
+      expect(store.getBot('bot-pro-live')?.openPosition).toBeNull();
+    } finally {
+      store.close();
+    }
+  });
 });

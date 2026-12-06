@@ -522,6 +522,20 @@ export interface BotPaperPosition {
   slPrice: number;
   highestSinceEntry?: number;
   lowestSinceEntry?: number;
+  breakEvenActive?: boolean;
+  partialTaken?: boolean;
+}
+
+export interface BotConfluenceFilters {
+  /** Only allow Long when close > SMA(smaPeriod) and Short when close < SMA(smaPeriod). */
+  smaEnabled?: boolean;
+  smaPeriod?: number;
+  /** Only allow entries when ADX(adxPeriod) >= minAdx. */
+  adxEnabled?: boolean;
+  adxPeriod?: number;
+  minAdx?: number;
+  /** Only allow Long when Awesome Oscillator > 0 and Short when AO < 0. */
+  aoEnabled?: boolean;
 }
 
 export interface BotStrategyConfig {
@@ -546,6 +560,14 @@ export interface BotStrategyConfig {
   takeProfitPct: number;
   stopLossPct: number;
   trailingStopPct?: number;
+  /** Move SL to break-even (+ fees buffer) when favorable move reaches this % (0 = disabled). */
+  breakEvenTriggerPct?: number;
+  /** Close a fraction of the position at this favorable % and move SL to break-even (0 = disabled). */
+  partialTpPct?: number;
+  /** Fraction of position closed at partialTpPct (5..95, default 50). */
+  partialClosePct?: number;
+  /** Optional confluence filters (SMA trend, Min ADX, AO momentum). */
+  filters?: BotConfluenceFilters;
   tpSlMode: BotTpSlMode;
   initialCapital: number;
   /** Percentage of available equity allocated per trade (1..100). */
@@ -571,7 +593,9 @@ export interface BotStrategyConfig {
 export type BotExecutionActionType =
   | 'OPEN_LONG'
   | 'OPEN_SHORT'
+  | 'PARTIAL_TP'
   | 'CLOSE_TP'
+  | 'CLOSE_BE'
   | 'CLOSE_SL'
   | 'CLOSE_TRAILING'
   | 'REVERSE_TO_LONG'
@@ -614,6 +638,8 @@ export interface BacktestDateRange {
 
 export type BacktestExitReason =
   | 'take_profit'
+  | 'partial_tp'
+  | 'break_even'
   | 'stop_loss'
   | 'trailing_stop'
   | 'signal_reverse'
@@ -682,6 +708,8 @@ export interface BacktestMetrics {
   totalFees: number;
   avgHoldBars: number;
   tpHits: number;
+  partialTpHits: number;
+  beHits: number;
   slHits: number;
   reverseHits: number;
   rangeStartTime: number;
@@ -698,6 +726,45 @@ export interface BacktestResult {
   equityCurve: BacktestEquityPoint[];
   monthlyReturns: BacktestMonthlyReturn[];
   availableSignals: string[];
+  computeTimeMs: number;
+}
+
+export interface BacktestOptimizationPatch {
+  takeProfitPct: number;
+  stopLossPct: number;
+  breakEvenTriggerPct: number;
+  partialTpPct: number;
+  partialClosePct: number;
+  positionMode: BotPositionMode;
+  filters: BotConfluenceFilters;
+}
+
+export interface BacktestOptimizationCandidate {
+  id: string;
+  label: string;
+  isCurrentConfig?: boolean;
+  patch: BacktestOptimizationPatch;
+  netProfitPct: number;
+  h1ReturnPct: number;
+  h2ReturnPct: number;
+  consistentOos: boolean;
+  profitFactor: number;
+  winRatePct: number;
+  maxDrawdownPct: number;
+  sharpeRatio: number;
+  totalTrades: number;
+  expectancy: number;
+  score: number;
+}
+
+export interface BacktestOptimizationResult {
+  strategyId: string;
+  symbol: string;
+  timeframe: Timeframe;
+  candidatesEvaluated: number;
+  candidates: BacktestOptimizationCandidate[];
+  buyAndHoldPct: number;
+  splitTime: number;
   computeTimeMs: number;
 }
 
