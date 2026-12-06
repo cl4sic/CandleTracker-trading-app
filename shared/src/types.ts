@@ -474,6 +474,234 @@ export interface HealthResponse {
   };
 }
 
+// -------------------- Trading Bots & Backtesting --------------------
+
+export type BotPositionMode =
+  | 'reverse_on_opposite'
+  | 'ignore_while_open'
+  | 'pyramiding';
+
+export type BotTpSlMode = 'price' | 'roe';
+
+export type BotActionChannel = 'paper' | 'alert' | 'webhook' | 'binance';
+
+export type BotBinanceMarketType = 'spot' | 'futures';
+
+export interface BotAlertActionConfig {
+  enabled: boolean;
+  soundEnabled: boolean;
+  /** Optional Discord or Telegram webhook URL for alert notifications. */
+  webhookUrl?: string;
+}
+
+export interface BotWebhookActionConfig {
+  enabled: boolean;
+  url: string;
+  headers?: Record<string, string>;
+  /** JSON template supporting {{action}}, {{side}}, {{symbol}}, {{price}}, {{tpPrice}}, {{slPrice}}, {{quantity}}, {{timeframe}}, {{botName}}, {{reason}}, {{timestamp}}. */
+  payloadTemplate: string;
+}
+
+export interface BotBinanceActionConfig {
+  enabled: boolean;
+  /** Defaults to true (Binance Testnet) for safety until explicitly switched to Live. */
+  testnet: boolean;
+  marketType: BotBinanceMarketType;
+  quantityMode: 'quote_usdt' | 'fixed_base';
+  /** Order notional in USDT (when quote_usdt) or base asset quantity (when fixed_base). */
+  orderAmount: number;
+  leverage?: number;
+  attachTpSlOrders?: boolean;
+}
+
+export interface BotPaperPosition {
+  side: 'long' | 'short';
+  entryTime: number;
+  entryPrice: number;
+  quantity: number;
+  tpPrice: number;
+  slPrice: number;
+  highestSinceEntry?: number;
+  lowestSinceEntry?: number;
+}
+
+export interface BotStrategyConfig {
+  id: string;
+  name: string;
+  description?: string;
+  symbol: string;
+  provider: MarketProvider;
+  upstreamSymbol?: string;
+  timeframe: Timeframe;
+  /** Built-in IndicatorId or custom/personal UserScript id. */
+  indicatorId: string;
+  indicatorName?: string;
+  indicatorParams: Record<string, number | boolean | string>;
+  /** Signal key from indicator result.signals for Long entries (e.g. 'signalLong'). */
+  longSignalKey: string;
+  /** Signal key from indicator result.signals for Short entries (e.g. 'signalShort'). */
+  shortSignalKey: string;
+  allowLong: boolean;
+  allowShort: boolean;
+  positionMode: BotPositionMode;
+  takeProfitPct: number;
+  stopLossPct: number;
+  trailingStopPct?: number;
+  tpSlMode: BotTpSlMode;
+  initialCapital: number;
+  /** Percentage of available equity allocated per trade (1..100). */
+  positionSizePct: number;
+  leverage: number;
+  /** Fee per side in percent (e.g. 0.05 = 0.05%). */
+  commissionPct: number;
+  /** Slippage per side in percent (e.g. 0.02 = 0.02%). */
+  slippagePct: number;
+  /** Master live runner toggle (evaluated on closed candles in background BotEngine). */
+  enabled: boolean;
+  paperEnabled: boolean;
+  alertAction: BotAlertActionConfig;
+  webhookAction: BotWebhookActionConfig;
+  binanceAction: BotBinanceActionConfig;
+  openPosition?: BotPaperPosition | null;
+  lastEvaluatedCandleTime?: number;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+}
+
+export type BotExecutionActionType =
+  | 'OPEN_LONG'
+  | 'OPEN_SHORT'
+  | 'CLOSE_TP'
+  | 'CLOSE_SL'
+  | 'CLOSE_TRAILING'
+  | 'REVERSE_TO_LONG'
+  | 'REVERSE_TO_SHORT'
+  | 'WEBHOOK_TEST'
+  | 'BINANCE_TEST';
+
+export interface BotExecutionLog {
+  id: string;
+  botId: string;
+  botName: string;
+  symbol: string;
+  timeframe: Timeframe;
+  action: BotExecutionActionType;
+  side: 'long' | 'short';
+  price: number;
+  quantity: number;
+  pnl?: number;
+  pnlPct?: number;
+  channel: BotActionChannel;
+  status: 'ok' | 'error' | 'skipped';
+  detail: string;
+  candleTime: number;
+  executedAt: number;
+}
+
+export interface BinanceCredentialsStatus {
+  configured: boolean;
+  testnet: boolean;
+  apiKeyMasked?: string;
+  updatedAt?: number;
+}
+
+export interface BacktestDateRange {
+  /** Inclusive UTC Unix timestamp in seconds. */
+  startTimeSec?: number;
+  /** Inclusive UTC Unix timestamp in seconds. */
+  endTimeSec?: number;
+}
+
+export type BacktestExitReason =
+  | 'take_profit'
+  | 'stop_loss'
+  | 'trailing_stop'
+  | 'signal_reverse'
+  | 'end_of_range';
+
+export interface BacktestTrade {
+  id: string;
+  index: number;
+  side: 'long' | 'short';
+  entryTime: number;
+  entryPrice: number;
+  exitTime: number;
+  exitPrice: number;
+  quantity: number;
+  grossPnl: number;
+  feePaid: number;
+  netPnl: number;
+  /** Raw asset price move % in trade direction. */
+  pnlPct: number;
+  /** Return on allocated margin % (reflecting leverage and fees). */
+  roePct: number;
+  exitReason: BacktestExitReason;
+  tpPrice: number;
+  slPrice: number;
+  barsHeld: number;
+  equityAfter: number;
+}
+
+export interface BacktestEquityPoint {
+  time: number;
+  equity: number;
+  drawdownPct: number;
+  buyHoldEquity: number;
+}
+
+export interface BacktestMonthlyReturn {
+  /** YYYY-MM */
+  month: string;
+  returnPct: number;
+  trades: number;
+}
+
+export interface BacktestMetrics {
+  initialCapital: number;
+  finalEquity: number;
+  netProfit: number;
+  netProfitPct: number;
+  buyAndHoldPct: number;
+  alphaPct: number;
+  totalTrades: number;
+  longTrades: number;
+  shortTrades: number;
+  winningTrades: number;
+  losingTrades: number;
+  winRatePct: number;
+  profitFactor: number;
+  maxDrawdown: number;
+  maxDrawdownPct: number;
+  sharpeRatio: number;
+  sortinoRatio: number;
+  avgWinPct: number;
+  avgLossPct: number;
+  expectancy: number;
+  maxConsecutiveWins: number;
+  maxConsecutiveLosses: number;
+  totalFees: number;
+  avgHoldBars: number;
+  tpHits: number;
+  slHits: number;
+  reverseHits: number;
+  rangeStartTime: number;
+  rangeEndTime: number;
+  barsEvaluated: number;
+}
+
+export interface BacktestResult {
+  strategyId: string;
+  symbol: string;
+  timeframe: Timeframe;
+  metrics: BacktestMetrics;
+  trades: BacktestTrade[];
+  equityCurve: BacktestEquityPoint[];
+  monthlyReturns: BacktestMonthlyReturn[];
+  availableSignals: string[];
+  computeTimeMs: number;
+}
+
 export interface StorageAdapter {
   getDrawings(symbol?: string): Promise<DrawingObject[]>;
   saveDrawing(drawing: DrawingObject): Promise<DrawingObject>;

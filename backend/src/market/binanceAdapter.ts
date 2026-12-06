@@ -17,6 +17,7 @@ export const BINANCE_REST_MIRRORS = [
 
 export const BINANCE_MAX_LIMIT_PER_REQUEST = 1000;
 export const BINANCE_DEFAULT_LIMIT = 3000;
+export const BINANCE_MAX_TOTAL_LIMIT = 10_000;
 export const DEFAULT_UPSTREAM_TIMEOUT_MS = 8_000;
 
 export type BinanceRawKline = [
@@ -228,12 +229,12 @@ export class BinanceAdapter {
   }): Promise<MarketCandlesResponse> {
     const upstreamSymbol = (params.upstreamSymbol ?? params.symbol).trim().toUpperCase();
     const canonicalSymbol = params.symbol.trim().toUpperCase();
-    const limit = Math.max(1, Math.min(params.limit ?? BINANCE_DEFAULT_LIMIT, 3000));
+    const limit = Math.max(1, Math.min(params.limit ?? BINANCE_DEFAULT_LIMIT, BINANCE_MAX_TOTAL_LIMIT));
     const { interval, aggregatedFrom } = mapTimeframeToBinanceInterval(params.timeframe);
 
     // For 2W, fetch twice as many 1W candles (plus buffer) so deterministic 2-week blocks fill `limit`.
     const rawNeeded = aggregatedFrom
-      ? Math.min(limit * 2 + 2, 3000)
+      ? Math.min(limit * 2 + 2, BINANCE_MAX_TOTAL_LIMIT)
       : limit;
 
     const collected: BinanceRawKline[] = [];

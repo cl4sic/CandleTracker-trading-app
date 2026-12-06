@@ -217,7 +217,7 @@ export class MarketService {
       );
     }
 
-    const limit = Math.max(1, Math.min(params.limit ?? 3000, 3000));
+    const limit = Math.max(1, Math.min(params.limit ?? 3000, 10_000));
     const asset = resolveAssetDescriptor(
       rawSymbol,
       params.provider,

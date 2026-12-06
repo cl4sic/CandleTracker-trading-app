@@ -72,7 +72,7 @@ export function registerMarketsRoutes(
             code: 'INVALID_REQUEST',
           });
         }
-        limit = Math.min(parsed, 3000);
+        limit = Math.min(parsed, 10_000);
       }
 
       try {
