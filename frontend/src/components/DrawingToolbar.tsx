@@ -1,5 +1,7 @@
 import React from 'react';
 import {
+  ArrowDownFromLine,
+  ArrowUpFromLine,
   Brush,
   Columns2,
   Eye,
@@ -9,10 +11,12 @@ import {
   MousePointer,
   Redo2,
   Ruler,
+  SeparatorVertical,
   Trash2,
   TrendingUp,
   Type,
   Undo2,
+  WandSparkles,
 } from 'lucide-react';
 import type { DrawingToolType } from '@candletracker/shared';
 import { useI18n } from '../i18n/I18nContext';
@@ -64,8 +68,12 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
   const toolItems: readonly ToolItem[] = [
     { id: 'pointer', tool: null, label: t.toolPointer, testId: 'tool-pointer', icon: MousePointer },
     { id: 'trendline', tool: 'trendline', label: t.toolTrendline, testId: 'tool-trendline', icon: TrendingUp },
+    { id: 'autotrend', tool: 'autotrend', label: t.toolAutoTrend, testId: 'tool-autotrend', icon: WandSparkles },
     { id: 'hline', tool: 'hline', label: t.toolHline, testId: 'tool-hline', icon: Minus },
+    { id: 'vline', tool: 'vline', label: t.toolVline, testId: 'tool-vline', icon: SeparatorVertical },
     { id: 'channel', tool: 'channel', label: t.toolChannel, testId: 'tool-channel', icon: Columns2 },
+    { id: 'long_position', tool: 'long_position', label: t.toolLongPosition, testId: 'tool-long-position', icon: ArrowUpFromLine },
+    { id: 'short_position', tool: 'short_position', label: t.toolShortPosition, testId: 'tool-short-position', icon: ArrowDownFromLine },
     { id: 'brush', tool: 'brush', label: t.toolBrush, testId: 'tool-brush', icon: Brush },
     { id: 'ruler', tool: 'ruler', label: t.toolRuler, testId: 'tool-ruler', icon: Ruler },
     { id: 'text', tool: 'text', label: t.toolText, testId: 'tool-text', icon: Type },
@@ -174,7 +182,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
     <aside
       aria-label="Drawing toolbar"
       data-testid="drawing-toolbar-desktop"
-      className="hidden lg:flex w-11 shrink-0 bg-[#131722] border-r border-[#2A2E39] flex-col items-center py-2 gap-1"
+      className="hidden lg:flex w-11 shrink-0 bg-[#131722] border-r border-[#2A2E39] flex-col items-center py-2 gap-1 overflow-y-auto no-scrollbar"
     >
       {toolItems.map((item) => {
         const Icon = item.icon;

@@ -44,12 +44,15 @@ import {
   type PriceScaleModeType,
 } from '@candletracker/shared';
 import {
+  buildDefaultPositionAnchors,
   resolveXToTime,
   screenPointToAnchor,
+  snapToLocalSwingExtreme,
   snapToNearestOhlc,
   translateAnchorsByScreenDelta,
   type PointerInputType,
   type ScreenPoint,
+  type SwingSnapResult,
 } from './drawings/drawingGeometry';
 import { DrawingsPrimitive } from './drawings/DrawingsPrimitive';
 import { DivergencePrimitive } from './indicators/DivergencePrimitive';
@@ -1651,11 +1654,13 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
           downPoint: ScreenPoint;
           draft: DrawingObject;
           movedPastClickThreshold: boolean;
+          preferredSwingKind?: 'high' | 'low';
         }
       | {
           kind: 'placing-second';
-          tool: 'trendline' | 'ruler' | 'channel';
+          tool: 'trendline' | 'autotrend' | 'ruler' | 'channel';
           draft: DrawingObject;
+          preferredSwingKind?: 'high' | 'low';
         }
       | {
           kind: 'placing-third';
@@ -1734,6 +1739,38 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
       return raw;
     };
 
+    const toSwingSnappedAnchor = (
+      pt: ScreenPoint,
+      preferredKind?: 'high' | 'low'
+    ): { anchor: DrawingAnchor; snap: SwingSnapResult | null } | null => {
+      const primitive = drawingsPrimitiveRef.current;
+      if (!primitive) return null;
+      const projection = primitive.buildProjection();
+      if (!projection) return null;
+
+      const clamped: ScreenPoint = {
+        x: Math.max(0, Math.min(projection.width, pt.x)),
+        y: Math.max(0, Math.min(projection.height, pt.y)),
+      };
+      const raw = screenPointToAnchor(clamped, projection);
+      if (!raw) return null;
+
+      if (latestRef.current.candles.length > 0) {
+        const snap = snapToLocalSwingExtreme(
+          raw.time,
+          raw.price,
+          latestRef.current.candles,
+          projection,
+          clamped,
+          { windowBars: 10, preferredKind }
+        );
+        if (snap) {
+          return { anchor: { time: snap.time, price: snap.price }, snap };
+        }
+      }
+      return { anchor: raw, snap: null };
+    };
+
     const makeBaseDrawing = (
       tool: DrawingToolType,
       anchors: DrawingAnchor[],
@@ -1757,6 +1794,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
 
     const finishDraft = (finalDrawing: DrawingObject) => {
       drawingsPrimitiveRef.current?.setDraftDrawing(null);
+      drawingsPrimitiveRef.current?.setSnapPreview(null);
       state = { kind: 'idle' };
       setScrollScaleEnabled(true);
       latestRef.current.onSaveDrawing({
@@ -1769,6 +1807,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
 
     const cancelInteraction = () => {
       drawingsPrimitiveRef.current?.setDraftDrawing(null);
+      drawingsPrimitiveRef.current?.setSnapPreview(null);
       state = { kind: 'idle' };
       setScrollScaleEnabled(true);
     };
@@ -1788,7 +1827,11 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
 
       // Continue multi-click placement if already awaiting 2nd or 3rd point
       if (state.kind === 'placing-second') {
-        const anchor = toSnappedAnchor(local.point);
+        const resolved =
+          state.tool === 'autotrend'
+            ? toSwingSnappedAnchor(local.point, state.preferredSwingKind)
+            : null;
+        const anchor = resolved ? resolved.anchor : toSnappedAnchor(local.point);
         if (!anchor) return;
         const nextAnchors = [state.draft.anchors[0]!, anchor];
         if (state.tool === 'channel') {
@@ -1818,11 +1861,40 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
 
       // Start new drawing when a tool is active
       if (tool !== null) {
+        if (tool === 'autotrend') {
+          const snapped = toSwingSnappedAnchor(local.point);
+          if (!snapped) return;
+          setScrollScaleEnabled(false);
+          const draft = makeBaseDrawing('autotrend', [snapped.anchor, snapped.anchor]);
+          state = {
+            kind: 'creating-first',
+            tool: 'autotrend',
+            downPoint: local.point,
+            draft,
+            movedPastClickThreshold: false,
+            preferredSwingKind: snapped.snap?.kind,
+          };
+          primitive.setSnapPreview(snapped.snap);
+          primitive.setDraftDrawing(draft);
+          return;
+        }
+
         const anchor = toSnappedAnchor(local.point);
         if (!anchor) return;
 
-        if (tool === 'hline') {
-          finishDraft(makeBaseDrawing('hline', [anchor]));
+        if (tool === 'hline' || tool === 'vline') {
+          finishDraft(makeBaseDrawing(tool, [anchor]));
+          return;
+        }
+
+        if (tool === 'long_position' || tool === 'short_position') {
+          const posAnchors = buildDefaultPositionAnchors(
+            tool,
+            anchor,
+            latestRef.current.candles,
+            latestRef.current.priceScaleMode === 'logarithmic'
+          );
+          finishDraft(makeBaseDrawing(tool, posAnchors));
           return;
         }
 
@@ -1937,8 +2009,15 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
         if (latestRef.current.activeTool !== null) {
           setCursorStyle('crosshair');
           primitive.setHoveredDrawingId(null);
+          if (latestRef.current.activeTool === 'autotrend' && local.inside) {
+            const snapped = toSwingSnappedAnchor(local.point);
+            primitive.setSnapPreview(snapped?.snap ?? null);
+          } else {
+            primitive.setSnapPreview(null);
+          }
           return;
         }
+        primitive.setSnapPreview(null);
         if (local.inside) {
           const hit = primitive.hitTest(local.point.x, local.point.y);
           primitive.setHoveredDrawingId(hit?.externalId ?? null);
@@ -1951,7 +2030,14 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
       }
 
       if (state.kind === 'creating-first') {
-        const anchor = toSnappedAnchor(local.point);
+        let anchor: DrawingAnchor | null = null;
+        if (state.tool === 'autotrend') {
+          const snapped = toSwingSnappedAnchor(local.point, state.preferredSwingKind);
+          primitive.setSnapPreview(snapped?.snap ?? null);
+          anchor = snapped?.anchor ?? null;
+        } else {
+          anchor = toSnappedAnchor(local.point);
+        }
         if (!anchor) return;
         const dist = Math.hypot(
           local.point.x - state.downPoint.x,
@@ -1970,7 +2056,14 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
       }
 
       if (state.kind === 'placing-second') {
-        const anchor = toSnappedAnchor(local.point);
+        let anchor: DrawingAnchor | null = null;
+        if (state.tool === 'autotrend') {
+          const snapped = toSwingSnappedAnchor(local.point, state.preferredSwingKind);
+          primitive.setSnapPreview(snapped?.snap ?? null);
+          anchor = snapped?.anchor ?? null;
+        } else {
+          anchor = toSnappedAnchor(local.point);
+        }
         if (!anchor) return;
         const nextDraft: DrawingObject = {
           ...state.draft,
@@ -2016,12 +2109,38 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
       }
 
       if (state.kind === 'dragging-anchor') {
-        const anchor = toSnappedAnchor(local.point);
+        let anchor: DrawingAnchor | null = null;
+        if (state.drawing.tool === 'autotrend') {
+          const snapped = toSwingSnappedAnchor(local.point);
+          primitive.setSnapPreview(snapped?.snap ?? null);
+          anchor = snapped?.anchor ?? null;
+        } else {
+          anchor = toSnappedAnchor(local.point);
+        }
         if (!anchor) return;
         const targetAnchorIdx = state.anchorIndex;
-        const nextAnchors = state.drawing.anchors.map((a, idx) =>
+        let nextAnchors = state.drawing.anchors.map((a, idx) =>
           idx === targetAnchorIdx ? anchor : a
         );
+        // Keep right edge synchronized for Long/Short Risk-Reward boxes when dragging TP or SL handles
+        if (
+          (state.drawing.tool === 'long_position' || state.drawing.tool === 'short_position') &&
+          nextAnchors.length >= 3
+        ) {
+          if (targetAnchorIdx === 1) {
+            nextAnchors = [
+              nextAnchors[0]!,
+              nextAnchors[1]!,
+              { time: anchor.time, price: nextAnchors[2]!.price },
+            ];
+          } else if (targetAnchorIdx === 2) {
+            nextAnchors = [
+              nextAnchors[0]!,
+              { time: anchor.time, price: nextAnchors[1]!.price },
+              nextAnchors[2]!,
+            ];
+          }
+        }
         const nextDraft: DrawingObject = {
           ...state.draft,
           anchors: nextAnchors,
@@ -2042,6 +2161,20 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
             state.drawing.anchors,
             0,
             dy,
+            projection
+          );
+          if (!moved) return;
+          const nextDraft: DrawingObject = { ...state.draft, anchors: moved };
+          state.draft = nextDraft;
+          primitive.setDraftDrawing(nextDraft);
+          return;
+        }
+
+        if (state.drawing.tool === 'vline') {
+          const moved = translateAnchorsByScreenDelta(
+            state.drawing.anchors,
+            dx,
+            0,
             projection
           );
           if (!moved) return;
@@ -2076,14 +2209,20 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
           // Click-to-place: switch to live preview waiting for 2nd click
           state = {
             kind: 'placing-second',
-            tool: state.tool as 'trendline' | 'ruler' | 'channel',
+            tool: state.tool as 'trendline' | 'autotrend' | 'ruler' | 'channel',
             draft: state.draft,
+            preferredSwingKind: state.preferredSwingKind,
           };
           setScrollScaleEnabled(true);
           return;
         }
 
-        const anchor = local ? toSnappedAnchor(local.point) : null;
+        const anchor =
+          state.tool === 'autotrend' && local
+            ? toSwingSnappedAnchor(local.point, state.preferredSwingKind)?.anchor ?? null
+            : local
+              ? toSnappedAnchor(local.point)
+              : null;
         const p1 = anchor ?? state.draft.anchors[1] ?? state.draft.anchors[0]!;
         const p0 = state.draft.anchors[0]!;
 
@@ -2113,6 +2252,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
           updatedAt: Date.now(),
         };
         primitive.setDraftDrawing(null);
+        primitive.setSnapPreview(null);
         state = { kind: 'idle' };
         setScrollScaleEnabled(true);
         latestRef.current.onSaveDrawing(finalObj);

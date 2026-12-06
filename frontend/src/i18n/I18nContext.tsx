@@ -52,8 +52,12 @@ export interface Translations {
   // Drawing Toolbar & Context Bar
   toolPointer: string;
   toolTrendline: string;
+  toolAutoTrend: string;
+  toolVline: string;
   toolHline: string;
   toolChannel: string;
+  toolLongPosition: string;
+  toolShortPosition: string;
   toolBrush: string;
   toolRuler: string;
   toolText: string;
@@ -223,8 +227,12 @@ const EN: Translations = {
 
   toolPointer: 'Pointer / Crosshair',
   toolTrendline: 'Trendline',
+  toolAutoTrend: 'Auto-Snap Trendline (Highs / Lows)',
+  toolVline: 'Vertical Line',
   toolHline: 'Horizontal Line',
   toolChannel: 'Parallel Channel',
+  toolLongPosition: 'Long Position (TP / SL)',
+  toolShortPosition: 'Short Position (TP / SL)',
   toolBrush: 'Brush / Freehand',
   toolRuler: 'Measure Ruler',
   toolText: 'Text / Note',
@@ -390,8 +398,12 @@ const ES: Translations = {
 
   toolPointer: 'Puntero / Crosshair',
   toolTrendline: 'Línea de tendencia',
+  toolAutoTrend: 'Tendencia Auto-Snap (Máx / Mín)',
+  toolVline: 'Línea vertical',
   toolHline: 'Línea horizontal',
   toolChannel: 'Canal paralelo',
+  toolLongPosition: 'Posición Long (TP / SL)',
+  toolShortPosition: 'Posición Short (TP / SL)',
   toolBrush: 'Pincel / Trazo libre',
   toolRuler: 'Regla de medición',
   toolText: 'Texto / Anotación',

@@ -656,7 +656,8 @@ export function App(): React.ReactElement {
       const span = Number.isFinite(hi - lo) && hi > lo ? hi - lo : 0;
       const magnitude = span > 0 ? span * 0.045 : Math.max(Math.abs(avgPrice) * 0.006, 0.01);
       const goDown = span > 0 && avgPrice > lo + span * 0.72;
-      const priceDelta = goDown ? -magnitude : magnitude;
+      const priceDelta =
+        source.tool === 'vline' ? 0 : goDown ? -magnitude : magnitude;
 
       const now = Date.now();
       const cloneId =

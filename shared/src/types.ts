@@ -294,10 +294,14 @@ export interface IndicatorPlugin {
 
 export type DrawingToolType =
   | 'trendline'
+  | 'autotrend'
+  | 'vline'
+  | 'hline'
+  | 'channel'
+  | 'long_position'
+  | 'short_position'
   | 'brush'
   | 'ruler'
-  | 'channel'
-  | 'hline'
   | 'text';
 
 export interface DrawingAnchor {

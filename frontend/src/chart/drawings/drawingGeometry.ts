@@ -62,6 +62,25 @@ export interface OhlcSnapResult {
   snapped: boolean;
 }
 
+export interface SwingSnapResult {
+  time: number;
+  price: number;
+  kind: 'high' | 'low';
+  candleIndex: number;
+}
+
+export interface PositionMetrics {
+  isLong: boolean;
+  entryPrice: number;
+  tpPrice: number;
+  slPrice: number;
+  profitDiff: number;
+  profitPct: number;
+  riskDiff: number;
+  riskPct: number;
+  riskRewardRatio: number;
+}
+
 export function getHitTolerancePx(pointerType: PointerInputType = 'mouse'): {
   body: number;
   anchor: number;
@@ -544,6 +563,196 @@ export function snapToNearestOhlc(
   };
 }
 
+/**
+ * Smart wick-snapper for the Auto-Trendline tool: searches a local window around the pointer
+ * for prominent swing highs (local peaks) and swing lows (local troughs), snapping cleanly
+ * onto the exact wick extreme nearest to the cursor.
+ */
+export function snapToLocalSwingExtreme(
+  rawTime: number,
+  rawPrice: number,
+  candles: readonly Candle[],
+  projection: ChartProjection,
+  pointerScreen: ScreenPoint,
+  options?: { windowBars?: number; preferredKind?: 'high' | 'low' }
+): SwingSnapResult | null {
+  const n = candles.length;
+  if (n === 0) return null;
+
+  const centerIdx = findNearestCandleIndex(candles, rawTime);
+  if (centerIdx < 0) return null;
+
+  const windowBars = Math.max(2, options?.windowBars ?? 10);
+  const start = Math.max(0, centerIdx - windowBars);
+  const end = Math.min(n - 1, centerIdx + windowBars);
+
+  const isLocalHigh = (idx: number): boolean => {
+    const h = candles[idx]!.high;
+    const lo = Math.max(0, idx - 2);
+    const hi = Math.min(n - 1, idx + 2);
+    for (let j = lo; j <= hi; j += 1) {
+      if (j !== idx && candles[j]!.high > h) return false;
+    }
+    return true;
+  };
+
+  const isLocalLow = (idx: number): boolean => {
+    const l = candles[idx]!.low;
+    const lo = Math.max(0, idx - 2);
+    const hi = Math.min(n - 1, idx + 2);
+    for (let j = lo; j <= hi; j += 1) {
+      if (j !== idx && candles[j]!.low < l) return false;
+    }
+    return true;
+  };
+
+  const highPivots: number[] = [];
+  const lowPivots: number[] = [];
+  let maxHighIdx = start;
+  let minLowIdx = start;
+
+  for (let i = start; i <= end; i += 1) {
+    const c = candles[i]!;
+    if (c.high > candles[maxHighIdx]!.high) maxHighIdx = i;
+    if (c.low < candles[minLowIdx]!.low) minLowIdx = i;
+    if (isLocalHigh(i)) highPivots.push(i);
+    if (isLocalLow(i)) lowPivots.push(i);
+  }
+
+  if (highPivots.length === 0) highPivots.push(maxHighIdx);
+  if (lowPivots.length === 0) lowPivots.push(minLowIdx);
+
+  const scoreCandidate = (idx: number, kind: 'high' | 'low'): number => {
+    const c = candles[idx]!;
+    const price = kind === 'high' ? c.high : c.low;
+    const x = resolveTimeToX(c.time, projection);
+    const y = projection.priceToY(price);
+    if (x === null || y === null || !Number.isFinite(x) || !Number.isFinite(y)) {
+      const barDist = Math.abs(idx - centerIdx);
+      const priceDist = Math.abs(price - rawPrice) / Math.max(Math.abs(rawPrice), 1e-6);
+      return barDist * 5 + priceDist * 1000;
+    }
+    // Emphasize vertical closeness + slight preference for stronger extremes
+    const dx = (x - pointerScreen.x) * 0.75;
+    const dy = y - pointerScreen.y;
+    let dist = Math.hypot(dx, dy);
+    if (options?.preferredKind && kind === options.preferredKind) {
+      dist *= 0.72;
+    }
+    return dist;
+  };
+
+  let bestIdx = maxHighIdx;
+  let bestKind: 'high' | 'low' = 'high';
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  for (const idx of highPivots) {
+    const s = scoreCandidate(idx, 'high');
+    if (s < bestScore) {
+      bestScore = s;
+      bestIdx = idx;
+      bestKind = 'high';
+    }
+  }
+  for (const idx of lowPivots) {
+    const s = scoreCandidate(idx, 'low');
+    if (s < bestScore) {
+      bestScore = s;
+      bestIdx = idx;
+      bestKind = 'low';
+    }
+  }
+
+  const chosen = candles[bestIdx]!;
+  return {
+    time: chosen.time,
+    price: bestKind === 'high' ? chosen.high : chosen.low,
+    kind: bestKind,
+    candleIndex: bestIdx,
+  };
+}
+
+/**
+ * Computes default `[entry, tp, sl]` anchors for a Long or Short Risk/Reward Position tool
+ * using recent candle volatility (or ±3% / ±1.5% fallback) with a 2:1 R:R ratio.
+ */
+export function buildDefaultPositionAnchors(
+  tool: 'long_position' | 'short_position',
+  entry: DrawingAnchor,
+  candles: readonly Candle[],
+  isLogarithmic: boolean
+): [DrawingAnchor, DrawingAnchor, DrawingAnchor] {
+  const stepSec = inferMedianBarIntervalSec(candles);
+  const rightTime = Math.round(entry.time + stepSec * 24);
+
+  let riskStep = Math.max(Math.abs(entry.price) * 0.015, 0.0001);
+  if (candles.length >= 5) {
+    const tail = candles.slice(-30);
+    let avgRange = 0;
+    for (const c of tail) {
+      avgRange += Math.max(0, c.high - c.low);
+    }
+    avgRange /= tail.length;
+    if (avgRange > 0) {
+      riskStep = Math.max(avgRange * 1.6, Math.abs(entry.price) * 0.004);
+    }
+  }
+
+  const rewardStep = riskStep * 2;
+  const isLong = tool === 'long_position';
+
+  let tpPrice: number;
+  let slPrice: number;
+
+  if (isLogarithmic && entry.price > 0) {
+    const riskRatio = Math.min(0.4, Math.max(0.005, riskStep / entry.price));
+    const rewardRatio = Math.min(0.8, riskRatio * 2);
+    tpPrice = isLong ? entry.price * (1 + rewardRatio) : entry.price * (1 - rewardRatio);
+    slPrice = isLong ? entry.price * (1 - riskRatio) : entry.price * (1 + riskRatio);
+  } else {
+    tpPrice = isLong ? entry.price + rewardStep : Math.max(0.0001, entry.price - rewardStep);
+    slPrice = isLong ? Math.max(0.0001, entry.price - riskStep) : entry.price + riskStep;
+  }
+
+  return [
+    { time: entry.time, price: entry.price },
+    { time: rightTime, price: tpPrice },
+    { time: rightTime, price: slPrice },
+  ];
+}
+
+export function computePositionMetrics(
+  tool: 'long_position' | 'short_position',
+  entry: DrawingAnchor,
+  tp: DrawingAnchor,
+  sl: DrawingAnchor
+): PositionMetrics {
+  const isLong = tool === 'long_position';
+  const entryPrice = entry.price;
+  const tpPrice = tp.price;
+  const slPrice = sl.price;
+
+  const profitDiff = isLong ? tpPrice - entryPrice : entryPrice - tpPrice;
+  const riskDiff = isLong ? entryPrice - slPrice : slPrice - entryPrice;
+
+  const denom = Math.abs(entryPrice) > 1e-12 ? Math.abs(entryPrice) : 1;
+  const profitPct = (profitDiff / denom) * 100;
+  const riskPct = (riskDiff / denom) * 100;
+  const riskRewardRatio = riskDiff > 1e-12 ? profitDiff / riskDiff : 0;
+
+  return {
+    isLong,
+    entryPrice,
+    tpPrice,
+    slPrice,
+    profitDiff,
+    profitPct,
+    riskDiff,
+    riskPct,
+    riskRewardRatio,
+  };
+}
+
 export function formatDurationCompact(durationSec: number): string {
   const abs = Math.max(0, Math.round(Math.abs(durationSec)));
   if (abs < 60) return `${abs}s`;
@@ -670,7 +879,8 @@ export function hitTestSingleDrawing(
   y: number,
   pointerType: PointerInputType = 'mouse',
   paneWidth = 1000,
-  textBounds?: TextBoxBounds
+  textBounds?: TextBoxBounds,
+  paneHeight = 600
 ): DrawingHitResult | null {
   if (drawing.visible === false || drawing.deletedAt !== null) {
     return null;
@@ -712,10 +922,44 @@ export function hitTestSingleDrawing(
       break;
     }
 
-    case 'trendline': {
+    case 'vline': {
+      const px = screenAnchors[0]!.x;
+      if (y >= 0 && y <= paneHeight) {
+        bodyDist = Math.abs(x - px);
+      }
+      break;
+    }
+
+    case 'trendline':
+    case 'autotrend': {
       if (screenAnchors.length >= 2) {
         const [a, b] = screenAnchors;
         bodyDist = distanceToSegment(x, y, a!.x, a!.y, b!.x, b!.y);
+      }
+      break;
+    }
+
+    case 'long_position':
+    case 'short_position': {
+      if (screenAnchors.length >= 3) {
+        const entryPt = screenAnchors[0]!;
+        const tpPt = screenAnchors[1]!;
+        const slPt = screenAnchors[2]!;
+        const rightX = Math.max(tpPt.x, slPt.x);
+        const minX = Math.min(entryPt.x, rightX);
+        const maxX = Math.max(entryPt.x, rightX);
+        const minY = Math.min(entryPt.y, tpPt.y, slPt.y);
+        const maxY = Math.max(entryPt.y, tpPt.y, slPt.y);
+        if (
+          x >= minX - bodyTol &&
+          x <= maxX + bodyTol &&
+          y >= minY - bodyTol &&
+          y <= maxY + bodyTol
+        ) {
+          const dxEdge = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+          const dyEdge = y < minY ? minY - y : y > maxY ? y - maxY : 0;
+          bodyDist = Math.hypot(dxEdge, dyEdge);
+        }
       }
       break;
     }
@@ -871,7 +1115,9 @@ export function hitTestDrawings(
       x,
       y,
       pointerType,
-      projection.width
+      projection.width,
+      undefined,
+      projection.height
     );
     if (!hit) continue;
 

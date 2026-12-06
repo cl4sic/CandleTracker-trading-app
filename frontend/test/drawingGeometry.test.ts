@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Candle, DrawingAnchor, DrawingObject } from '@candletracker/shared';
 import {
   anchorToScreenPoint,
+  buildDefaultPositionAnchors,
   computeChannelParallelAnchors,
   computeChannelScreenGeometry,
+  computePositionMetrics,
   computeRulerMetrics,
   extrapolateScreenRay,
   getHitTolerancePx,
@@ -13,6 +15,7 @@ import {
   resolveTimeToX,
   resolveXToTime,
   screenPointToAnchor,
+  snapToLocalSwingExtreme,
   snapToNearestOhlc,
   translateAnchorsByScreenDelta,
   translateAnchorsInMarketSpace,
@@ -368,5 +371,124 @@ describe('drawingGeometry (Normal vs Logarithmic projection, channel, ruler, hit
 
     const midDayTime = start + 4 * 86_400 + 43_200;
     expect(resolveTimeToX(midDayTime, lwcProj)).toBeCloseTo(450, 6);
+  });
+
+  it('snaps Auto-Trendline pointers onto local swing high and swing low wicks', () => {
+    const start = 1_700_000_000;
+    const candles: Candle[] = Array.from({ length: 21 }, (_, i) => {
+      // Clear peak at bar 5 (high=150) and clear trough at bar 14 (low=65)
+      const mid = i === 5 ? 138 : i === 14 ? 75 : 100;
+      return {
+        time: start + i * 3600,
+        open: mid,
+        high: i === 5 ? 150 : mid + 4,
+        low: i === 14 ? 65 : mid - 4,
+        close: mid,
+        volume: 100,
+      };
+    });
+
+    const proj = makeMockProjection(candles, {
+      isLogarithmic: false,
+      minPrice: 50,
+      maxPrice: 170,
+    });
+
+    const nearPeakX = resolveTimeToX(candles[6]!.time, proj)!;
+    const nearPeakY = proj.priceToY(144)!;
+    const highSnap = snapToLocalSwingExtreme(
+      candles[6]!.time,
+      144,
+      candles,
+      proj,
+      { x: nearPeakX, y: nearPeakY },
+      { windowBars: 6 }
+    );
+    expect(highSnap).not.toBeNull();
+    expect(highSnap?.kind).toBe('high');
+    expect(highSnap?.candleIndex).toBe(5);
+    expect(highSnap?.price).toBe(150);
+
+    const nearTroughX = resolveTimeToX(candles[13]!.time, proj)!;
+    const nearTroughY = proj.priceToY(70)!;
+    const lowSnap = snapToLocalSwingExtreme(
+      candles[13]!.time,
+      70,
+      candles,
+      proj,
+      { x: nearTroughX, y: nearTroughY },
+      { windowBars: 6 }
+    );
+    expect(lowSnap).not.toBeNull();
+    expect(lowSnap?.kind).toBe('low');
+    expect(lowSnap?.candleIndex).toBe(14);
+    expect(lowSnap?.price).toBe(65);
+  });
+
+  it('supports vertical line hit-testing and Long/Short Risk-Reward geometry & metrics', () => {
+    const candles = makeCandles(25);
+    const vline: DrawingObject = {
+      id: 'd-vline',
+      symbol: 'BTCUSDT',
+      tool: 'vline',
+      anchors: [{ time: candles[5]!.time, price: 120 }],
+      style: { color: '#2962FF', lineWidth: 2, lineStyle: 'solid' },
+      locked: false,
+      createdAt: 1,
+      updatedAt: 1,
+      deletedAt: null,
+    };
+
+    const vHit = hitTestSingleDrawing(vline, [{ x: 320, y: 200 }], 324, 520, 'mouse', 1000, undefined, 600);
+    expect(vHit?.part).toBe('body');
+    expect(hitTestSingleDrawing(vline, [{ x: 320, y: 200 }], 350, 520, 'mouse', 1000, undefined, 600)).toBeNull();
+
+    const longAnchors = buildDefaultPositionAnchors(
+      'long_position',
+      { time: candles[5]!.time, price: 100 },
+      candles,
+      false
+    );
+    expect(longAnchors[1].price).toBeGreaterThan(100);
+    expect(longAnchors[2].price).toBeLessThan(100);
+    const longMetrics = computePositionMetrics('long_position', longAnchors[0], longAnchors[1], longAnchors[2]);
+    expect(longMetrics.riskRewardRatio).toBeCloseTo(2, 4);
+    expect(longMetrics.profitPct).toBeGreaterThan(0);
+    expect(longMetrics.riskPct).toBeGreaterThan(0);
+
+    const shortAnchors = buildDefaultPositionAnchors(
+      'short_position',
+      { time: candles[5]!.time, price: 100 },
+      candles,
+      true
+    );
+    expect(shortAnchors[1].price).toBeLessThan(100);
+    expect(shortAnchors[2].price).toBeGreaterThan(100);
+    const shortMetrics = computePositionMetrics('short_position', shortAnchors[0], shortAnchors[1], shortAnchors[2]);
+    expect(shortMetrics.riskRewardRatio).toBeCloseTo(2, 4);
+
+    const longObj: DrawingObject = {
+      id: 'd-long',
+      symbol: 'BTCUSDT',
+      tool: 'long_position',
+      anchors: longAnchors,
+      style: { color: '#26A69A', lineWidth: 2, lineStyle: 'solid' },
+      locked: false,
+      createdAt: 1,
+      updatedAt: 1,
+      deletedAt: null,
+    };
+    const posHit = hitTestSingleDrawing(
+      longObj,
+      [
+        { x: 200, y: 250 },
+        { x: 360, y: 150 },
+        { x: 360, y: 300 },
+      ],
+      280,
+      210,
+      'mouse'
+    );
+    expect(posHit?.part).toBe('body');
   });
 });

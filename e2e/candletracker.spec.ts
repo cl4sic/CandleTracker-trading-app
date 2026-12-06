@@ -814,6 +814,61 @@ test.describe('CandleTracker End-to-End Verification Suite', () => {
         .toBe(2);
     }
 
+    // Place a Vertical Line (vline), a Long Position (long_position), and an Auto-Trendline (autotrend)
+    const vPoint = {
+      x: Math.round(box!.x + box!.width * 0.52),
+      y: Math.round(box!.y + box!.height * 0.5),
+    };
+    if (isMobile) {
+      if (!(await page.getByTestId('tool-vline-mobile').isVisible())) {
+        await page.getByTestId('mobile-tab-drawings').click();
+      }
+      await page.getByTestId('tool-vline-mobile').click();
+      await page.touchscreen.tap(vPoint.x, vPoint.y);
+    } else {
+      await page.getByTestId('tool-vline').click();
+      await page.mouse.click(vPoint.x, vPoint.y);
+    }
+    await expect
+      .poll(async () => {
+        const res = await request.get('/api/storage/drawings?symbol=BTCUSDT');
+        const list = (await res.json()) as Array<{ tool: string; deletedAt: number | null }>;
+        return list.filter((d) => d.deletedAt === null && d.tool === 'vline').length;
+      })
+      .toBe(1);
+
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-drawings').click();
+      await page.getByTestId('tool-long-position-mobile').click();
+      await page.touchscreen.tap(Math.round(box!.x + box!.width * 0.4), Math.round(box!.y + box!.height * 0.52));
+    } else {
+      await page.getByTestId('tool-long-position').click();
+      await page.mouse.click(Math.round(box!.x + box!.width * 0.4), Math.round(box!.y + box!.height * 0.52));
+    }
+    await expect
+      .poll(async () => {
+        const res = await request.get('/api/storage/drawings?symbol=BTCUSDT');
+        const list = (await res.json()) as Array<{ tool: string; anchors: unknown[]; deletedAt: number | null }>;
+        const pos = list.find((d) => d.deletedAt === null && d.tool === 'long_position');
+        return pos ? pos.anchors.length : 0;
+      })
+      .toBe(3);
+
+    if (!isMobile) {
+      await page.getByTestId('tool-autotrend').click();
+      await page.mouse.click(Math.round(box!.x + box!.width * 0.25), Math.round(box!.y + box!.height * 0.35));
+      await page.mouse.move(Math.round(box!.x + box!.width * 0.65), Math.round(box!.y + box!.height * 0.35));
+      await page.mouse.click(Math.round(box!.x + box!.width * 0.65), Math.round(box!.y + box!.height * 0.35));
+      await expect
+        .poll(async () => {
+          const res = await request.get('/api/storage/drawings?symbol=BTCUSDT');
+          const list = (await res.json()) as Array<{ tool: string; anchors: unknown[]; deletedAt: number | null }>;
+          const auto = list.find((d) => d.deletedAt === null && d.tool === 'autotrend');
+          return auto ? auto.anchors.length : 0;
+        })
+        .toBe(2);
+    }
+
     monitor.assertZeroErrors();
   });
 
