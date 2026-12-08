@@ -255,6 +255,57 @@ describe('YahooAdapter (deterministic mocks)', () => {
     expect(validateCandleIntegrity(res.candles).valid).toBe(true);
   });
 
+  it('coalesces Yahoo unaligned live regularMarketTime trailing ticks into the active period bar', async () => {
+    const monPrev = Math.floor(Date.UTC(2026, 10, 30, 5, 0, 0) / 1000);
+    const monCurr = Math.floor(Date.UTC(2026, 11, 7, 5, 0, 0) / 1000);
+    const tueLiveTick = Math.floor(Date.UTC(2026, 11, 8, 18, 40, 15) / 1000);
+
+    const mockFetch: typeof fetch = async () =>
+      new Response(
+        JSON.stringify({
+          chart: {
+            result: [
+              {
+                meta: { symbol: 'NQ=F', dataGranularity: '1wk' },
+                timestamp: [monPrev, monCurr, tueLiveTick],
+                indicators: {
+                  quote: [
+                    {
+                      open: [25900, 26525, 26647],
+                      high: [26550, 26742.5, 26655],
+                      low: [25800, 26411.75, 26640],
+                      close: [26520, 26647, 26650],
+                      volume: [1200000, 450000, 1200],
+                    },
+                  ],
+                },
+              },
+            ],
+            error: null,
+          },
+        }),
+        { status: 200 }
+      );
+
+    const adapter = new YahooAdapter({ fetchImpl: mockFetch });
+    const res = await adapter.getCandles({
+      symbol: 'NQ=F',
+      timeframe: '1W',
+      limit: 50,
+    });
+
+    expect(res.candles).toHaveLength(2);
+    expect(res.candles[1]).toEqual<Candle>({
+      time: monCurr,
+      open: 26525,
+      high: 26742.5,
+      low: 26411.75,
+      close: 26650,
+      volume: 450000,
+    });
+    expect(validateCandleIntegrity(res.candles).valid).toBe(true);
+  });
+
   it('normalizes Yahoo search categories (INDEX/FUTURE) and excludes CRYPTOCURRENCY', async () => {
     const mockFetch: typeof fetch = async () =>
       new Response(

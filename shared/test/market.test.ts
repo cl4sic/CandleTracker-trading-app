@@ -5,8 +5,11 @@ import {
   TWO_WEEKS_SEC,
   UTC_MONDAY_OFFSET_SEC,
   aggregateCandles,
+  coalesceCandlesByTimeframe,
   getAggregationBucketTime,
+  isSameTimeframePeriod,
   mergeCandles,
+  mergeLiveCandle,
   normalizeTimestampToUtcSeconds,
   sanitizeCandles,
   validateCandleIntegrity,
@@ -158,5 +161,63 @@ describe('shared/market OHLCV normalization and deterministic aggregation', () =
     expect(result.errors.some((e) => e.includes('Duplicate timestamp'))).toBe(true);
     expect(result.errors.some((e) => e.includes('OHLC invariant violated'))).toBe(true);
     expect(result.errors.some((e) => e.includes('Invalid volume'))).toBe(true);
+  });
+
+  it('coalesces Yahoo-style unaligned live trailing ticks across 15m, 1h, 1D, 1W, and 1M without duplicate candles', () => {
+    // 1W: Monday 2026-12-07T05:00:00Z + Tuesday live snapshot 2026-12-08T18:40:15Z -> single weekly bar!
+    const monDec07 = Math.floor(Date.UTC(2026, 11, 7, 5, 0, 0) / 1000);
+    const tueLive1 = Math.floor(Date.UTC(2026, 11, 8, 18, 40, 15) / 1000);
+    const tueLive2 = Math.floor(Date.UTC(2026, 11, 8, 18, 40, 45) / 1000);
+    const nextMon = Math.floor(Date.UTC(2026, 11, 14, 5, 0, 0) / 1000);
+
+    expect(isSameTimeframePeriod(monDec07, tueLive1, '1W')).toBe(true);
+    expect(isSameTimeframePeriod(monDec07, nextMon, '1W')).toBe(false);
+
+    const rawWeekly: Candle[] = [
+      { time: monDec07, open: 26923.75, high: 26950, low: 26400, close: 26490.75, volume: 1000 },
+      { time: tueLive1, open: 26525, high: 26742.5, low: 26411.75, close: 26647, volume: 1200 },
+    ];
+    const coalesced1W = coalesceCandlesByTimeframe(rawWeekly, '1W');
+    expect(coalesced1W).toHaveLength(1);
+    expect(coalesced1W[0]).toEqual({
+      time: monDec07,
+      open: 26923.75,
+      high: 26950,
+      low: 26400,
+      close: 26647,
+      volume: 1200,
+    });
+
+    // Repeated 30s live polls MUST update the single weekly bar in-place, never append!
+    const afterPoll = mergeLiveCandle(
+      coalesced1W,
+      { time: tueLive2, open: 26525, high: 26990, low: 26450, close: 26680, volume: 1300 },
+      '1W'
+    );
+    expect(afterPoll).toHaveLength(1);
+    expect(afterPoll[0]!.time).toBe(monDec07);
+    expect(afterPoll[0]!.open).toBe(26923.75);
+    expect(afterPoll[0]!.high).toBe(26990);
+    expect(afterPoll[0]!.close).toBe(26680);
+
+    // 1h NYSE (:30 open) + unaligned :50:18 tick -> single 1h bar
+    const h1830 = Math.floor(Date.UTC(2026, 11, 8, 18, 30, 0) / 1000);
+    const h1850 = Math.floor(Date.UTC(2026, 11, 8, 18, 50, 18) / 1000);
+    const h1930 = Math.floor(Date.UTC(2026, 11, 8, 19, 30, 0) / 1000);
+    expect(isSameTimeframePeriod(h1830, h1850, '1h')).toBe(true);
+    expect(isSameTimeframePeriod(h1830, h1930, '1h')).toBe(false);
+
+    // 1M: Dec 1 + Dec 8 live tick -> single monthly bar; Jan 1 -> new bar
+    const dec01 = Math.floor(Date.UTC(2026, 11, 1, 5, 0, 0) / 1000);
+    const jan01 = Math.floor(Date.UTC(2027, 0, 1, 5, 0, 0) / 1000);
+    expect(isSameTimeframePeriod(dec01, tueLive1, '1M')).toBe(true);
+    expect(isSameTimeframePeriod(dec01, jan01, '1M')).toBe(false);
+
+    // 1D: DST 23h gap is STILL two distinct days; 13h intra-day tick is SAME day
+    const dstSun = Math.floor(Date.UTC(2026, 2, 8, 5, 0, 0) / 1000);
+    const dstMon = Math.floor(Date.UTC(2026, 2, 9, 4, 0, 0) / 1000); // 23h later
+    const sameDayTick = dstSun + 13 * 3600;
+    expect(isSameTimeframePeriod(dstSun, sameDayTick, '1D')).toBe(true);
+    expect(isSameTimeframePeriod(dstSun, dstMon, '1D')).toBe(false);
   });
 });

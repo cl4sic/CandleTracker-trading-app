@@ -136,6 +136,108 @@ export function mergeCandles(
 }
 
 /**
+ * Returns true when `nextTimeSec >= prevTimeSec` belongs to the SAME candle period
+ * for `timeframe` (preventing duplicate trailing bars when upstream feeds such as
+ * Yahoo Finance append unaligned live `regularMarketTime` ticks on 15m/1h/1D/1W/1M).
+ */
+export function isSameTimeframePeriod(
+  prevTimeSec: number,
+  nextTimeSec: number,
+  timeframe: Timeframe
+): boolean {
+  if (nextTimeSec < prevTimeSec) return false;
+  if (nextTimeSec === prevTimeSec) return true;
+
+  const diff = nextTimeSec - prevTimeSec;
+  switch (timeframe) {
+    case '15m':
+      return diff < 900;
+    case '1h':
+      return diff < 3_600;
+    case '4h':
+      return diff < FOUR_HOURS_SEC;
+    case '1D':
+      // Genuine consecutive trading sessions are >= 23h apart (even across DST);
+      // intra-session live snapshots occur within < 20h of the session bar open.
+      return diff < 72_000;
+    case '1W':
+      return (
+        Math.floor((prevTimeSec - UTC_MONDAY_OFFSET_SEC) / ONE_WEEK_SEC) ===
+        Math.floor((nextTimeSec - UTC_MONDAY_OFFSET_SEC) / ONE_WEEK_SEC)
+      );
+    case '2W':
+      return getAggregationBucketTime(prevTimeSec, '2W') === getAggregationBucketTime(nextTimeSec, '2W');
+    case '1M': {
+      const d1 = new Date(prevTimeSec * 1000);
+      const d2 = new Date(nextTimeSec * 1000);
+      return (
+        d1.getUTCFullYear() === d2.getUTCFullYear() &&
+        d1.getUTCMonth() === d2.getUTCMonth()
+      );
+    }
+  }
+}
+
+/**
+ * Coalesces consecutive candles that fall inside the same timeframe period into a single
+ * canonical candle, preserving the opening timestamp & open price while updating high, low,
+ * close, and volume. Eliminates duplicate trailing live snapshots emitted by Yahoo Finance.
+ */
+export function coalesceCandlesByTimeframe(
+  candles: readonly Candle[],
+  timeframe: Timeframe
+): Candle[] {
+  if (candles.length <= 1) return candles.slice();
+
+  const out: Candle[] = [{ ...candles[0]! }];
+  for (let i = 1; i < candles.length; i += 1) {
+    const next = candles[i]!;
+    const prev = out[out.length - 1]!;
+    if (isSameTimeframePeriod(prev.time, next.time, timeframe)) {
+      prev.high = Math.max(prev.high, next.high);
+      prev.low = Math.min(prev.low, next.low);
+      prev.close = next.close;
+      prev.volume = Math.max(prev.volume, next.volume);
+    } else {
+      out.push({ ...next });
+    }
+  }
+  return out;
+}
+
+/**
+ * Merges a single incoming live candle tick into an existing chronological candle series
+ * without ever appending a duplicate bar for the same timeframe period.
+ */
+export function mergeLiveCandle(
+  existing: readonly Candle[],
+  incoming: Candle,
+  timeframe: Timeframe
+): Candle[] {
+  if (existing.length === 0) return [incoming];
+  const last = existing[existing.length - 1]!;
+
+  if (incoming.time === last.time) {
+    return [...existing.slice(0, -1), incoming];
+  }
+  if (incoming.time > last.time) {
+    if (isSameTimeframePeriod(last.time, incoming.time, timeframe)) {
+      const mergedLast: Candle = {
+        time: last.time,
+        open: last.open,
+        high: Math.max(last.high, incoming.high),
+        low: Math.min(last.low, incoming.low),
+        close: incoming.close,
+        volume: Math.max(last.volume, incoming.volume),
+      };
+      return [...existing.slice(0, -1), mergedLast];
+    }
+    return [...existing, incoming];
+  }
+  return coalesceCandlesByTimeframe(mergeCandles(existing, [incoming]), timeframe);
+}
+
+/**
  * Computes the deterministic UTC bucket start timestamp (in seconds) for aggregated timeframes.
  * - `4h`: UTC 4-hour blocks (`Math.floor(time / 14400) * 14400`)
  * - `2W`: UTC Monday-aligned 2-week blocks (`Math.floor((time - 345600) / 1209600) * 1209600 + 345600`)

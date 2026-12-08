@@ -1,6 +1,7 @@
 import {
   DEFAULT_WATCHLIST_ASSETS,
   aggregateCandles,
+  coalesceCandlesByTimeframe,
   sanitizeCandles,
   type AssetCategory,
   type Candle,
@@ -341,7 +342,10 @@ export class YahooAdapter {
       });
     }
 
-    const sanitized = sanitizeCandles(rawCandles);
+    const sanitized = coalesceCandlesByTimeframe(
+      sanitizeCandles(rawCandles),
+      spec.aggregatedFrom ?? params.timeframe
+    );
     let candles: Candle[];
     if (spec.aggregatedFrom === '1h') {
       candles = aggregateCandles(sanitized, '4h', '1h');

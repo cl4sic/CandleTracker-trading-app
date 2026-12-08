@@ -8,7 +8,7 @@ import {
   evaluateAlertRules,
   getIndicatorPlugin,
   makeAlertDeduplicationKey,
-  mergeCandles,
+  mergeLiveCandle,
   resolveAssetDescriptor,
   resolveIndicatorParams,
   userScriptToDefinition,
@@ -386,19 +386,7 @@ export function App(): React.ReactElement {
           preferences.timeframe,
           (incomingCandle) => {
             if (!active) return;
-            setCandles((prev) => {
-              if (prev.length === 0) return [incomingCandle];
-              const last = prev[prev.length - 1]!;
-              let nextBars: Candle[];
-              if (incomingCandle.time === last.time) {
-                nextBars = [...prev.slice(0, -1), incomingCandle];
-              } else if (incomingCandle.time > last.time) {
-                nextBars = [...prev, incomingCandle];
-              } else {
-                nextBars = mergeCandles(prev, [incomingCandle]);
-              }
-              return nextBars;
-            });
+            setCandles((prev) => mergeLiveCandle(prev, incomingCandle, preferences.timeframe));
 
             setQuotes((old) => {
               const next = new Map(old);
