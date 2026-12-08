@@ -2,7 +2,7 @@
   <img src="frontend/public/favicon.svg" alt="CandleTracker Logo" width="88" height="88" />
   <h1>CandleTracker — Market &amp; Quant Terminal</h1>
   <p>
-    <strong>Terminal financiera de alto rendimiento multi-mercado, dibujos persistentes ilimitados y motor cuantitativo Pine Script &rarr; TypeScript (App Desktop + Web PWA Autoalojada).</strong>
+    <strong>Terminal financiera de alto rendimiento multi-mercado, dibujos persistentes ilimitados, estudio cuantitativo Pine Script &rarr; TypeScript y bots con backtesting (App Desktop + Web PWA Autoalojada).</strong>
   </p>
   <p>
     <a href="README.md">🇺🇸 English</a> &nbsp;·&nbsp; <a href="README.es.md"><strong>🇪🇸 Español</strong></a>
@@ -27,10 +27,10 @@
 
 ## Descripción y Capturas Reales
 
-**CandleTracker** une una interfaz oscura estilo TradingView con una **aplicación de escritorio autocontenida en Electron** (Windows, Linux y macOS) y una **interfaz web / PWA responsiva autoalojada** para navegadores de escritorio o móvil, datos en tiempo real de **Binance** y **Yahoo Finance** (sin API keys), persistencia híbrida **`IndexedDB` + `node:sqlite`**, herramientas de dibujo persistentes con **Deshacer/Rehacer (`Ctrl+Z`)** y un motor cuantitativo TypeScript ejecutado en **Web Worker**.
+**CandleTracker** une una interfaz oscura estilo TradingView con una **aplicación de escritorio autocontenida en Electron** (Windows, Linux y macOS) y una **interfaz web / PWA responsiva autoalojada** para navegadores de escritorio o móvil, datos en tiempo real de **Binance** y **Yahoo Finance** (sin API keys), persistencia híbrida **`IndexedDB` + `node:sqlite`**, herramientas de dibujo persistentes con **Deshacer/Rehacer (`Ctrl+Z`)**, un motor cuantitativo TypeScript en **Web Worker** y un laboratorio de **Bots, Backtesting sin repintado y Optimizador**.
 
 <p align="center">
-  <img src="docs/screenshots/desktop-chart.png" alt="Espacio de trabajo Desktop de CandleTracker" width="100%" />
+  <img src="docs/screenshots/desktop-chart.jpg" alt="Espacio de trabajo Desktop de CandleTracker" width="100%" />
 </p>
 
 <table>
@@ -59,9 +59,20 @@ Los instaladores autocontenidos para escritorio se compilan y publican automáti
 
 | Sistema Desktop | Formatos | Ruta local `userData` | Notas |
 | :--- | :--- | :--- | :--- |
-| **Windows (x64)** | `.exe` (`setup` NSIS y `portable`) | `%APPDATA%\CandleTracker` | Incluye servidor Fastify y `node:sqlite` embebidos |
-| **Linux (x64)** | `.AppImage`, `.deb` | `~/.config/CandleTracker` | AppImage portátil o paquete Debian/Ubuntu |
-| **macOS (Apple Silicon e Intel)** | `.dmg`, `.zip` (`arm64` / `x64`) | `~/Library/Application Support/CandleTracker` | Firma ad-hoc en CI (`identity: null`); si Gatekeeper bloquea la apertura inicial, ejecuta `xattr -cr /Applications/CandleTracker.app` |
+| **Windows (x64)** | `.exe` (`setup` NSIS y `portable`) | `%APPDATA%\CandleTracker` | Incluye Fastify y `node:sqlite` embebidos; instalación por usuario (`asInvoker`) |
+| **Linux (x64)** | `.AppImage`, `.deb` | `~/.config/CandleTracker` | AppImage portátil o paquete Debian/Ubuntu (sin avisos SmartScreen/Gatekeeper) |
+| **macOS (Apple Silicon e Intel)** | `.dmg`, `.zip` (`arm64` / `x64`) | `~/Library/Application Support/CandleTracker` | Sin firma oficial salvo que se configuren secretos Apple; ver [Avisos de Seguridad y Firma de Código](#avisos-de-seguridad-y-firma-de-código) |
+
+Cada release adjunta también **`SHA256SUMS.txt`** para verificar la integridad del instalador antes de ejecutarlo (`sha256sum -c SHA256SUMS.txt` en Linux/macOS o `certutil -hashfile <instalador.exe> SHA256` en Windows).
+
+### Avisos de Seguridad y Firma de Código
+
+- **Windows SmartScreen ("Windows protegió su PC")**: En compilaciones comunitarias sin firmar, Windows muestra la pantalla azul de SmartScreen porque el ejecutable no está firmado por una Autoridad Certificadora de confianza de Microsoft (nota: **un certificado autofirmado no elimina el aviso de SmartScreen** en otros equipos). Tras comprobar el hash en `SHA256SUMS.txt`, pulsa **Más información → Ejecutar de todas formas**.
+- **macOS Gatekeeper**: En compilaciones sin firmar, si macOS bloquea el primer arranque, ejecuta `xattr -cr /Applications/CandleTracker.app` (o clic derecho → **Abrir**).
+- **Activar Releases Firmadas sin Avisos en CI**: `.github/workflows/release.yml` detecta automáticamente los secretos de firma y cambia de compilación sin firmar a instaladores firmados/notarizados sin tocar código:
+  - **Windows (Azure Trusted Signing — confianza inmediata en SmartScreen)**: configura `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_ENDPOINT`, `AZURE_CODE_SIGNING_ACCOUNT_NAME`, `AZURE_CERTIFICATE_PROFILE_NAME` y `AZURE_PUBLISHER_NAME`.
+  - **Windows (certificado PFX/P12 OV/EV o SignPath)**: configura `WIN_CSC_LINK` (`.pfx`/`.p12` en base64) y `WIN_CSC_KEY_PASSWORD`.
+  - **macOS (Apple Developer ID + Notarización)**: configura `CSC_LINK` (`.p12` en base64), `CSC_KEY_PASSWORD`, y además `APPLE_API_KEY` / `APPLE_API_KEY_ID` / `APPLE_API_ISSUER` (o `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID`).
 
 > [!IMPORTANT]
 > CandleTracker **no** publica aplicaciones nativas de Android (`.apk`) ni iOS (`.ipa`) en GitHub Releases: el soporte móvil es únicamente vía navegador web / PWA conectado a tu propia instancia autoalojada.
@@ -72,19 +83,24 @@ Los instaladores autocontenidos para escritorio se compilan y publican automáti
 
 - **Datos Multi-Mercado en Tiempo Real (Sin API Keys)**
   - **Criptomonedas (`BTCUSDT` y pares Binance Spot)**: Histórico paginado hasta `3.000` velas + streaming WebSocket en tiempo real (`@kline`) con reconexión automática.
-  - **Mercados Tradicionales (`GOLD`, `USOIL`, `SP500`, Acciones e Índices)**: Proxy en Fastify hacia Yahoo Finance con caché TTL, deduplicación en vuelo y agregación determinista (`1h → 4h`, `1W → 2W`).
+  - **Mercados Tradicionales (`GOLD`, `USOIL`, `SP500`, Acciones e Índices)**: Proxy en Fastify hacia Yahoo Finance con caché TTL, deduplicación en vuelo, coalescencia por periodo (sin velas duplicadas en tiempo real) y agregación determinista (`1h → 4h`, `1W → 2W`).
   - **Buscador Dinámico de Tickers y Watchlist**: Búsqueda unificada en cripto, materias primas, acciones e índices.
 - **Motor Gráfico Lightweight Charts v5 Multi-Panel**
-  - Modos de gráfico **Velas**, **Heikin Ashi** y **Línea**.
+  - Modos de gráfico **Velas**, **Heikin Ashi** y **Línea**, además de áreas ancladas a cero (`BaselineSeries`) en paneles de osciladores.
   - **Escala Normal / Logarítmica aislada** al panel principal de precio (`Pane 0`), zoom libre por defecto (botón `Auto` desactivado inicialmente) y **pantalla completa por doble click** en cualquier panel o indicador.
   - **Solapamiento entre indicadores**: Combina dos osciladores en un mismo panel con ejes independientes **Izquierdo / Derecho** y renombrado personalizado de leyenda.
 - **Dibujos Persistentes Ilimitados (`ISeriesPrimitive`) + Deshacer/Rehacer**
-  - Herramientas: **Línea de Tendencia**, **Línea Horizontal**, **Canal Paralelo**, **Pincel / Trazo Libre**, **Regla de Medición** y **Notas de Texto**.
+  - Herramientas: **Línea de Tendencia**, **Línea Horizontal**, **Línea Vertical**, **Canal Paralelo**, **Posición Long y Short (Riesgo/Beneficio)**, **Pincel / Trazo Libre**, **Regla de Medición** y **Notas de Texto**.
   - **Geometría proporcional entre temporalidades y escala Log**, **Imán OHLC**, estilos configurables, bloqueo, **Duplicar (`Ctrl+D`)** e historial de **50 pasos Deshacer/Rehacer por activo (`Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`)** sincronizado con SQLite.
 - **Motor Cuantitativo y Editor Propio de Indicadores**
   - Primitivas puras `Float64Array` libres de `NaN`: `sma`, `ema`, `wma`, `rma`, `hma`, `dema`, `tema`, `t3`, `alma`, `linreg`, `stdev`, `vwma`, `mfi`, `stoch`, `rsi`, `tr`, `dirmov`, `adx`, `ao`, `highest`, `lowest`, `pivothigh`, `pivotlow`, `crossover`, `crossunder`, `valuewhen`, `barssince`, `fixnan`, `change`, `heikinAshi`.
   - **Indicadores base incluidos**: `AO_Norm+ADX`, `SMA`, `EMA`, `Bollinger Bands`, `VWAP`, `RSI`, `MACD`, `Stochastic`, `AO`, `ADX`, `ATR` y `Volume`.
   - **Estudio de Scripts TypeScript**: Crea, valida, mide rendimiento y ejecuta tus propios indicadores dentro de un **Web Worker**.
+- **Bots de Estrategias, Backtester sin Repintado y Optimizador Multi-Régimen**
+  - **Constructor Visual de Estrategias**: Define bots sobre indicadores base o scripts propios con Stop Loss, Take Profit (o modo Runner), **Break-Even automático**, **TP Parcial + Runner en BE**, trailing stop, apalancamiento, comisiones/slippage, **filtros Multi-Temporalidad (MTF) Top-Down** (`4h`/`1D`/`1W` sin *lookahead*) y filtros de confluencia (`SMA`, `ADX ↑`, `AO`, `BBWP`).
+  - **Laboratorio de Backtesting y Overlays en Gráfico**: Curva de capital, Drawdown máximo, Profit Factor, Win-Rate, registro de operaciones y marcadores interactivos en el gráfico.
+  - **Optimizador Combinatorio H1/H2**: Búsqueda en rejilla con validación *out-of-sample* ejecutada en Web Worker para evitar sobreajuste.
+  - **Acciones en Vivo**: Notificaciones en app/escritorio, webhooks de Discord/Telegram y ejecución opcional mediante API de Binance.
 - **Alertas, Multi-Idioma (`EN` / `ES`) y Persistencia Local-First**
   - Motor de alertas en frontend y worker backend en segundo plano con notificaciones toast, sonido Web Audio y webhooks opcionales.
   - Cambio instantáneo **English (`EN`) / Español (`ES`)** en cabecera (inglés por defecto).
@@ -105,12 +121,12 @@ Los instaladores autocontenidos para escritorio se compilan y publican automáti
 
 ---
 
-## Indicadores Personales Privados (`personal/` y `userData`)
+## Indicadores y Bots Personales Privados (`personal/` y `userData`)
 
-El repositorio público y los binarios publicados en GitHub Releases incluyen **exclusivamente los indicadores base**. Para mantener indicadores personales/privados separados sin subirlos a Git:
+El repositorio público y los binarios publicados en GitHub Releases incluyen **exclusivamente los indicadores base**. Para mantener indicadores o bots personales/privados separados sin subirlos a Git:
 
-- **En Desarrollo Local**: guarda tu arreglo JSON de scripts en `./personal/scripts.json` (ignorado automáticamente por `.gitignore`).
-- **En la App de Escritorio**: abre **`File → Open User Data Folder`** desde la barra de menú superior y coloca `personal-scripts.json` en esa carpeta (o en `data/personal-scripts.json`), o añádelos desde el editor integrado de **Scripts**.
+- **En Desarrollo Local**: guarda tus scripts en `./personal/scripts.json` y tus bots en `./personal/bots.json` (ignorados automáticamente por `.gitignore`).
+- **En la App de Escritorio**: abre **`File → Open User Data Folder`** desde la barra de menú superior y coloca `personal-scripts.json` / `personal-bots.json` en esa carpeta (o en `data/`), o guárdalos directamente desde los paneles de **Scripts** y **Bots**.
 
 ---
 
@@ -177,8 +193,8 @@ pnpm run desktop:dist
 Al crear y subir un tag `v*`, el workflow `.github/workflows/release.yml` compila y adjunta los instaladores de escritorio en **GitHub Releases** (actualiza `"version"` en `package.json` y `desktop/package.json` antes de etiquetar si quieres que coincida en los nombres de archivo):
 
 ```bash
-git tag v1.0.1
-git push origin v1.0.1
+git tag -a v2.0.0 -m "CandleTracker v2.0.0"
+git push origin main --follow-tags
 ```
 
 ---
