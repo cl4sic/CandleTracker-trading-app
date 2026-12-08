@@ -78,6 +78,21 @@ jobs:
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
+          # GitHub Actions exposes unset secrets as empty strings (""), which electron-builder
+          # treats as a relative certificate path instead of undefined. Unset any empty vars.
+          for var in \
+            CSC_LINK CSC_KEY_PASSWORD \
+            WIN_CSC_LINK WIN_CSC_KEY_PASSWORD \
+            AZURE_TENANT_ID AZURE_CLIENT_ID AZURE_CLIENT_SECRET \
+            AZURE_ENDPOINT AZURE_CODE_SIGNING_ACCOUNT_NAME \
+            AZURE_CERTIFICATE_PROFILE_NAME AZURE_PUBLISHER_NAME \
+            APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID \
+            APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!var:-}" ]; then
+              unset "$var"
+            fi
+          done
+
           EXTRA_ARGS=()
           export CSC_IDENTITY_AUTO_DISCOVERY=false
 
