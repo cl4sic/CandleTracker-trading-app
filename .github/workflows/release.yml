@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag name when triggered manually (e.g. v0.1.0)'
+        description: 'Release tag name when triggered manually (e.g. v2.0.0)'
         required: false
         default: ''
 
@@ -58,9 +58,62 @@ jobs:
         run: pnpm run desktop:build
 
       - name: Package Installers (${{ matrix.platform }})
+        shell: bash
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: pnpm --filter @candletracker/desktop exec electron-builder ${{ matrix.flag }} --publish never
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_ENDPOINT: ${{ secrets.AZURE_ENDPOINT }}
+          AZURE_CODE_SIGNING_ACCOUNT_NAME: ${{ secrets.AZURE_CODE_SIGNING_ACCOUNT_NAME }}
+          AZURE_CERTIFICATE_PROFILE_NAME: ${{ secrets.AZURE_CERTIFICATE_PROFILE_NAME }}
+          AZURE_PUBLISHER_NAME: ${{ secrets.AZURE_PUBLISHER_NAME }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          EXTRA_ARGS=()
+          export CSC_IDENTITY_AUTO_DISCOVERY=false
+
+          if [ "${{ matrix.platform }}" = "windows" ]; then
+            if [ -n "${AZURE_ENDPOINT:-}" ] && [ -n "${AZURE_CODE_SIGNING_ACCOUNT_NAME:-}" ] && [ -n "${AZURE_CERTIFICATE_PROFILE_NAME:-}" ] && [ -n "${AZURE_PUBLISHER_NAME:-}" ]; then
+              echo "Windows signing: Azure Trusted Signing enabled"
+              export CSC_IDENTITY_AUTO_DISCOVERY=true
+              EXTRA_ARGS+=(
+                "-c.win.azureSignOptions.endpoint=${AZURE_ENDPOINT}"
+                "-c.win.azureSignOptions.codeSigningAccountName=${AZURE_CODE_SIGNING_ACCOUNT_NAME}"
+                "-c.win.azureSignOptions.certificateProfileName=${AZURE_CERTIFICATE_PROFILE_NAME}"
+                "-c.win.azureSignOptions.publisherName=${AZURE_PUBLISHER_NAME}"
+              )
+            elif [ -n "${WIN_CSC_LINK:-}" ] || [ -n "${CSC_LINK:-}" ]; then
+              echo "Windows signing: PFX/P12 certificate enabled"
+              export CSC_IDENTITY_AUTO_DISCOVERY=true
+            else
+              echo "Windows signing: no signing secrets configured (building unsigned installers)"
+            fi
+          elif [ "${{ matrix.platform }}" = "macos" ]; then
+            if [ -n "${CSC_LINK:-}" ]; then
+              echo "macOS signing: Apple Developer ID certificate enabled"
+              export CSC_IDENTITY_AUTO_DISCOVERY=true
+              if { [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; } || { [ -n "${APPLE_API_KEY:-}" ] && [ -n "${APPLE_API_KEY_ID:-}" ] && [ -n "${APPLE_API_ISSUER:-}" ]; }; then
+                echo "macOS notarization: Apple notarization enabled"
+                EXTRA_ARGS+=("-c.mac.notarize=true")
+              else
+                EXTRA_ARGS+=("-c.mac.notarize=false")
+              fi
+            else
+              echo "macOS signing: no CSC_LINK secret configured (building unsigned bundle)"
+              EXTRA_ARGS+=("-c.mac.notarize=false")
+            fi
+          fi
+
+          pnpm --filter @candletracker/desktop exec electron-builder ${{ matrix.flag }} --publish never ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v7
@@ -87,8 +140,12 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: List Release Files
-        run: ls -lh release-assets
+      - name: Generate SHA-256 Checksums
+        run: |
+          cd release-assets
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -lh
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
@@ -96,9 +153,16 @@ jobs:
           tag_name: ${{ inputs.tag_name || github.ref_name }}
           name: CandleTracker ${{ inputs.tag_name || github.ref_name }}
           generate_release_notes: true
+          body: |
+            ### Desktop Installers (Windows, Linux & macOS)
+            - **Windows (`x64`)**: `.exe` (NSIS installer & portable). If SmartScreen warns on an unsigned community build, verify the SHA-256 hash in `SHA256SUMS.txt` and click **More info → Run anyway**.
+            - **Linux (`x64`)**: `.AppImage` and `.deb`.
+            - **macOS (`arm64` / `x64`)**: `.dmg` and `.zip`. On unsigned community builds, run `xattr -cr /Applications/CandleTracker.app` if Gatekeeper blocks first launch.
+            - **Integrity**: Verify downloads with `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt` on Linux/macOS or `certutil -hashfile <file> SHA256` on Windows).
           files: |
             release-assets/*.AppImage
             release-assets/*.deb
             release-assets/*.exe
             release-assets/*.dmg
             release-assets/*.zip
+            release-assets/SHA256SUMS.txt

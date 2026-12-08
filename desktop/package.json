@@ -70,6 +70,7 @@
     },
     "win": {
       "icon": "resources/icon.ico",
+      "requestedExecutionLevel": "asInvoker",
       "target": [
         {
           "target": "nsis",
@@ -84,6 +85,7 @@
     "nsis": {
       "artifactName": "CandleTracker-${version}-win-${arch}-setup.${ext}",
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
@@ -95,7 +97,11 @@
     "mac": {
       "category": "public.app-category.finance",
       "icon": "resources/icon.png",
-      "identity": null,
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "resources/entitlements.mac.plist",
+      "entitlementsInherit": "resources/entitlements.mac.plist",
+      "notarize": false,
       "artifactName": "CandleTracker-${version}-mac-${arch}.${ext}",
       "target": [
         {
