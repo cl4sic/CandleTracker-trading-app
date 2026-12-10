@@ -1337,10 +1337,42 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                     </option>
                     <option value="pyramiding">
                       {isEs
-                        ? 'Permitir múltiples operaciones (Pyramiding)'
-                        : 'Allow Multiple Positions (Pyramiding)'}
+                        ? 'Abrir trades en paralelo (Pyramiding / Hedging)'
+                        : 'Open Parallel Trades (Pyramiding / Hedging)'}
                     </option>
                   </select>
+                  {draft.positionMode === 'pyramiding' && (
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <label className="text-[10.5px] text-[#8B949E]">
+                        {isEs ? 'Máx. trades paralelos' : 'Max parallel trades'}
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        step="1"
+                        data-testid="bot-max-concurrent-input"
+                        value={draft.maxConcurrentPositions ?? 5}
+                        onChange={(e) =>
+                          setDraft((p) => ({
+                            ...p,
+                            maxConcurrentPositions: Math.max(
+                              1,
+                              Math.min(100, Math.round(Number(e.target.value) || 5))
+                            ),
+                          }))
+                        }
+                        className="w-16 px-2 py-0.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-[11px] text-right text-[#E6EDF3] tabular-nums"
+                      />
+                    </div>
+                  )}
+                  {draft.positionMode === 'pyramiding' && draft.positionSizePct >= 100 && (
+                    <div className="text-[10px] text-amber-300/90 leading-snug pt-0.5">
+                      {isEs
+                        ? 'Consejo: usa Tamaño de Posición < 100% (ej. 10%) en Riesgo para tener margen libre al abrir trades en paralelo.'
+                        : 'Tip: set Position Size < 100% (e.g. 10%) in Risk Controls so cash remains free for parallel trades.'}
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-1">

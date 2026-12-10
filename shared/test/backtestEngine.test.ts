@@ -433,4 +433,50 @@ describe('Backtest Engine (zero-lookahead TP/SL, Reverse, Warmup & Webhooks)', (
     expect(bbwp[35]!).toBeGreaterThanOrEqual(0);
     expect(bbwp[35]!).toBeLessThanOrEqual(100);
   });
+
+  it('opens parallel trades on overlapping Long & Short signals up to maxConcurrentPositions until each hits TP or SL', () => {
+    // 10 bars:
+    // Bar 1 fires Long -> opens Long #1 at bar 2 open (100), TP=110, SL=90
+    // Bar 2 fires Short while Long #1 is still open -> opens Short #2 in parallel at bar 3 open (102), TP=91.8, SL=112.2
+    // Bar 3 fires Long while #1 & #2 are open -> opens Long #3 in parallel at bar 4 open (101), TP=111.1, SL=90.9
+    // Bar 5 jumps to high 113 -> Long #1 hits TP (110), Long #3 hits TP (111.1), Short #2 hits SL (112.2)!
+    const candles = makeHourlyCandles([
+      { o: 100, h: 101, l: 99, c: 100 },
+      { o: 100, h: 101, l: 99, c: 100 },
+      { o: 100, h: 102, l: 99, c: 102 },
+      { o: 102, h: 103, l: 100, c: 101 },
+      { o: 101, h: 103, l: 100, c: 102 },
+      { o: 103, h: 113, l: 102, c: 112 },
+      { o: 112, h: 113, l: 111, c: 112 },
+    ]);
+
+    const script = makeCustomSignalScript([1, 3], [2]);
+    const strategy = createDefaultBotStrategy({
+      id: 'parallel-10-10-test',
+      indicatorId: script.id,
+      longSignalKey: 'signalLong',
+      shortSignalKey: 'signalShort',
+      positionMode: 'pyramiding',
+      maxConcurrentPositions: 10,
+      takeProfitPct: 10,
+      stopLossPct: 10,
+      tpSlMode: 'price',
+      positionSizePct: 10,
+      leverage: 1,
+      commissionPct: 0,
+      slippagePct: 0,
+    });
+
+    const res = runStrategyBacktest(candles, strategy, [script]);
+    expect(res.trades).toHaveLength(3);
+    const longs = res.trades.filter((t) => t.side === 'long');
+    const shorts = res.trades.filter((t) => t.side === 'short');
+    expect(longs).toHaveLength(2);
+    expect(shorts).toHaveLength(1);
+    expect(longs.every((t) => t.exitReason === 'take_profit')).toBe(true);
+    expect(shorts[0]!.exitReason).toBe('stop_loss');
+    expect(res.metrics.tpHits).toBe(2);
+    expect(res.metrics.slHits).toBe(1);
+    expect(res.metrics.reverseHits).toBe(0);
+  });
 });

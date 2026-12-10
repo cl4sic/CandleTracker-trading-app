@@ -102,6 +102,47 @@ describe('shared/quant/userScriptRuntime', () => {
       expect(shapeErr.errors[0]!.phase).toBe('validation');
     }
   });
+
+  it('preserves forceOverlay plots and validates Pine-style HUD table overlays', () => {
+    const candles = makeCandles([100, 102, 104, 103, 105]);
+    const script: UserScript = {
+      id: 'overlay-table-script',
+      name: 'Overlay + Table',
+      pane: 'separate',
+      code: `export function compute(ctx) {
+        return {
+          pane: 'separate',
+          plots: [
+            { id: 'hist', title: 'Hist', style: 'columns', color: '#00ff00', data: ctx.toChartPoints(ctx.close) },
+            { id: 'dyn', title: 'Dynamic Trend', style: 'line', color: '#00ff00', lineWidth: 2, forceOverlay: true, data: ctx.toChartPoints(ctx.close) },
+          ],
+          table: {
+            position: 'top-right',
+            forceOverlay: true,
+            rows: [
+              [{ text: '' }, { text: 'Average Wave', tooltip: 'Avg tooltip' }],
+              [{ text: 'Dominance' }, { text: 'Bullish +1.5x', textColor: '#00FF00', bold: true }],
+            ],
+          },
+        };
+      }`,
+      inputs: [],
+      enabled: true,
+      createdAt: 1,
+      updatedAt: 1,
+      deletedAt: null,
+    };
+    const res = runUserScript(script, candles);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.result.plots[0]!.forceOverlay).toBeUndefined();
+      expect(res.result.plots[1]!.forceOverlay).toBe(true);
+      expect(res.result.table?.position).toBe('top-right');
+      expect(res.result.table?.forceOverlay).toBe(true);
+      expect(res.result.table?.rows).toHaveLength(2);
+      expect(res.result.table?.rows[1]![1]!.textColor).toBe('#00FF00');
+    }
+  });
 });
 
 describe('shared/quant/alertEvaluator', () => {

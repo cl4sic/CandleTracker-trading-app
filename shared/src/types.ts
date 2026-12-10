@@ -222,6 +222,8 @@ export interface PlotSeriesOutput {
   display?: PlotSeriesDisplay;
   legendLabel?: string;
   constantValue?: number;
+  /** When true, plots this series onto the main price pane (Pane 0) even if the indicator lives in a separate pane (Pine Script v5/v6 force_overlay). */
+  forceOverlay?: boolean;
   data: PlotSeriesPoint[];
 }
 
@@ -269,6 +271,22 @@ export interface CandleColorOverride {
   borderColor?: string;
 }
 
+export interface IndicatorTableCell {
+  text: string;
+  textColor?: string;
+  bgColor?: string;
+  tooltip?: string;
+  align?: 'left' | 'center' | 'right';
+  bold?: boolean;
+}
+
+export interface IndicatorTableOverlay {
+  position?: 'top-right' | 'bottom-right' | 'top-left' | 'bottom-left';
+  /** When true (default), renders on the main price pane (Pane 0). */
+  forceOverlay?: boolean;
+  rows: IndicatorTableCell[][];
+}
+
 export interface IndicatorResult {
   indicatorId: IndicatorId;
   instanceId?: string;
@@ -277,6 +295,8 @@ export interface IndicatorResult {
   markers: MarkerSignal[];
   divergences: DivergenceSegment[];
   candleColors?: CandleColorOverride[];
+  /** Optional Pine-style HUD statistics table overlay (e.g. table.new). */
+  table?: IndicatorTableOverlay;
   /** Latest or custom computed readout values (e.g. adxReal vs adxVisual). */
   legendValues?: Record<string, number | string | null>;
   /** Per-bar boolean signal flags keyed by alert condition name. */
@@ -514,6 +534,7 @@ export interface BotBinanceActionConfig {
 }
 
 export interface BotPaperPosition {
+  id?: string;
   side: 'long' | 'short';
   entryTime: number;
   entryPrice: number;
@@ -574,6 +595,8 @@ export interface BotStrategyConfig {
   allowLong: boolean;
   allowShort: boolean;
   positionMode: BotPositionMode;
+  /** Maximum concurrent parallel trades when positionMode === 'pyramiding' (default 5, max 200). */
+  maxConcurrentPositions?: number;
   takeProfitPct: number;
   stopLossPct: number;
   trailingStopPct?: number;
@@ -601,6 +624,8 @@ export interface BotStrategyConfig {
   webhookAction: BotWebhookActionConfig;
   binanceAction: BotBinanceActionConfig;
   openPosition?: BotPaperPosition | null;
+  /** All concurrent open paper positions when running in parallel/pyramiding mode. */
+  openPositions?: BotPaperPosition[];
   lastEvaluatedCandleTime?: number;
   createdAt: number;
   updatedAt: number;

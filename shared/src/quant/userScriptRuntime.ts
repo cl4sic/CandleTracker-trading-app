@@ -7,6 +7,8 @@ import type {
   IndicatorInputSchema,
   IndicatorPaneTarget,
   IndicatorResult,
+  IndicatorTableCell,
+  IndicatorTableOverlay,
   MarkerSignal,
   PlotSeriesOutput,
   PlotSeriesPoint,
@@ -371,6 +373,9 @@ function validateAndNormalizeResult(
     if (typeof p.constantValue === 'number' && Number.isFinite(p.constantValue)) {
       outPlot.constantValue = p.constantValue;
     }
+    if (p.forceOverlay === true) {
+      outPlot.forceOverlay = true;
+    }
     return outPlot;
   });
 
@@ -416,6 +421,57 @@ function validateAndNormalizeResult(
     candleColors = candidate.candleColors as CandleColorOverride[];
   }
 
+  let table: IndicatorTableOverlay | undefined;
+  if (candidate.table !== undefined && candidate.table !== null) {
+    if (typeof candidate.table !== 'object' || Array.isArray(candidate.table)) {
+      throw new Error('UserScript "table" field must be an object when provided.');
+    }
+    const rawTbl = candidate.table as Record<string, unknown>;
+    if (!Array.isArray(rawTbl.rows)) {
+      throw new Error('UserScript "table.rows" must be a 2D array of cells.');
+    }
+    const rows: IndicatorTableCell[][] = rawTbl.rows.map((rawRow) => {
+      if (!Array.isArray(rawRow)) return [];
+      return rawRow.map((rawCell): IndicatorTableCell => {
+        if (!rawCell || typeof rawCell !== 'object') {
+          return { text: String(rawCell ?? '') };
+        }
+        const c = rawCell as Record<string, unknown>;
+        const cell: IndicatorTableCell = {
+          text: typeof c.text === 'string' ? c.text : String(c.text ?? ''),
+        };
+        if (typeof c.textColor === 'string' && c.textColor.length > 0) {
+          cell.textColor = c.textColor;
+        }
+        if (typeof c.bgColor === 'string' && c.bgColor.length > 0) {
+          cell.bgColor = c.bgColor;
+        }
+        if (typeof c.tooltip === 'string' && c.tooltip.length > 0) {
+          cell.tooltip = c.tooltip;
+        }
+        if (c.align === 'left' || c.align === 'center' || c.align === 'right') {
+          cell.align = c.align;
+        }
+        if (c.bold === true) {
+          cell.bold = true;
+        }
+        return cell;
+      });
+    });
+    const position =
+      rawTbl.position === 'top-right' ||
+      rawTbl.position === 'bottom-right' ||
+      rawTbl.position === 'top-left' ||
+      rawTbl.position === 'bottom-left'
+        ? rawTbl.position
+        : 'top-right';
+    table = {
+      position,
+      forceOverlay: rawTbl.forceOverlay !== false,
+      rows,
+    };
+  }
+
   let signals: Record<string, boolean[]> | undefined;
   if (candidate.signals !== undefined) {
     if (!candidate.signals || typeof candidate.signals !== 'object' || Array.isArray(candidate.signals)) {
@@ -458,6 +514,7 @@ function validateAndNormalizeResult(
     markers,
     divergences,
     ...(candleColors ? { candleColors } : {}),
+    ...(table ? { table } : {}),
     ...(legendValues ? { legendValues } : {}),
     ...(signals ? { signals } : {}),
     computeTimeMs,

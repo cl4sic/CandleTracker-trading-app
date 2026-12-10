@@ -438,4 +438,84 @@ describe('Backend BotEngine, BinanceExecutor & /api/bots routes', () => {
       store.close();
     }
   });
+
+  it('opens and tracks parallel open positions in live BotEngine pyramiding mode until each hits TP or SL', async () => {
+    const store = new SqliteStore({ dbPath: ':memory:', seedDefaults: false });
+    try {
+      // Bar 3 fires Long, Bar 4 fires Short while Long is still open
+      store.upsertUserScript(makeMockSignalScript(3, 4));
+      let candles: Candle[] = [
+        { time: 1_700_000_000, open: 100, high: 101, low: 99, close: 100, volume: 100 },
+        { time: 1_700_003_600, open: 100, high: 101, low: 99, close: 100, volume: 100 },
+        { time: 1_700_007_200, open: 100, high: 101, low: 99, close: 100, volume: 100 },
+        { time: 1_700_010_800, open: 100, high: 101, low: 99, close: 100, volume: 100 },
+        { time: 1_700_014_400, open: 100, high: 101, low: 99, close: 100, volume: 100 },
+      ];
+      const mockMarketService = {
+        getCandles: async (): Promise<MarketCandlesResponse> => ({
+          symbol: 'BTCUSDT',
+          upstreamSymbol: 'BTCUSDT',
+          provider: 'binance',
+          timeframe: '1h',
+          candles,
+          fetchedAt: Date.now(),
+        }),
+      } as unknown as MarketService;
+
+      store.upsertBot(
+        createDefaultBotStrategy({
+          id: 'bot-parallel-live',
+          name: 'Parallel Live 10/10',
+          symbol: 'BTCUSDT',
+          timeframe: '1h',
+          indicatorId: 'test-bot-signal',
+          longSignalKey: 'signalLong',
+          shortSignalKey: 'signalShort',
+          positionMode: 'pyramiding',
+          maxConcurrentPositions: 10,
+          takeProfitPct: 10,
+          stopLossPct: 10,
+          tpSlMode: 'price',
+          positionSizePct: 10,
+          leverage: 1,
+          enabled: true,
+          paperEnabled: true,
+          alertAction: { enabled: false, soundEnabled: false },
+        })
+      );
+
+      const engine = new BotEngine({ store, marketService: mockMarketService });
+
+      // Closed bar 3 -> opens Long #1 at bar 4 open (100)
+      const logs1 = await engine.evaluateOnce(1_700_015_000_000);
+      expect(logs1).toHaveLength(1);
+      expect(logs1[0]!.action).toBe('OPEN_LONG');
+      expect(store.getBot('bot-parallel-live')?.openPositions).toHaveLength(1);
+
+      // Bar 4 closes (fires Short) while Long #1 hasn't hit TP/SL -> opens Short #2 IN PARALLEL
+      candles = [
+        ...candles,
+        { time: 1_700_018_000, open: 102, high: 103, low: 101, close: 102, volume: 100 },
+      ];
+      const logs2 = await engine.evaluateOnce(1_700_018_600_000);
+      expect(logs2).toHaveLength(1);
+      expect(logs2[0]!.action).toBe('OPEN_SHORT');
+      const botAfter2 = store.getBot('bot-parallel-live')!;
+      expect(botAfter2.openPositions).toHaveLength(2);
+      expect(botAfter2.openPositions?.map((p) => p.side)).toEqual(['long', 'short']);
+
+      // Bar 5 rallies to 113 -> Long #1 hits TP (110) and Short #2 hits SL (112.2), closing both!
+      candles = [
+        ...candles.slice(0, 5),
+        { time: 1_700_018_000, open: 102, high: 113, low: 101, close: 112.5, volume: 200 },
+        { time: 1_700_021_600, open: 112.5, high: 113, low: 112, close: 112.5, volume: 100 },
+      ];
+      const logs3 = await engine.evaluateOnce(1_700_022_000_000);
+      expect(logs3.map((l) => l.action).sort()).toEqual(['CLOSE_SL', 'CLOSE_TP']);
+      expect(store.getBot('bot-parallel-live')?.openPositions).toHaveLength(0);
+      expect(store.getBot('bot-parallel-live')?.openPosition).toBeNull();
+    } finally {
+      store.close();
+    }
+  });
 });

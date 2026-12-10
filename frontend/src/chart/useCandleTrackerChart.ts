@@ -42,6 +42,7 @@ import {
   type IndicatorDefinition,
   type IndicatorInstanceConfig,
   type IndicatorResult,
+  type IndicatorTableOverlay,
   type MarkerSignal,
   type PlotSeriesOutput,
   type PriceScaleModeType,
@@ -107,8 +108,17 @@ export interface TextDraftState {
   initialText: string;
 }
 
+export interface IndicatorTableReadout {
+  instanceId: string;
+  indicatorId: string;
+  title: string;
+  paneIndex: number;
+  table: IndicatorTableOverlay;
+}
+
 interface MountedPlotEntry {
   style: PlotSeriesOutput['style'];
+  targetPaneIndex: number;
   series: ISeriesApi<'Line' | 'Histogram' | 'Area' | 'Baseline', Time>;
   lastPoints: Array<{ time: number; value: number | null; color?: string }>;
   lastVisualSig: string;
@@ -295,7 +305,7 @@ function buildLayoutSignature(
   if (!result) return `pane:${paneIndex}:${priceScaleId}:empty`;
   const plotKeys = result.plots
     .filter((p) => p.style !== 'hline' && p.display !== 'data-window')
-    .map((p) => `${p.id}:${p.style}`)
+    .map((p) => `${p.id}:${p.style}:${p.forceOverlay ? 'ov' : 'sp'}`)
     .join('|');
   return `pane:${paneIndex}:${priceScaleId}:${plotKeys}`;
 }
@@ -523,6 +533,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     buildPriceReadout(undefined, undefined, seriesMode === 'heikin-ashi')
   );
   const [indicatorLegends, setIndicatorLegends] = useState<IndicatorLegendReadout[]>([]);
+  const [indicatorTables, setIndicatorTables] = useState<IndicatorTableReadout[]>([]);
   const [textDraft, setTextDraft] = useState<TextDraftState | null>(null);
   const [cursorStyle, setCursorStyle] = useState<string>('crosshair');
 
@@ -1325,10 +1336,13 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
       );
 
       if (needsCreate) {
+        let firstFallbackSeries: ISeriesApi<SeriesType, Time> | null = null;
         for (const plot of canvasPlots) {
           const isPlotVisible = inst.visible && plot.display !== 'none';
           const lineWidth = mapLineWidth(plot.lineWidth);
           const lineStyle = mapLineStyle(plot.lineStyle);
+          const plotPaneIndex = plot.forceOverlay ? 0 : paneIndex;
+          const plotScaleId = plot.forceOverlay ? 'right' : priceScaleId;
 
           let series: ISeriesApi<'Line' | 'Histogram' | 'Area' | 'Baseline', Time>;
 
@@ -1339,15 +1353,15 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
               {
                 color: plot.color,
                 base: 0,
-                priceScaleId,
+                priceScaleId: plotScaleId,
                 visible: isPlotVisible,
-                lastValueVisible: isPlotVisible && paneIndex > 0 && !hideAxisTag,
+                lastValueVisible: isPlotVisible && plotPaneIndex > 0 && !hideAxisTag,
                 priceLineVisible: false,
               },
-              paneIndex
+              plotPaneIndex
             );
           } else if (plot.style === 'area') {
-            if (paneIndex > 0) {
+            if (plotPaneIndex > 0) {
               const basePrice =
                 plot.constantValue !== undefined && Number.isFinite(plot.constantValue)
                   ? plot.constantValue
@@ -1364,12 +1378,12 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
                   bottomFillColor2: withHexAlpha(plot.color, 'C0'),
                   lineWidth,
                   lineStyle,
-                  priceScaleId,
+                  priceScaleId: plotScaleId,
                   visible: isPlotVisible,
                   lastValueVisible: isPlotVisible,
                   priceLineVisible: false,
                 },
-                paneIndex
+                plotPaneIndex
               );
             } else {
               series = chart.addSeries(
@@ -1380,12 +1394,12 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
                   bottomColor: withHexAlpha(plot.color, '14'),
                   lineWidth,
                   lineStyle,
-                  priceScaleId,
+                  priceScaleId: plotScaleId,
                   visible: isPlotVisible,
                   lastValueVisible: false,
                   priceLineVisible: false,
                 },
-                paneIndex
+                plotPaneIndex
               );
             }
           } else if (plot.style === 'circles') {
@@ -1396,13 +1410,13 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
                 lineVisible: false,
                 pointMarkersVisible: true,
                 pointMarkersRadius: Math.max(3, Math.round((plot.lineWidth ?? 4) * 1.1)),
-                priceScaleId,
+                priceScaleId: plotScaleId,
                 visible: isPlotVisible,
                 lastValueVisible: false,
                 priceLineVisible: false,
                 crosshairMarkerVisible: false,
               },
-              paneIndex
+              plotPaneIndex
             );
           } else {
             series = chart.addSeries(
@@ -1411,24 +1425,31 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
                 color: plot.color,
                 lineWidth,
                 lineStyle,
-                priceScaleId,
+                priceScaleId: plotScaleId,
                 visible: isPlotVisible,
-                lastValueVisible: isPlotVisible && paneIndex > 0,
+                lastValueVisible: isPlotVisible && plotPaneIndex > 0,
                 priceLineVisible: false,
               },
-              paneIndex
+              plotPaneIndex
             );
           }
 
           mounted.plots.set(plot.id, {
             style: plot.style,
+            targetPaneIndex: plotPaneIndex,
             series,
             lastPoints: [],
             lastVisualSig: '',
           });
-          if (!mounted.primarySeries) {
+          if (!firstFallbackSeries) {
+            firstFallbackSeries = series;
+          }
+          if (!mounted.primarySeries && !plot.forceOverlay) {
             mounted.primarySeries = series;
           }
+        }
+        if (!mounted.primarySeries && firstFallbackSeries) {
+          mounted.primarySeries = firstFallbackSeries;
         }
 
         // Fallback invisible anchor series if an indicator only produces hlines
@@ -1448,6 +1469,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
           );
           mounted.plots.set('__hline_anchor__', {
             style: 'line',
+            targetPaneIndex: paneIndex,
             series: anchorSeries,
             lastPoints: [],
             lastVisualSig: '',
@@ -1473,6 +1495,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
       for (const plot of canvasPlots) {
         const entry = mounted.plots.get(plot.id);
         if (!entry) continue;
+        const plotPaneIndex = entry.targetPaneIndex;
         const isPlotVisible = inst.visible && plot.display !== 'none';
         const lineWidth = mapLineWidth(plot.lineWidth);
         const lineStyle = mapLineStyle(plot.lineStyle);
@@ -1480,7 +1503,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
           plot.constantValue !== undefined && Number.isFinite(plot.constantValue)
             ? plot.constantValue
             : 0;
-        const visualSig = `${plot.style}:${plot.color}:${lineWidth}:${lineStyle}:${isPlotVisible ? 1 : 0}:${paneIndex > 0 ? 1 : 0}:${basePrice}`;
+        const visualSig = `${plot.style}:${plot.color}:${lineWidth}:${lineStyle}:${isPlotVisible ? 1 : 0}:${plotPaneIndex > 0 ? 1 : 0}:${basePrice}`;
         const visualChanged = entry.lastVisualSig !== visualSig;
 
         if (visualChanged) {
@@ -1490,10 +1513,10 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
             (entry.series as ISeriesApi<'Histogram', Time>).applyOptions({
               color: plot.color,
               visible: isPlotVisible,
-              lastValueVisible: isPlotVisible && paneIndex > 0 && !hideAxisTag,
+              lastValueVisible: isPlotVisible && plotPaneIndex > 0 && !hideAxisTag,
             });
           } else if (plot.style === 'area') {
-            if (paneIndex > 0) {
+            if (plotPaneIndex > 0) {
               (entry.series as ISeriesApi<'Baseline', Time>).applyOptions({
                 baseValue: { type: 'price', price: basePrice },
                 topLineColor: plot.color,
@@ -1532,7 +1555,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
               lineWidth,
               lineStyle,
               visible: isPlotVisible,
-              lastValueVisible: isPlotVisible && paneIndex > 0,
+              lastValueVisible: isPlotVisible && plotPaneIndex > 0,
             });
           }
         }
@@ -1574,7 +1597,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
               const pt = nextPts[idx]!;
               if (plot.style === 'columns' || plot.style === 'histogram') {
                 (entry.series as ISeriesApi<'Histogram', Time>).update(toSingleHistogramPoint(pt));
-              } else if (plot.style === 'area' && paneIndex > 0) {
+              } else if (plot.style === 'area' && plotPaneIndex > 0) {
                 (entry.series as ISeriesApi<'Baseline', Time>).update(
                   toSingleLinePoint(pt) as BaselineData<Time> | WhitespaceData<Time>
                 );
@@ -1586,7 +1609,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
             didUseFullSetData = true;
             if (plot.style === 'columns' || plot.style === 'histogram') {
               (entry.series as ISeriesApi<'Histogram', Time>).setData(toHistogramData(plot));
-            } else if (plot.style === 'area' && paneIndex > 0) {
+            } else if (plot.style === 'area' && plotPaneIndex > 0) {
               (entry.series as ISeriesApi<'Baseline', Time>).setData(
                 toLineData(plot) as Array<BaselineData<Time> | WhitespaceData<Time>>
               );
@@ -1706,6 +1729,24 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
       mounted.visible = inst.visible;
       mounted.layoutSignature = layoutSignature;
     }
+
+    // Collect optional Pine-style HUD tables from visible indicators
+    const nextTables: IndicatorTableReadout[] = [];
+    for (const inst of indicators) {
+      if (!inst.visible) continue;
+      const res = indicatorResults.get(inst.instanceId);
+      if (!res?.table || res.table.rows.length === 0) continue;
+      const def = indicatorDefinitions.get(inst.indicatorId);
+      const mounted = mountedMap.get(inst.instanceId);
+      nextTables.push({
+        instanceId: inst.instanceId,
+        indicatorId: inst.indicatorId,
+        title: inst.customTitle?.trim() || def?.shortName || def?.name || inst.indicatorId,
+        paneIndex: res.table.forceOverlay !== false ? 0 : (mounted?.paneIndex ?? 0),
+        table: res.table,
+      });
+    }
+    setIndicatorTables(nextTables);
 
     if (didUseFullSetData && savedRangeBeforeIndicators && prevCandlesLenRef.current > 0) {
       chart.timeScale().setVisibleLogicalRange(savedRangeBeforeIndicators);
@@ -2547,6 +2588,7 @@ export function useCandleTrackerChart(options: UseCandleTrackerChartOptions) {
     paneRects,
     priceLegend,
     indicatorLegends,
+    indicatorTables,
     textDraft,
     setTextDraft,
     commitTextDraft,

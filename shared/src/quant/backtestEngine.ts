@@ -177,6 +177,9 @@ export function createDefaultBotStrategy(
     allowLong: overrides.allowLong ?? true,
     allowShort: overrides.allowShort ?? true,
     positionMode: overrides.positionMode ?? 'reverse_on_opposite',
+    ...(overrides.maxConcurrentPositions !== undefined
+      ? { maxConcurrentPositions: overrides.maxConcurrentPositions }
+      : {}),
     takeProfitPct: overrides.takeProfitPct ?? 10,
     stopLossPct: overrides.stopLossPct ?? 10,
     ...(overrides.trailingStopPct !== undefined
@@ -221,6 +224,9 @@ export function createDefaultBotStrategy(
       attachTpSlOrders: true,
     },
     openPosition: overrides.openPosition ?? null,
+    ...(overrides.openPositions !== undefined
+      ? { openPositions: overrides.openPositions }
+      : {}),
     ...(overrides.lastEvaluatedCandleTime !== undefined
       ? { lastEvaluatedCandleTime: overrides.lastEvaluatedCandleTime }
       : {}),
@@ -964,7 +970,11 @@ function simulateFromSignals(
   const partialCloseFraction =
     Math.max(5, Math.min(95, Number(strategy.partialClosePct ?? 50))) / 100;
   const effLeverage = strategy.tpSlMode === 'roe' ? leverage : 1;
-  const maxConcurrent = strategy.positionMode === 'pyramiding' ? 5 : 1;
+  const rawMaxConcurrent = Math.floor(Number(strategy.maxConcurrentPositions ?? 5));
+  const maxConcurrent =
+    strategy.positionMode === 'pyramiding'
+      ? Math.max(1, Math.min(200, Number.isFinite(rawMaxConcurrent) && rawMaxConcurrent > 0 ? rawMaxConcurrent : 5))
+      : 1;
 
   if (n < 2 || startIdx >= n || endIdx <= startIdx) {
     return {
@@ -1640,6 +1650,8 @@ function formatPatchLabel(p: BacktestOptimizationPatch): string {
   }
   if (p.positionMode === 'ignore_while_open') {
     exitParts.push('1Pos');
+  } else if (p.positionMode === 'pyramiding') {
+    exitParts.push('Parallel');
   }
   return `${regime} · ${exitParts.join(' / ')}`;
 }

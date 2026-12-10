@@ -136,6 +136,7 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
     paneRects,
     priceLegend,
     indicatorLegends,
+    indicatorTables,
     textDraft,
     setTextDraft,
     commitTextDraft,
@@ -627,6 +628,62 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
           );
         });
       })()}
+
+      {/* Pine-Style Indicator HUD Tables (e.g. Trend Speed Analyzer Wave Statistics) */}
+      {indicatorTables.map((entry) => {
+        if (maximizedPaneIndex !== null && maximizedPaneIndex !== entry.paneIndex) {
+          return null;
+        }
+        const rect = paneRects[entry.paneIndex];
+        const pos = entry.table.position ?? 'top-right';
+        const isBottom = pos.startsWith('bottom');
+        const isLeft = pos.endsWith('left');
+        const topPx = rect ? rect.top + 8 : 8;
+        const bottomPx = rect ? rect.top + Math.max(24, rect.height - 8) : undefined;
+        return (
+          <div
+            key={`ind-table-${entry.instanceId}`}
+            data-testid={`indicator-table-${entry.indicatorId}`}
+            style={{
+              ...(isBottom && bottomPx !== undefined
+                ? { top: `${bottomPx}px`, transform: 'translateY(-100%)' }
+                : { top: `${topPx}px` }),
+              ...(isLeft
+                ? { left: `${(rect?.leftOffset ?? 0) + 10}px` }
+                : { right: '76px' }),
+            }}
+            className="absolute z-10 pointer-events-auto rounded-md bg-[#0B0E14]/85 backdrop-blur-[3px] border border-[#2A2E39]/80 shadow-lg overflow-hidden text-[10.5px] leading-tight"
+          >
+            <table className="border-collapse tabular-nums">
+              <tbody>
+                {entry.table.rows.map((row, rIdx) => (
+                  <tr
+                    key={rIdx}
+                    className={rIdx > 0 ? 'border-t border-[#2A2E39]/60' : ''}
+                  >
+                    {row.map((cell, cIdx) => (
+                      <td
+                        key={cIdx}
+                        title={cell.tooltip}
+                        style={{
+                          color: cell.textColor || '#E6EDF3',
+                          backgroundColor: cell.bgColor,
+                          textAlign: cell.align ?? (cIdx === 0 ? 'left' : 'right'),
+                        }}
+                        className={`px-2 py-1 whitespace-nowrap ${
+                          cIdx > 0 ? 'border-l border-[#2A2E39]/50' : ''
+                        } ${cell.bold || rIdx === 0 || cIdx === 0 ? 'font-semibold' : 'font-medium'}`}
+                      >
+                        {cell.text}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+      })}
 
       {/* In-Place HTML Popover for Text Drawing Tool (Never window.prompt) */}
       {textDraft && (
