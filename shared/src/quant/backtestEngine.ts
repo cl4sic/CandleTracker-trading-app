@@ -712,6 +712,7 @@ export function applyConfluenceFilters(
     }
   }
 
+  const htfMode = filters?.htfMode ?? 'aligned';
   const longSignals = new Array<boolean>(n).fill(false);
   const shortSignals = new Array<boolean>(n).fill(false);
 
@@ -749,7 +750,9 @@ export function applyConfluenceFilters(
     const closePrice = candles[i]!.close;
     if (wantLong) {
       let ok = true;
-      if (htfZones && htfZones[i] !== 1) ok = false;
+      if (htfZones) {
+        if (htfMode === 'not_opposite' ? htfZones[i] === -1 : htfZones[i] !== 1) ok = false;
+      }
       if (ok && smaArr) {
         const s = smaArr[i]!;
         if (!Number.isFinite(s) || closePrice <= s) ok = false;
@@ -763,7 +766,9 @@ export function applyConfluenceFilters(
 
     if (wantShort) {
       let ok = true;
-      if (htfZones && htfZones[i] !== -1) ok = false;
+      if (htfZones) {
+        if (htfMode === 'not_opposite' ? htfZones[i] === 1 : htfZones[i] !== -1) ok = false;
+      }
       if (ok && smaArr) {
         const s = smaArr[i]!;
         if (!Number.isFinite(s) || closePrice >= s) ok = false;
@@ -1603,6 +1608,7 @@ function normalizeFilters(f?: BotConfluenceFilters): BotConfluenceFilters {
     aoEnabled: Boolean(f?.aoEnabled),
     htfEnabled: Boolean(f?.htfEnabled),
     htfTimeframe: f?.htfTimeframe ?? '4h',
+    htfMode: f?.htfMode === 'not_opposite' ? 'not_opposite' : 'aligned',
     ...(f?.htfLongZoneKey ? { htfLongZoneKey: f.htfLongZoneKey } : {}),
     ...(f?.htfShortZoneKey ? { htfShortZoneKey: f.htfShortZoneKey } : {}),
     bbwpExpansionEnabled: Boolean(f?.bbwpExpansionEnabled),
@@ -1619,7 +1625,7 @@ function patchFingerprint(p: BacktestOptimizationPatch): string {
     p.partialTpPct.toFixed(2),
     p.partialTpPct > 0 ? p.partialClosePct.toFixed(0) : '0',
     p.positionMode,
-    f.htfEnabled ? `htf${f.htfTimeframe}` : 'nohtf',
+    f.htfEnabled ? `htf${f.htfTimeframe}:${f.htfMode ?? 'aligned'}` : 'nohtf',
     f.smaEnabled ? `sma${f.smaPeriod}` : 'nosma',
     f.adxEnabled ? `adx${f.adxPeriod}:${f.minAdx}` : 'noadx',
     f.adxRising ? 'adxup' : 'noadxup',
@@ -1631,7 +1637,11 @@ function patchFingerprint(p: BacktestOptimizationPatch): string {
 function formatPatchLabel(p: BacktestOptimizationPatch): string {
   const f = normalizeFilters(p.filters);
   const regimeParts: string[] = [];
-  if (f.htfEnabled) regimeParts.push(`MTF ${f.htfTimeframe}`);
+  if (f.htfEnabled) {
+    regimeParts.push(
+      f.htfMode === 'not_opposite' ? `MTF ${f.htfTimeframe} ≠Opp` : `MTF ${f.htfTimeframe}`
+    );
+  }
   if (f.smaEnabled) regimeParts.push(`SMA${f.smaPeriod}`);
   if (f.adxEnabled) regimeParts.push(`ADX≥${f.minAdx}${f.adxRising ? '↑' : ''}`);
   else if (f.adxRising) regimeParts.push('ADX↑');
@@ -1718,8 +1728,9 @@ export function runStrategyOptimizationGrid(
   ];
   if (baseIntervalSec < timeframeToSeconds('4h')) {
     filterRegimes.push(
-      { htfEnabled: true, htfTimeframe: '4h', smaEnabled: false, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, aoEnabled: false },
-      { htfEnabled: true, htfTimeframe: '4h', smaEnabled: true, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, adxRising: true, aoEnabled: false }
+      { htfEnabled: true, htfTimeframe: '4h', htfMode: 'not_opposite', smaEnabled: false, smaPeriod: 200, adxEnabled: false, adxPeriod: 14, minAdx: 18, aoEnabled: false },
+      { htfEnabled: true, htfTimeframe: '4h', htfMode: 'aligned', smaEnabled: false, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, aoEnabled: false },
+      { htfEnabled: true, htfTimeframe: '4h', htfMode: 'aligned', smaEnabled: true, smaPeriod: 200, adxEnabled: true, adxPeriod: 14, minAdx: 18, adxRising: true, aoEnabled: false }
     );
   }
 
@@ -1787,7 +1798,7 @@ export function runStrategyOptimizationGrid(
   const getFilteredSignals = (filters: BotConfluenceFilters) => {
     const f = normalizeFilters(filters);
     const fKey = [
-      f.htfEnabled ? f.htfTimeframe : '0',
+      f.htfEnabled ? `${f.htfTimeframe}:${f.htfMode ?? 'aligned'}` : '0',
       f.smaEnabled ? f.smaPeriod : 0,
       f.adxEnabled ? `${f.adxPeriod}:${f.minAdx}` : 0,
       f.adxRising ? 1 : 0,

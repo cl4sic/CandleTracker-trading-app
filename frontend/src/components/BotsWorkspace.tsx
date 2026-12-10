@@ -1560,21 +1560,46 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                         {isEs ? 'Filtro Top-Down (HTF)' : 'Top-Down HTF Bias'}
                       </span>
                     </label>
-                    <select
-                      data-testid="bot-filter-htf-tf"
-                      disabled={!draft.filters?.htfEnabled}
-                      value={draft.filters?.htfTimeframe ?? '4h'}
-                      onChange={(e) =>
-                        updateFilters({ htfTimeframe: e.target.value as Timeframe })
-                      }
-                      className="px-1.5 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[11px] text-[#E6EDF3] tabular-nums disabled:opacity-40"
-                    >
-                      {(['4h', '1D', '1W'] as const).map((tf) => (
-                        <option key={tf} value={tf}>
-                          {tf}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <select
+                        data-testid="bot-filter-htf-mode"
+                        disabled={!draft.filters?.htfEnabled}
+                        value={draft.filters?.htfMode ?? 'aligned'}
+                        onChange={(e) =>
+                          updateFilters({
+                            htfMode: e.target.value as 'aligned' | 'not_opposite',
+                          })
+                        }
+                        title={
+                          isEs
+                            ? 'Misma dirección: exige zona verde/roja. No contraria: bloquea solo la zona opuesta (permite gris).'
+                            : 'Aligned: requires green/red HTF zone. Not opposite: only blocks opposite zone (allows neutral/gray).'
+                        }
+                        className="px-1.5 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[10.5px] text-[#E6EDF3] disabled:opacity-40"
+                      >
+                        <option value="aligned">
+                          {isEs ? 'Alineado' : 'Aligned'}
                         </option>
-                      ))}
-                    </select>
+                        <option value="not_opposite">
+                          {isEs ? 'No contrario' : 'Not opposite'}
+                        </option>
+                      </select>
+                      <select
+                        data-testid="bot-filter-htf-tf"
+                        disabled={!draft.filters?.htfEnabled}
+                        value={draft.filters?.htfTimeframe ?? '4h'}
+                        onChange={(e) =>
+                          updateFilters({ htfTimeframe: e.target.value as Timeframe })
+                        }
+                        className="px-1.5 py-0.5 rounded bg-[#131722] border border-[#2A2E39] text-[11px] text-[#E6EDF3] tabular-nums disabled:opacity-40"
+                      >
+                        {(['4h', '1D', '1W'] as const).map((tf) => (
+                          <option key={tf} value={tf}>
+                            {tf}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   {/* SMA Trend Filter */}

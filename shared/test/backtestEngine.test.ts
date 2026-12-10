@@ -479,4 +479,82 @@ describe('Backtest Engine (zero-lookahead TP/SL, Reverse, Warmup & Webhooks)', (
     expect(res.metrics.slHits).toBe(1);
     expect(res.metrics.reverseHits).toBe(0);
   });
+
+  it('supports htfMode not_opposite: blocks opposite HTF zone while allowing neutral/gray and aligned zones', () => {
+    const alignedStart = Math.floor(1_700_000_000 / 14400) * 14400;
+    // Bucket 0 (bars 0..3): close 108 -> 4h GREEN (+1)
+    // Bucket 1 (bars 4..7): close 102 -> 4h GRAY (0)
+    // Bucket 2 (bars 8..11): close 92 -> 4h RED (-1)
+    // Bucket 3..4 (bars 12..19): close 100
+    const candles: Candle[] = Array.from({ length: 20 }, (_, i) => {
+      const bucket = Math.floor(i / 4);
+      const px = bucket === 0 ? 108 : bucket === 1 ? 102 : bucket === 2 ? 92 : 100;
+      return {
+        time: alignedStart + i * 3600,
+        open: px,
+        high: px + 0.5,
+        low: px - 0.5,
+        close: px,
+        volume: 500,
+      };
+    });
+
+    const script: UserScript = {
+      id: 'test-htf-not-opp',
+      name: 'HTF Not Opposite Test',
+      pane: 'separate',
+      inputs: [],
+      code: `export function compute(ctx) {
+        const n = ctx.length;
+        const signalLong = new Array(n).fill(false);
+        const signalShort = new Array(n).fill(false);
+        const zoneLong = new Array(n).fill(false);
+        const zoneShort = new Array(n).fill(false);
+        for (let i = 0; i < n; i++) {
+          if (ctx.close[i] >= 105) zoneLong[i] = true;
+          else if (ctx.close[i] <= 95) zoneShort[i] = true;
+        }
+        if (n > 15) {
+          // Bar 4: bucket 0 closed GREEN -> Short MUST be blocked!
+          signalShort[4] = true;
+          // Bar 8: bucket 1 closed GRAY -> Short MUST be allowed (4h is NOT green)!
+          signalShort[8] = true;
+          // Bar 12: bucket 2 closed RED -> Long MUST be blocked (4h IS red)!
+          signalLong[12] = true;
+        }
+        return { pane: 'separate', plots: [], signals: { signalLong, signalShort, zoneLong, zoneShort } };
+      }`,
+      enabled: true,
+      createdAt: 1,
+      updatedAt: 1,
+      deletedAt: null,
+    };
+
+    const strategy = createDefaultBotStrategy({
+      id: 'htf-not-opp-bot',
+      indicatorId: script.id,
+      timeframe: '1h',
+      longSignalKey: 'signalLong',
+      shortSignalKey: 'signalShort',
+      positionMode: 'pyramiding',
+      maxConcurrentPositions: 10,
+      takeProfitPct: 50,
+      stopLossPct: 50,
+      positionSizePct: 20,
+      leverage: 1,
+      commissionPct: 0,
+      slippagePct: 0,
+      filters: {
+        htfEnabled: true,
+        htfTimeframe: '4h',
+        htfMode: 'not_opposite',
+      },
+    });
+
+    const res = runStrategyBacktest(candles, strategy, [script]);
+    // Only bar 8 Short (executes at bar 9 open) should enter!
+    expect(res.trades).toHaveLength(1);
+    expect(res.trades[0]!.side).toBe('short');
+    expect(res.trades[0]!.entryTime).toBe(candles[9]!.time);
+  });
 });

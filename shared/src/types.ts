@@ -547,6 +547,8 @@ export interface BotPaperPosition {
   partialTaken?: boolean;
 }
 
+export type BotHtfFilterMode = 'aligned' | 'not_opposite';
+
 export interface BotConfluenceFilters {
   /** Only allow Long when close > SMA(smaPeriod) and Short when close < SMA(smaPeriod). */
   smaEnabled?: boolean;
@@ -562,6 +564,11 @@ export interface BotConfluenceFilters {
   /** Multi-Timeframe (Top-Down) filter: evaluate indicator on a higher timeframe (e.g. 4h / 1D) with zero look-ahead. */
   htfEnabled?: boolean;
   htfTimeframe?: Timeframe;
+  /**
+   * 'aligned' (default): Long requires HTF Green (+1) and Short requires HTF Red (-1).
+   * 'not_opposite': Long allowed when HTF is not Red (Green or Neutral), Short allowed when HTF is not Green (Red or Neutral).
+   */
+  htfMode?: BotHtfFilterMode;
   /** Optional HTF signal keys defining bullish/bearish active zones (defaults to zoneLong / zoneShort). */
   htfLongZoneKey?: string;
   htfShortZoneKey?: string;
