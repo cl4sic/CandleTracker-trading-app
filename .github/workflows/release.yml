@@ -169,6 +169,11 @@ jobs:
           name: CandleTracker ${{ inputs.tag_name || github.ref_name }}
           generate_release_notes: true
           body: |
+            ### Documentation / Documentación
+            - **User Manual (English)**: [`docs/USER_MANUAL.md`](https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.md)
+            - **Manual de Usuario (Español)**: [`docs/USER_MANUAL.es.md`](https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.es.md)
+            - Also available **100% offline inside the app** via **`?`** or **`Help → User Manual (EN / ES)`**.
+
             ### Desktop Installers (Windows, Linux & macOS)
             - **Windows (`x64`)**: `.exe` (NSIS installer & portable). If SmartScreen warns on an unsigned community build, verify the SHA-256 hash in `SHA256SUMS.txt` and click **More info → Run anyway**.
             - **Linux (`x64`)**: `.AppImage` and `.deb`.
