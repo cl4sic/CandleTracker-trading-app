@@ -1176,4 +1176,86 @@ test.describe('CandleTracker End-to-End Verification Suite', () => {
 
     monitor.assertZeroErrors();
   });
+
+  test('7. Manual offline (EN/ES), Paleta de comandos (Ctrl+K), atajos, estado de feed y filtro de indicadores', async ({
+    page,
+    isMobile,
+  }) => {
+    const monitor = attachErrorMonitor(page);
+
+    await page.goto('/');
+    await waitForChartDataLoaded(page, 'BTCUSDT', 1000, 1_000_000);
+
+    // 7a. Dynamic live price in document title
+    await expect(page).toHaveTitle(/BTCUSDT .* · CandleTracker/);
+
+    // 7b. Live Feed Status Badge visible on desktop
+    if (!isMobile) {
+      await expect(page.getByTestId('feed-status-badge')).toBeVisible();
+    }
+
+    // 7c. Offline User Manual modal (EN -> switch ES -> Shortcuts tab -> search)
+    await page.getByTestId('open-manual-btn').click();
+    await expect(page.getByTestId('user-manual-modal')).toBeVisible();
+    await expect(page.getByTestId('user-manual-modal')).toContainText('1. Getting Started');
+
+    await page.getByTestId('manual-chapter-bots-backtester').click();
+    await expect(page.getByTestId('user-manual-modal')).toContainText('H1/H2');
+
+    // Toggle language inside Manual to Spanish and confirm Spanish chapters render
+    await page.getByTestId('manual-lang-toggle').click();
+    await expect(page.getByTestId('user-manual-modal')).toContainText('Manual de Usuario');
+    await expect(page.getByTestId('user-manual-modal')).toContainText('Bots de Estrategias');
+
+    // Switch to Keyboard Shortcuts tab
+    await page.getByTestId('manual-tab-shortcuts').click();
+    await expect(page.getByTestId('user-manual-modal')).toContainText('Ctrl / ⌘');
+
+    // Switch back to EN & close modal
+    await page.getByTestId('manual-lang-toggle').click();
+    await page.getByTestId('user-manual-close').click();
+    await expect(page.getByTestId('user-manual-modal')).toBeHidden();
+
+    // 7d. Command Palette (Ctrl+K) & Keyboard Shortcuts on Desktop
+    if (!isMobile) {
+      await page.getByTestId('open-command-palette-btn').click();
+      await expect(page.getByTestId('command-palette-modal')).toBeVisible();
+      await page.getByTestId('command-palette-input').fill('logarithmic');
+      await page.getByTestId('command-item-toggle-log').click();
+      await expect(page.getByTestId('command-palette-modal')).toBeHidden();
+      await expect(page.getByTestId('scale-toggle-btn')).toHaveText('Log');
+
+      // Press 'L' shortcut to toggle back to Normal
+      await page.keyboard.press('l');
+      await expect(page.getByTestId('scale-toggle-btn')).toHaveText('Normal');
+
+      // Press 'M' shortcut to toggle OHLC Magnet
+      await page.keyboard.press('m');
+      await expect(page.getByTestId('tool-magnet')).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('m');
+      await expect(page.getByTestId('tool-magnet')).toHaveAttribute('aria-pressed', 'false');
+    }
+
+    // 7e. Indicator modal instant search filter
+    if (isMobile) {
+      await page.getByTestId('mobile-tab-indicators').click();
+    } else {
+      await page.getByTestId('open-indicators-btn').click();
+    }
+    await expect(page.getByTestId('indicators-modal')).toBeVisible();
+    await page.getByTestId('indicators-search-input').fill('Bollinger');
+    await expect(page.getByTestId('catalog-indicator-bb')).toBeVisible();
+    await expect(page.getByTestId('catalog-indicator-rsi')).toBeHidden();
+    await page.getByTestId('indicators-modal-close').click();
+
+    // Confirm zero horizontal overflow on mobile after all header additions
+    if (isMobile) {
+      const overflowPx = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+      );
+      expect(overflowPx).toBeLessThanOrEqual(0);
+    }
+
+    monitor.assertZeroErrors();
+  });
 });
