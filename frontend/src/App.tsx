@@ -35,15 +35,22 @@ import {
 } from '@candletracker/shared';
 import {
   Bell,
+  BookOpen,
   Bot,
   CandlestickChart,
   Code2,
+  Command,
   Download,
   Globe,
+  HelpCircle,
+  Keyboard,
   List,
+  Magnet,
+  Maximize2,
   PanelRightClose,
   PanelRightOpen,
   PencilRuler,
+  RefreshCw,
   Search,
   SlidersHorizontal,
   TrendingUp,
@@ -55,14 +62,25 @@ import { inferMedianBarIntervalSec } from './chart/drawings/drawingGeometry';
 import { AlertsModal } from './components/AlertsModal';
 import { BotsWorkspace } from './components/BotsWorkspace';
 import { CandleTrackerLogo } from './components/CandleTrackerLogo';
+import {
+  CommandPaletteModal,
+  type CommandPaletteAction,
+} from './components/CommandPaletteModal';
 import { DrawingContextBar } from './components/DrawingContextBar';
 import { DrawingToolbar } from './components/DrawingToolbar';
 import { IndicatorManagerModal } from './components/IndicatorManagerModal';
 import { SymbolSearchModal } from './components/SymbolSearchModal';
+import {
+  UserManualModal,
+  type ManualModalTab,
+} from './components/UserManualModal';
 import { UserScriptEditorModal } from './components/UserScriptEditorModal';
 import { WatchlistPanel, type WatchlistQuote } from './components/WatchlistPanel';
 import { I18nProvider, getTranslations } from './i18n/I18nContext';
-import { defaultMarketDataClient } from './market/marketDataClient';
+import {
+  defaultMarketDataClient,
+  type FeedConnectionStatus,
+} from './market/marketDataClient';
 import { QuantCancelledError, defaultQuantClient } from './quant/quantClient';
 import { defaultSyncClient } from './storage/syncClient';
 import {
@@ -70,6 +88,29 @@ import {
   type DrawingTransitionDiff,
 } from './utils/drawingHistory';
 import { playAlertChime } from './utils/alertSound';
+
+interface CandleTrackerDesktopBridge {
+  onMenuAction?: (callback: (action: string) => void) => (() => void) | void;
+  platform?: string;
+}
+
+declare global {
+  interface Window {
+    candleTrackerDesktop?: CandleTrackerDesktopBridge;
+  }
+}
+
+function formatTitlePrice(price: number): string {
+  if (!Number.isFinite(price)) return '';
+  if (Math.abs(price) >= 1000) {
+    return price.toLocaleString('en-US', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    });
+  }
+  if (Math.abs(price) >= 1) return price.toFixed(2);
+  return price.toFixed(4);
+}
 
 interface ToastMessage {
   id: string;
@@ -112,7 +153,13 @@ export function App(): React.ReactElement {
   const [candles, setCandles] = useState<Candle[]>([]);
   const [candlesLoading, setCandlesLoading] = useState(true);
   const [candlesError, setCandlesError] = useState<string | null>(null);
+  const [feedStatus, setFeedStatus] = useState<FeedConnectionStatus>('connecting');
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [streamReconnectSeq, setStreamReconnectSeq] = useState(0);
   const [quotes, setQuotes] = useState<Map<string, WatchlistQuote>>(() => new Map());
+  const quoteBasePriceRef = useRef<Map<string, number>>(new Map());
 
   // Indicator computation state
   const [indicatorResults, setIndicatorResults] = useState<
@@ -132,6 +179,9 @@ export function App(): React.ReactElement {
   >(null);
   const [scriptsModalOpen, setScriptsModalOpen] = useState(false);
   const [alertsModalOpen, setAlertsModalOpen] = useState(false);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
+  const [manualInitialTab, setManualInitialTab] = useState<ManualModalTab>('manual');
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [chartFullscreen, setChartFullscreen] = useState(false);
   const [activeWorkspace, setActiveWorkspace] = useState<'chart' | 'bots'>('chart');
   const [backtestOverlay, setBacktestOverlay] = useState<{
@@ -142,17 +192,6 @@ export function App(): React.ReactElement {
     highlightedTradeId: string | null;
     focusTime: number | null;
   } | null>(null);
-
-  useEffect(() => {
-    if (!chartFullscreen) return;
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') {
-        setChartFullscreen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [chartFullscreen]);
   const [mobileDrawer, setMobileDrawer] = useState<'watchlist' | 'drawings' | null>(
     null
   );
@@ -292,6 +331,24 @@ export function App(): React.ReactElement {
     return resolveAssetDescriptor(preferences.activeSymbol);
   }, [preferences.activeSymbol, watchlist, adHocAssets]);
 
+  // Browser online/offline detection with automatic reconnect recovery
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      setStreamReconnectSeq((n) => n + 1);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setFeedStatus('offline');
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   // Load initial quotes for watchlist items
   useEffect(() => {
     if (!hydrated || watchlist.length === 0) return;
@@ -317,10 +374,14 @@ export function App(): React.ReactElement {
             const prev =
               res.candles.length >= 2 ? res.candles[res.candles.length - 2]! : last;
             const base = prev.close || last.open;
+            const symKey = item.symbol.toUpperCase();
+            if (base > 0) {
+              quoteBasePriceRef.current.set(symKey, base);
+            }
             const changePct = base !== 0 ? ((last.close - base) / base) * 100 : 0;
             setQuotes((old) => {
               const next = new Map(old);
-              next.set(item.symbol.toUpperCase(), {
+              next.set(symKey, {
                 price: last.close,
                 changePct,
               });
@@ -349,6 +410,7 @@ export function App(): React.ReactElement {
 
     setCandlesLoading(true);
     setCandlesError(null);
+    setFeedStatus(isOnline ? 'connecting' : 'offline');
 
     const startStream = async () => {
       try {
@@ -369,11 +431,15 @@ export function App(): React.ReactElement {
             response.candles.length >= 2
               ? response.candles[response.candles.length - 2]!
               : last;
-          const base = prev.close || last.open;
+          const symKey = activeAsset.symbol.toUpperCase();
+          const base = quoteBasePriceRef.current.get(symKey) ?? (prev.close || last.open);
+          if (base > 0 && !quoteBasePriceRef.current.has(symKey)) {
+            quoteBasePriceRef.current.set(symKey, base);
+          }
           const changePct = base !== 0 ? ((last.close - base) / base) * 100 : 0;
           setQuotes((old) => {
             const next = new Map(old);
-            next.set(activeAsset.symbol.toUpperCase(), {
+            next.set(symKey, {
               price: last.close,
               changePct,
             });
@@ -390,20 +456,23 @@ export function App(): React.ReactElement {
 
             setQuotes((old) => {
               const next = new Map(old);
-              const existing = next.get(activeAsset.symbol.toUpperCase());
-              const ref = existing?.price ?? incomingCandle.open;
+              const symKey = activeAsset.symbol.toUpperCase();
+              const base =
+                quoteBasePriceRef.current.get(symKey) ??
+                (incomingCandle.open > 0 ? incomingCandle.open : 0);
               const pct =
-                ref !== 0
-                  ? ((incomingCandle.close - incomingCandle.open) /
-                      incomingCandle.open) *
-                    100
-                  : 0;
-              next.set(activeAsset.symbol.toUpperCase(), {
+                base > 0 ? ((incomingCandle.close - base) / base) * 100 : 0;
+              next.set(symKey, {
                 price: incomingCandle.close,
                 changePct: pct,
               });
               return next;
             });
+          },
+          {
+            onStatusChange: (status) => {
+              if (active) setFeedStatus(status);
+            },
           }
         );
       } catch (err) {
@@ -411,8 +480,13 @@ export function App(): React.ReactElement {
         if (!active) return;
         setCandles([]);
         setCandlesLoading(false);
+        setFeedStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'reconnecting');
         setCandlesError(
-          err instanceof Error ? err.message : 'Error cargando velas históricas'
+          err instanceof Error
+            ? err.message
+            : preferencesRef.current.language === 'es'
+              ? 'Error cargando velas históricas'
+              : 'Failed to load historical candles'
         );
       }
     };
@@ -424,7 +498,7 @@ export function App(): React.ReactElement {
       controller.abort();
       unsubscribeLive?.();
     };
-  }, [hydrated, activeAsset, preferences.timeframe]);
+  }, [hydrated, activeAsset, preferences.timeframe, streamReconnectSeq, isOnline]);
 
   // Indicator definitions dictionary (built-ins + enabled UserScripts)
   const allIndicatorDefinitions = useMemo<IndicatorDefinition[]>(() => {
@@ -768,7 +842,9 @@ export function App(): React.ReactElement {
         searchOpen ||
         indicatorsModalOpen ||
         scriptsModalOpen ||
-        alertsModalOpen
+        alertsModalOpen ||
+        manualModalOpen ||
+        commandPaletteOpen
       ) {
         return;
       }
@@ -796,6 +872,8 @@ export function App(): React.ReactElement {
     indicatorsModalOpen,
     scriptsModalOpen,
     alertsModalOpen,
+    manualModalOpen,
+    commandPaletteOpen,
   ]);
 
   const handleSelectSymbol = useCallback(
@@ -1139,6 +1217,560 @@ export function App(): React.ReactElement {
   const latestClosePrice =
     candles.length > 0 ? candles[candles.length - 1]!.close : null;
 
+  // Dynamic live price in browser tab / desktop window title
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (latestClosePrice !== null && Number.isFinite(latestClosePrice)) {
+      const formatted = formatTitlePrice(latestClosePrice);
+      document.title = `${activeAsset.symbol} ${formatted} (${preferences.timeframe}) · ${CANDLETRACKER_APP_NAME}`;
+    } else {
+      document.title = `${CANDLETRACKER_APP_NAME} — Market & Quant Terminal`;
+    }
+  }, [activeAsset.symbol, preferences.timeframe, latestClosePrice]);
+
+  const openManual = useCallback((tab: ManualModalTab = 'manual') => {
+    setManualInitialTab(tab);
+    setManualModalOpen(true);
+  }, []);
+
+  const handleManualReconnect = useCallback(() => {
+    setStreamReconnectSeq((n) => n + 1);
+    pushToast({
+      title: language === 'es' ? 'Reconectando feed' : 'Refreshing feed',
+      body:
+        language === 'es'
+          ? `Sincronizando ${activeAsset.symbol} (${preferences.timeframe})...`
+          : `Syncing ${activeAsset.symbol} (${preferences.timeframe})...`,
+      tone: 'info',
+    });
+  }, [activeAsset.symbol, preferences.timeframe, language, pushToast]);
+
+  // Electron Desktop native menu actions bridge
+  useEffect(() => {
+    const cleanup = window.candleTrackerDesktop?.onMenuAction?.((action) => {
+      switch (action) {
+        case 'open-manual':
+          openManual('manual');
+          break;
+        case 'open-shortcuts':
+          openManual('shortcuts');
+          break;
+        case 'open-command-palette':
+          setCommandPaletteOpen(true);
+          break;
+        case 'toggle-bots':
+          setActiveWorkspace((cur) => (cur === 'bots' ? 'chart' : 'bots'));
+          break;
+        case 'export-json':
+          void handleExportJson();
+          break;
+        case 'import-json':
+          importInputRef.current?.click();
+          break;
+      }
+    });
+    return () => {
+      if (typeof cleanup === 'function') cleanup();
+    };
+  }, [openManual, handleExportJson]);
+
+  // Global TradingView-style keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (ev: KeyboardEvent) => {
+      const mod = ev.metaKey || ev.ctrlKey;
+      const key = ev.key.toLowerCase();
+
+      // Ctrl/Cmd + K toggles Command Palette from anywhere
+      if (mod && !ev.altKey && key === 'k') {
+        ev.preventDefault();
+        setCommandPaletteOpen((open) => !open);
+        return;
+      }
+
+      // F1 opens User Manual
+      if (ev.key === 'F1') {
+        ev.preventDefault();
+        openManual('manual');
+        return;
+      }
+
+      const target = ev.target as HTMLElement | null;
+      const isEditingField = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+      );
+
+      // Esc unwinds modals -> drawers -> fullscreen -> active drawing tool -> selection
+      if (ev.key === 'Escape') {
+        if (commandPaletteOpen) {
+          setCommandPaletteOpen(false);
+          return;
+        }
+        if (manualModalOpen) {
+          setManualModalOpen(false);
+          return;
+        }
+        if (searchOpen) {
+          setSearchOpen(false);
+          return;
+        }
+        if (indicatorsModalOpen) {
+          setIndicatorsModalOpen(false);
+          setEditingIndicatorInstanceId(null);
+          return;
+        }
+        if (scriptsModalOpen) {
+          setScriptsModalOpen(false);
+          return;
+        }
+        if (alertsModalOpen) {
+          setAlertsModalOpen(false);
+          return;
+        }
+        if (mobileDrawer) {
+          setMobileDrawer(null);
+          return;
+        }
+        if (chartFullscreen) {
+          setChartFullscreen(false);
+          return;
+        }
+        if (activeTool !== null) {
+          setActiveTool(null);
+          return;
+        }
+        if (selectedDrawingId !== null) {
+          setSelectedDrawingId(null);
+        }
+        return;
+      }
+
+      if (isEditingField || mod || ev.altKey) return;
+
+      const anyOverlayOpen =
+        commandPaletteOpen ||
+        manualModalOpen ||
+        searchOpen ||
+        indicatorsModalOpen ||
+        scriptsModalOpen ||
+        alertsModalOpen;
+      if (anyOverlayOpen) return;
+
+      if (ev.key === '?') {
+        ev.preventDefault();
+        openManual('shortcuts');
+        return;
+      }
+
+      if (key === 'b') {
+        ev.preventDefault();
+        setActiveWorkspace((cur) => (cur === 'bots' ? 'chart' : 'bots'));
+        return;
+      }
+
+      if (activeWorkspace !== 'chart') return;
+
+      if (ev.key === '/') {
+        ev.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+
+      const tfIndex = Number(ev.key) - 1;
+      if (
+        ev.key.length === 1 &&
+        tfIndex >= 0 &&
+        tfIndex < SUPPORTED_TIMEFRAMES.length
+      ) {
+        const nextTf = SUPPORTED_TIMEFRAMES[tfIndex];
+        if (nextTf) {
+          ev.preventDefault();
+          updatePreferences((p) => ({ ...p, timeframe: nextTf }));
+        }
+        return;
+      }
+
+      if (key === 'l') {
+        ev.preventDefault();
+        updatePreferences((p) => ({
+          ...p,
+          priceScaleMode:
+            p.priceScaleMode === 'logarithmic' ? 'normal' : 'logarithmic',
+        }));
+      } else if (key === 'a') {
+        ev.preventDefault();
+        updatePreferences((p) => ({
+          ...p,
+          autoScaleEnabled: !Boolean(p.autoScaleEnabled),
+        }));
+      } else if (key === 'm') {
+        ev.preventDefault();
+        updatePreferences((p) => ({ ...p, magnetEnabled: !p.magnetEnabled }));
+      } else if (key === 'f') {
+        ev.preventDefault();
+        setChartFullscreen((prev) => !prev);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeWorkspace,
+    activeTool,
+    selectedDrawingId,
+    chartFullscreen,
+    commandPaletteOpen,
+    manualModalOpen,
+    searchOpen,
+    indicatorsModalOpen,
+    scriptsModalOpen,
+    alertsModalOpen,
+    mobileDrawer,
+    openManual,
+    updatePreferences,
+  ]);
+
+  const activeToolLabels = useMemo<Record<DrawingToolType, string>>(
+    () => ({
+      trendline: t.toolTrendline,
+      hline: t.toolHline,
+      vline: t.toolVline,
+      channel: t.toolChannel,
+      long_position: t.toolLongPosition,
+      short_position: t.toolShortPosition,
+      brush: t.toolBrush,
+      ruler: t.toolRuler,
+      text: t.toolText,
+    }),
+    [t]
+  );
+
+  const commandPaletteActions = useMemo<CommandPaletteAction[]>(() => {
+    const isEs = language === 'es';
+    const gSymbols = isEs ? 'Símbolos y Watchlist' : 'Symbols & Watchlist';
+    const gTimeframes = isEs ? 'Temporalidades' : 'Timeframes';
+    const gChart = isEs ? 'Gráfico y Escalas' : 'Chart & Scales';
+    const gTools = isEs ? 'Herramientas de Dibujo' : 'Drawing Tools';
+    const gIndicators = isEs ? 'Añadir Indicador' : 'Add Indicator';
+    const gWorkspace = isEs ? 'Espacios y Utilidades' : 'Workspace & Utilities';
+
+    const list: CommandPaletteAction[] = [
+      {
+        id: 'symbol-search',
+        label: isEs ? 'Buscar cualquier símbolo (Binance / Yahoo)...' : 'Search any symbol (Binance / Yahoo)...',
+        group: gSymbols,
+        shortcut: '/',
+        keywords: 'ticker search market crypto stocks',
+        icon: <Search className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          setActiveWorkspace('chart');
+          setSearchOpen(true);
+        },
+      },
+      ...watchlist.map((item) => ({
+        id: `wl-${item.symbol}`,
+        label: item.symbol,
+        subtitle: item.displayName,
+        group: gSymbols,
+        badge: item.provider === 'binance' ? 'CRYPTO' : item.category,
+        active: item.symbol.toUpperCase() === activeAsset.symbol.toUpperCase(),
+        keywords: `${item.symbol} ${item.displayName} ${item.upstreamSymbol}`,
+        icon: <TrendingUp className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          setActiveWorkspace('chart');
+          handleSelectSymbol(item);
+        },
+      })),
+      ...SUPPORTED_TIMEFRAMES.map((tf, idx) => ({
+        id: `tf-${tf}`,
+        label: `${isEs ? 'Temporalidad' : 'Timeframe'} ${tf}`,
+        group: gTimeframes,
+        shortcut: String(idx + 1),
+        active: preferences.timeframe === tf,
+        keywords: `timeframe tf ${tf}`,
+        onSelect: () => {
+          setActiveWorkspace('chart');
+          updatePreferences((p) => ({ ...p, timeframe: tf }));
+        },
+      })),
+      {
+        id: 'mode-candles',
+        label: t.candles,
+        group: gChart,
+        active: preferences.seriesMode === 'candles',
+        icon: <CandlestickChart className="w-3.5 h-3.5" />,
+        onSelect: () => updatePreferences((p) => ({ ...p, seriesMode: 'candles' })),
+      },
+      {
+        id: 'mode-heikin-ashi',
+        label: t.heikinAshi,
+        group: gChart,
+        active: preferences.seriesMode === 'heikin-ashi',
+        icon: <CandlestickChart className="w-3.5 h-3.5" />,
+        onSelect: () => updatePreferences((p) => ({ ...p, seriesMode: 'heikin-ashi' })),
+      },
+      {
+        id: 'mode-line',
+        label: t.line,
+        group: gChart,
+        active: preferences.seriesMode === 'line',
+        icon: <TrendingUp className="w-3.5 h-3.5" />,
+        onSelect: () => updatePreferences((p) => ({ ...p, seriesMode: 'line' })),
+      },
+      {
+        id: 'toggle-log',
+        label: t.toggleScaleTitle,
+        group: gChart,
+        shortcut: 'L',
+        active: preferences.priceScaleMode === 'logarithmic',
+        keywords: 'log logarithmic normal scale',
+        onSelect: () =>
+          updatePreferences((p) => ({
+            ...p,
+            priceScaleMode:
+              p.priceScaleMode === 'logarithmic' ? 'normal' : 'logarithmic',
+          })),
+      },
+      {
+        id: 'toggle-autoscale',
+        label: t.autoScaleTitle,
+        group: gChart,
+        shortcut: 'A',
+        active: Boolean(preferences.autoScaleEnabled),
+        keywords: 'auto scale fit vertical',
+        onSelect: () =>
+          updatePreferences((p) => ({
+            ...p,
+            autoScaleEnabled: !Boolean(p.autoScaleEnabled),
+          })),
+      },
+      {
+        id: 'toggle-fullscreen',
+        label: isEs ? 'Alternar Pantalla Completa del gráfico' : 'Toggle Fullscreen Chart',
+        group: gChart,
+        shortcut: 'F',
+        active: chartFullscreen,
+        icon: <Maximize2 className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          setActiveWorkspace('chart');
+          setChartFullscreen((v) => !v);
+        },
+      },
+      {
+        id: 'reconnect-feed',
+        label: isEs ? 'Refrescar velas y reconectar feed en vivo' : 'Refresh candles & reconnect live feed',
+        group: gChart,
+        keywords: 'reload refresh reconnect feed offline',
+        icon: <RefreshCw className="w-3.5 h-3.5" />,
+        onSelect: handleManualReconnect,
+      },
+      {
+        id: 'tool-magnet',
+        label: t.magnetTitle,
+        group: gTools,
+        shortcut: 'M',
+        active: preferences.magnetEnabled,
+        icon: <Magnet className="w-3.5 h-3.5" />,
+        onSelect: () =>
+          updatePreferences((p) => ({ ...p, magnetEnabled: !p.magnetEnabled })),
+      },
+      ...(
+        [
+          ['trendline', t.toolTrendline],
+          ['hline', t.toolHline],
+          ['vline', t.toolVline],
+          ['channel', t.toolChannel],
+          ['long_position', t.toolLongPosition],
+          ['short_position', t.toolShortPosition],
+          ['brush', t.toolBrush],
+          ['ruler', t.toolRuler],
+          ['text', t.toolText],
+        ] as const
+      ).map(([toolId, label]) => ({
+        id: `draw-${toolId}`,
+        label,
+        group: gTools,
+        active: activeTool === toolId,
+        keywords: `draw tool ${toolId} ${label}`,
+        icon: <PencilRuler className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          setActiveWorkspace('chart');
+          setActiveTool(toolId);
+          if (!preferences.drawingsVisible) {
+            updatePreferences((p) => ({ ...p, drawingsVisible: true }));
+          }
+        },
+      })),
+      {
+        id: 'ws-bots',
+        label:
+          activeWorkspace === 'bots'
+            ? isEs
+              ? 'Volver al Gráfico'
+              : 'Return to Chart'
+            : isEs
+              ? 'Abrir Bots y Backtester'
+              : 'Open Bots & Backtester',
+        group: gWorkspace,
+        shortcut: 'B',
+        active: activeWorkspace === 'bots',
+        icon: <Bot className="w-3.5 h-3.5" />,
+        onSelect: () =>
+          setActiveWorkspace((cur) => (cur === 'bots' ? 'chart' : 'bots')),
+      },
+      {
+        id: 'open-indicators',
+        label: t.indicatorsModalTitle,
+        group: gWorkspace,
+        icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          setEditingIndicatorInstanceId(null);
+          setIndicatorsModalOpen(true);
+        },
+      },
+      {
+        id: 'open-scripts',
+        label: t.scriptsModalTitle,
+        group: gWorkspace,
+        icon: <Code2 className="w-3.5 h-3.5" />,
+        onSelect: () => setScriptsModalOpen(true),
+      },
+      {
+        id: 'open-alerts',
+        label: t.alertsCenterTitle,
+        group: gWorkspace,
+        icon: <Bell className="w-3.5 h-3.5" />,
+        onSelect: () => setAlertsModalOpen(true),
+      },
+      {
+        id: 'open-manual',
+        label: isEs ? 'Abrir Manual de Usuario' : 'Open User Manual',
+        group: gWorkspace,
+        shortcut: 'F1',
+        keywords: 'help docs guide manual',
+        icon: <BookOpen className="w-3.5 h-3.5" />,
+        onSelect: () => openManual('manual'),
+      },
+      {
+        id: 'open-shortcuts',
+        label: isEs ? 'Ver Atajos de Teclado' : 'View Keyboard Shortcuts',
+        group: gWorkspace,
+        shortcut: '?',
+        keywords: 'keys hotkeys shortcuts',
+        icon: <Keyboard className="w-3.5 h-3.5" />,
+        onSelect: () => openManual('shortcuts'),
+      },
+      {
+        id: 'toggle-language',
+        label: t.switchLanguageTitle,
+        group: gWorkspace,
+        badge: language.toUpperCase(),
+        icon: <Globe className="w-3.5 h-3.5" />,
+        onSelect: () =>
+          updatePreferences((p) => ({
+            ...p,
+            language: p.language === 'es' ? 'en' : 'es',
+          })),
+      },
+      {
+        id: 'toggle-watchlist',
+        label: t.toggleWatchlist,
+        group: gWorkspace,
+        active: preferences.watchlistOpen,
+        icon: <List className="w-3.5 h-3.5" />,
+        onSelect: () =>
+          updatePreferences((p) => ({ ...p, watchlistOpen: !p.watchlistOpen })),
+      },
+      {
+        id: 'export-json',
+        label: t.exportJson,
+        group: gWorkspace,
+        icon: <Download className="w-3.5 h-3.5" />,
+        onSelect: () => void handleExportJson(),
+      },
+      {
+        id: 'import-json',
+        label: t.importJson,
+        group: gWorkspace,
+        icon: <Upload className="w-3.5 h-3.5" />,
+        onSelect: () => importInputRef.current?.click(),
+      },
+      ...allIndicatorDefinitions.map((def) => ({
+        id: `add-ind-${def.id}`,
+        label: def.name,
+        subtitle: def.description,
+        group: gIndicators,
+        badge: def.pane === 'overlay' ? t.overlayTag : t.subpaneTag,
+        keywords: `indicator ${def.id} ${def.name} ${def.shortName}`,
+        icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+        onSelect: () => {
+          setActiveWorkspace('chart');
+          handleAddIndicator(def);
+        },
+      })),
+    ];
+
+    return list;
+  }, [
+    language,
+    t,
+    watchlist,
+    activeAsset.symbol,
+    preferences.timeframe,
+    preferences.seriesMode,
+    preferences.priceScaleMode,
+    preferences.autoScaleEnabled,
+    preferences.magnetEnabled,
+    preferences.drawingsVisible,
+    preferences.watchlistOpen,
+    chartFullscreen,
+    activeTool,
+    activeWorkspace,
+    allIndicatorDefinitions,
+    handleSelectSymbol,
+    handleManualReconnect,
+    handleAddIndicator,
+    handleExportJson,
+    openManual,
+    updatePreferences,
+  ]);
+
+  const effectiveFeedStatus: FeedConnectionStatus = !isOnline
+    ? 'offline'
+    : feedStatus;
+
+  const feedStatusVisual =
+    effectiveFeedStatus === 'live'
+      ? {
+          dotClass: 'bg-[#26A69A]',
+          pillClass:
+            'bg-[#009688]/10 border-[#009688]/40 text-[#26A69A] hover:bg-[#009688]/20',
+          label: t.feedLive,
+        }
+      : effectiveFeedStatus === 'polling'
+        ? {
+            dotClass: 'bg-[#5B8DEF]',
+            pillClass:
+              'bg-[#2962FF]/10 border-[#2962FF]/40 text-[#8AB4F8] hover:bg-[#2962FF]/20',
+            label: t.feedPolling,
+          }
+        : effectiveFeedStatus === 'offline'
+          ? {
+              dotClass: 'bg-[#EF5350]',
+              pillClass:
+                'bg-[#F44336]/15 border-[#F44336]/50 text-[#EF5350] hover:bg-[#F44336]/25',
+              label: t.feedOffline,
+            }
+          : {
+              dotClass: 'bg-[#FF9800] animate-pulse',
+              pillClass:
+                'bg-[#FF9800]/10 border-[#FF9800]/40 text-[#FFB74D] hover:bg-[#FF9800]/20',
+              label: t.feedSyncing,
+            };
+
   return (
     <I18nProvider language={language}>
     <div className="h-[100dvh] w-full bg-[#0B0E14] text-[#E6EDF3] flex flex-col overflow-hidden">
@@ -1153,9 +1785,9 @@ export function App(): React.ReactElement {
       />
 
       {/* TOP HEADER BAR */}
-      <header className="h-12 shrink-0 bg-[#131722] border-b border-[#2A2E39] px-1.5 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+      <header className="h-12 shrink-0 bg-[#131722] border-b border-[#2A2E39] px-1.5 sm:px-3 flex items-center justify-between gap-1.5 sm:gap-2 min-w-0 select-none">
         {/* Left: Brand + Symbol Search + Timeframes */}
-        <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 overflow-x-auto">
+        <div className="flex items-center gap-1 sm:gap-2 min-w-0 flex-1 overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-1.5 shrink-0 pr-0.5 sm:pr-1">
             <CandleTrackerLogo size={24} />
             <span className="hidden sm:inline font-bold tracking-tight text-sm text-[#E6EDF3]">
@@ -1294,7 +1926,7 @@ export function App(): React.ReactElement {
             data-testid="autoscale-toggle-btn"
             aria-label={t.autoScaleTitle}
             aria-pressed={Boolean(preferences.autoScaleEnabled)}
-            title={t.autoScaleTitle}
+            title={`${t.autoScaleTitle} (A)`}
             onClick={() =>
               updatePreferences((p) => ({
                 ...p,
@@ -1309,10 +1941,23 @@ export function App(): React.ReactElement {
           >
             {t.autoBtn}
           </button>
+
+          {/* Live Feed Connection Status Pill */}
+          <button
+            type="button"
+            data-testid="feed-status-badge"
+            title={t.feedReconnectHint}
+            aria-label={`${feedStatusVisual.label} — ${t.feedReconnectHint}`}
+            onClick={handleManualReconnect}
+            className={`hidden md:inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-semibold tracking-wide border shrink-0 transition-colors cursor-pointer ${feedStatusVisual.pillClass}`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${feedStatusVisual.dotClass}`} />
+            <span className="hidden lg:inline">{feedStatusVisual.label}</span>
+          </button>
         </div>
 
-        {/* Right: Indicators, Scripts, Alerts, Language, JSON, Watchlist */}
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Right: Bots, Indicators, Scripts, Alerts, Commands, Help, Language, JSON, Watchlist */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             data-testid="workspace-tab-bots"
@@ -1375,6 +2020,31 @@ export function App(): React.ReactElement {
                 {unreadAlertsCount}
               </span>
             )}
+          </button>
+
+          {/* Command Palette Trigger (Ctrl+K) */}
+          <button
+            type="button"
+            data-testid="open-command-palette-btn"
+            aria-label={t.commandPaletteTitle}
+            title={t.commandPaletteTitle}
+            onClick={() => setCommandPaletteOpen(true)}
+            className="hidden xl:inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium bg-[#0B0E14] hover:bg-[#1E222D] border border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] shrink-0 transition-colors cursor-pointer"
+          >
+            <Command className="w-3 h-3 text-[#2962FF]" />
+            <span className="font-mono text-[10px]">Ctrl+K</span>
+          </button>
+
+          {/* User Manual & Shortcuts Button (?) */}
+          <button
+            type="button"
+            data-testid="open-manual-btn"
+            aria-label={t.userManualTitle}
+            title={t.userManualTitle}
+            onClick={() => openManual('manual')}
+            className="inline-flex items-center justify-center p-1 sm:p-1.5 rounded bg-[#1E222D] hover:bg-[#2A2E39] border border-[#2A2E39] text-[#8B949E] hover:text-[#E6EDF3] shrink-0 transition-colors cursor-pointer"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-[#5B8DEF]" />
           </button>
 
           {/* Language Switcher (EN / ES) */}
@@ -1521,6 +2191,7 @@ export function App(): React.ReactElement {
             candles={candles}
             loading={candlesLoading}
             error={candlesError}
+            onRetry={handleManualReconnect}
             seriesMode={preferences.seriesMode}
             priceScaleMode={preferences.priceScaleMode}
             autoScaleEnabled={Boolean(preferences.autoScaleEnabled)}
@@ -1592,53 +2263,61 @@ export function App(): React.ReactElement {
             </div>
           )}
 
-          {/* Active Backtest Trade Overlay Pill */}
-          {backtestOverlay &&
-            backtestOverlay.symbol.toUpperCase() === activeAsset.symbol.toUpperCase() &&
-            backtestOverlay.timeframe === preferences.timeframe && (
-              <div
-                data-testid="chart-backtest-overlay-pill"
-                className="absolute top-2 right-16 z-20 flex items-center gap-2 px-2.5 py-1 rounded bg-[#131722]/95 border border-[#26A69A]/70 text-[#E6EDF3] text-[11px] font-medium shadow"
-              >
-                <Bot className="w-3.5 h-3.5 text-[#26A69A]" />
-                <span>
-                  {backtestOverlay.strategyName} ({backtestOverlay.trades.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setActiveWorkspace('bots')}
-                  className="px-1.5 py-0.5 rounded bg-[#2962FF]/20 hover:bg-[#2962FF]/35 text-[#8AB4F8] text-[10px] font-semibold cursor-pointer"
-                >
-                  {t.botsWorkspace}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Clear backtest overlay"
-                  onClick={() => setBacktestOverlay(null)}
-                  className="p-0.5 rounded hover:bg-white/15 cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </div>
-            )}
+          {/* Top-Right Stacked Chart Status Pills (Backtest Overlay + Active Tool Hint) */}
+          {(activeTool ||
+            (backtestOverlay &&
+              backtestOverlay.symbol.toUpperCase() === activeAsset.symbol.toUpperCase() &&
+              backtestOverlay.timeframe === preferences.timeframe)) && (
+            <div className="absolute top-2 right-16 z-20 flex flex-col items-end gap-1.5 pointer-events-none">
+              {backtestOverlay &&
+                backtestOverlay.symbol.toUpperCase() === activeAsset.symbol.toUpperCase() &&
+                backtestOverlay.timeframe === preferences.timeframe && (
+                  <div
+                    data-testid="chart-backtest-overlay-pill"
+                    className="pointer-events-auto flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#131722]/95 backdrop-blur border border-[#26A69A]/70 text-[#E6EDF3] text-[11px] font-medium shadow-lg"
+                  >
+                    <Bot className="w-3.5 h-3.5 text-[#26A69A]" />
+                    <span>
+                      {backtestOverlay.strategyName} ({backtestOverlay.trades.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveWorkspace('bots')}
+                      className="px-1.5 py-0.5 rounded bg-[#2962FF]/20 hover:bg-[#2962FF]/35 text-[#8AB4F8] text-[10px] font-semibold cursor-pointer"
+                    >
+                      {t.botsWorkspace}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Clear backtest overlay"
+                      onClick={() => setBacktestOverlay(null)}
+                      className="p-0.5 rounded hover:bg-white/15 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
 
-          {/* Active Drawing Tool Hint Pill */}
-          {activeTool && (
-            <div
-              data-testid="active-drawing-hint"
-              className="absolute top-2 right-16 z-20 flex items-center gap-2 px-2.5 py-1 rounded bg-[#2962FF]/90 text-white text-[11px] font-medium shadow"
-            >
-              <span>
-                {t.toolHintPrefix} <strong className="uppercase">{activeTool}</strong>
-              </span>
-              <button
-                type="button"
-                aria-label={t.cancelTool}
-                onClick={() => setActiveTool(null)}
-                className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
+              {activeTool && (
+                <div
+                  data-testid="active-drawing-hint"
+                  className="pointer-events-auto flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#2962FF]/95 backdrop-blur text-white text-[11px] font-medium shadow-lg"
+                >
+                  <span>
+                    {t.toolHintPrefix}{' '}
+                    <strong>{activeToolLabels[activeTool] ?? activeTool}</strong>
+                    <span className="sr-only"> ({activeTool})</span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t.cancelTool}
+                    onClick={() => setActiveTool(null)}
+                    className="p-0.5 rounded hover:bg-white/20 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </main>
@@ -1666,7 +2345,7 @@ export function App(): React.ReactElement {
       <nav
         aria-label="CandleTracker Mobile Navigation"
         data-testid="mobile-bottom-bar"
-        className="lg:hidden h-13 shrink-0 bg-[#131722] border-t border-[#2A2E39] px-1 flex items-center justify-around"
+        className="lg:hidden min-h-13 shrink-0 bg-[#131722] border-t border-[#2A2E39] px-1 safe-pb flex items-center justify-around"
       >
         <button
           type="button"
@@ -1792,7 +2471,7 @@ export function App(): React.ReactElement {
                 <button
                   type="button"
                   data-testid="mobile-drawer-close"
-                  aria-label="Cerrar panel"
+                  aria-label={t.closePanelLabel}
                   onClick={() => setMobileDrawer(null)}
                   className="p-1 rounded hover:bg-[#1E222D] text-[#8B949E]"
                 >
@@ -1867,6 +2546,25 @@ export function App(): React.ReactElement {
       )}
 
       {/* MODALS */}
+      <CommandPaletteModal
+        open={commandPaletteOpen}
+        actions={commandPaletteActions}
+        onClose={() => setCommandPaletteOpen(false)}
+      />
+
+      <UserManualModal
+        open={manualModalOpen}
+        initialTab={manualInitialTab}
+        language={language}
+        onToggleLanguage={() =>
+          updatePreferences((p) => ({
+            ...p,
+            language: p.language === 'es' ? 'en' : 'es',
+          }))
+        }
+        onClose={() => setManualModalOpen(false)}
+      />
+
       <SymbolSearchModal
         open={searchOpen}
         watchlist={watchlist}

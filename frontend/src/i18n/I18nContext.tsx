@@ -22,6 +22,30 @@ export interface Translations {
   searchSymbolAria: (symbol: string) => string;
   languageLabel: string;
   switchLanguageTitle: string;
+  commandPaletteBtn: string;
+  commandPaletteTitle: string;
+  userManualTitle: string;
+  feedLive: string;
+  feedPolling: string;
+  feedSyncing: string;
+  feedOffline: string;
+  feedReconnectHint: string;
+  retryBtn: string;
+  closePanelLabel: string;
+  searchIndicatorsPlaceholder: string;
+  noIndicatorsMatch: (query: string) => string;
+
+  // Short Mobile Drawing Labels
+  toolPointerShort: string;
+  toolTrendlineShort: string;
+  toolHlineShort: string;
+  toolVlineShort: string;
+  toolChannelShort: string;
+  toolLongPositionShort: string;
+  toolShortPositionShort: string;
+  toolBrushShort: string;
+  toolRulerShort: string;
+  toolTextShort: string;
 
   // Chart & Panes
   fitView: string;
@@ -201,6 +225,28 @@ const EN: Translations = {
   searchSymbolAria: (symbol) => `Search symbol (current ${symbol})`,
   languageLabel: 'EN',
   switchLanguageTitle: 'Switch language (English / Español)',
+  commandPaletteBtn: 'Commands',
+  commandPaletteTitle: 'Open Command Palette (Ctrl+K)',
+  userManualTitle: 'User Manual & Keyboard Shortcuts (?)',
+  feedLive: 'LIVE',
+  feedPolling: 'POLL',
+  feedSyncing: 'SYNC',
+  feedOffline: 'OFFLINE',
+  feedReconnectHint: 'Click to refresh candles & reconnect feed',
+  retryBtn: 'Retry',
+  closePanelLabel: 'Close panel',
+  searchIndicatorsPlaceholder: 'Filter indicators or scripts...',
+  noIndicatorsMatch: (query) => `No indicators match "${query}".`,
+  toolPointerShort: 'Pointer',
+  toolTrendlineShort: 'Trend',
+  toolHlineShort: 'Horiz.',
+  toolVlineShort: 'Vert.',
+  toolChannelShort: 'Channel',
+  toolLongPositionShort: 'Long',
+  toolShortPositionShort: 'Short',
+  toolBrushShort: 'Brush',
+  toolRulerShort: 'Ruler',
+  toolTextShort: 'Text',
 
   fitView: 'Fit view',
   normalViewBtn: 'Normal',
@@ -374,6 +420,28 @@ const ES: Translations = {
   searchSymbolAria: (symbol) => `Buscar símbolo (actual ${symbol})`,
   languageLabel: 'ES',
   switchLanguageTitle: 'Cambiar idioma (English / Español)',
+  commandPaletteBtn: 'Comandos',
+  commandPaletteTitle: 'Abrir Paleta de Comandos (Ctrl+K)',
+  userManualTitle: 'Manual de Usuario y Atajos (?)',
+  feedLive: 'VIVO',
+  feedPolling: 'POLL',
+  feedSyncing: 'SYNC',
+  feedOffline: 'OFFLINE',
+  feedReconnectHint: 'Haz clic para refrescar velas y reconectar el feed',
+  retryBtn: 'Reintentar',
+  closePanelLabel: 'Cerrar panel',
+  searchIndicatorsPlaceholder: 'Filtrar indicadores o scripts...',
+  noIndicatorsMatch: (query) => `No hay indicadores que coincidan con "${query}".`,
+  toolPointerShort: 'Puntero',
+  toolTrendlineShort: 'Tendencia',
+  toolHlineShort: 'Horiz.',
+  toolVlineShort: 'Vert.',
+  toolChannelShort: 'Canal',
+  toolLongPositionShort: 'Long',
+  toolShortPositionShort: 'Short',
+  toolBrushShort: 'Pincel',
+  toolRulerShort: 'Regla',
+  toolTextShort: 'Texto',
 
   fitView: 'Ajustar vista',
   normalViewBtn: 'Normal',

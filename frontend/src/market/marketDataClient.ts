@@ -35,9 +35,17 @@ export type LiveCandleHandler = (
   meta: LiveCandleCallbackMeta
 ) => void;
 
+export type FeedConnectionStatus =
+  | 'connecting'
+  | 'live'
+  | 'polling'
+  | 'reconnecting'
+  | 'offline';
+
 export interface SubscribeLiveOptions {
   seedWeeklyCandles?: readonly Candle[];
   onError?: (error: Error) => void;
+  onStatusChange?: (status: FeedConnectionStatus) => void;
   pollIntervalMs?: number;
 }
 
@@ -253,6 +261,7 @@ export class MarketDataClient {
     };
 
     if (asset.provider === 'binance') {
+      options.onStatusChange?.('connecting');
       const binanceClient = new BinanceWsClient({
         symbol: asset.upstreamSymbol,
         timeframe,
@@ -265,6 +274,12 @@ export class MarketDataClient {
           if (!closed) {
             onCandle(candle, { ...meta, source: 'binance-ws' });
           }
+        },
+        onStatusChange: (status) => {
+          if (closed) return;
+          if (status === 'connected') options.onStatusChange?.('live');
+          else if (status === 'connecting') options.onStatusChange?.('connecting');
+          else if (status === 'reconnecting') options.onStatusChange?.('reconnecting');
         },
         onError: options.onError,
         onFallbackRequested: () => {
@@ -341,6 +356,7 @@ export class MarketDataClient {
 
     const startPollingFallback = () => {
       if (closed || pollTimer !== null) return;
+      options.onStatusChange?.('polling');
       const intervalMs = options.pollIntervalMs ?? this.yahooPollFallbackMs;
       void pollOnce();
       pollTimer = setInterval(() => {
@@ -350,6 +366,7 @@ export class MarketDataClient {
 
     const connectWs = () => {
       if (closed) return;
+      options.onStatusChange?.(attempts > 0 ? 'reconnecting' : 'connecting');
 
       try {
         const socket = this.wsFactory(`${this.wsBaseUrl}/ws/markets`);
@@ -362,6 +379,7 @@ export class MarketDataClient {
           opened = true;
           attempts = 0;
           stopPolling();
+          options.onStatusChange?.('live');
 
           const subMsg: MarketWsClientMessage = {
             type: 'subscribe',

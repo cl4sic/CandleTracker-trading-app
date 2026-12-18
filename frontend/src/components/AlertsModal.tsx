@@ -303,20 +303,21 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                     ))}
                   </select>
                 </div>
-              ) : (
-                <div className="space-y-1">
-                  <label className="text-[11px] text-[#8B949E]">
-                    {t.webhookLabel}
-                  </label>
-                  <input
-                    type="url"
-                    value={webhookUrl}
-                    placeholder="https://..."
-                    onChange={(e) => setWebhookUrl(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
-                  />
-                </div>
-              )}
+              ) : null}
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] text-[#8B949E]">
+                {t.webhookLabel}
+              </label>
+              <input
+                type="url"
+                data-testid="alert-webhook-input"
+                value={webhookUrl}
+                placeholder="https://discord.com/api/webhooks/... or https://api.telegram.org/..."
+                onChange={(e) => setWebhookUrl(e.target.value)}
+                className="w-full px-2.5 py-1.5 rounded bg-[#0B0E14] border border-[#2A2E39] text-xs text-[#E6EDF3] focus:outline-none focus:border-[#2962FF]"
+              />
             </div>
 
             <div className="flex justify-end">
@@ -359,8 +360,10 @@ export const AlertsModal: React.FC<AlertsModalProps> = ({
                         </span>
                       </div>
                       <div className="text-[11px] text-[#8B949E] mt-0.5 tabular-nums">
-                        {rule.condition}
+                        {conditionOptions.find((c) => c.value === rule.condition)?.label ??
+                          rule.condition}
                         {rule.targetPrice !== undefined ? ` (${rule.targetPrice})` : ''}
+                        {rule.webhookUrl ? ' · Webhook' : ''}
                       </div>
                     </div>
 

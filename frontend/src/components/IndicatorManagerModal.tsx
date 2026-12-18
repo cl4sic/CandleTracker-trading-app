@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   EyeOff,
   Plus,
   RotateCcw,
+  Search,
   Settings,
   SlidersHorizontal,
   Trash2,
@@ -156,10 +157,15 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
   onOpenScriptsEditor,
 }) => {
   const { t } = useI18n();
+  const [searchQuery, setSearchQuery] = useState('');
   const defById = useMemo(
     () => new Map(definitions.map((d) => [d.id, d])),
     [definitions]
   );
+
+  useEffect(() => {
+    if (!open) setSearchQuery('');
+  }, [open]);
 
   const editingInstance = editingInstanceId
     ? activeInstances.find((i) => i.instanceId === editingInstanceId) ?? null
@@ -170,8 +176,17 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
 
   if (!open) return null;
 
-  const builtInDefs = definitions.filter((d) => d.isBuiltIn);
-  const customDefs = definitions.filter((d) => !d.isBuiltIn);
+  const normalizedFilter = searchQuery.trim().toLowerCase();
+  const matchesFilter = (def: IndicatorDefinition) => {
+    if (!normalizedFilter) return true;
+    return (
+      def.name.toLowerCase().includes(normalizedFilter) ||
+      def.shortName.toLowerCase().includes(normalizedFilter) ||
+      (def.description ?? '').toLowerCase().includes(normalizedFilter)
+    );
+  };
+  const builtInDefs = definitions.filter((d) => d.isBuiltIn && matchesFilter(d));
+  const customDefs = definitions.filter((d) => !d.isBuiltIn && matchesFilter(d));
 
   const groupedInputs = new Map<string, IndicatorInputSchema[]>();
   if (editingDefinition) {
@@ -353,6 +368,34 @@ export const IndicatorManagerModal: React.FC<IndicatorManagerModalProps> = ({
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
+            {/* Quick Indicator Filter */}
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[#0B0E14] border border-[#2A2E39] focus-within:border-[#2962FF] transition-colors">
+              <Search className="w-3.5 h-3.5 text-[#8B949E] shrink-0" />
+              <input
+                type="text"
+                data-testid="indicators-search-input"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t.searchIndicatorsPlaceholder}
+                className="flex-1 bg-transparent text-xs text-[#E6EDF3] placeholder:text-[#8B949E] focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="text-[11px] text-[#8B949E] hover:text-[#E6EDF3] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {normalizedFilter && builtInDefs.length === 0 && customDefs.length === 0 && (
+              <div className="p-4 text-center text-xs text-[#8B949E] rounded-lg border border-dashed border-[#2A2E39]">
+                {t.noIndicatorsMatch(searchQuery)}
+              </div>
+            )}
+
             {/* Active Indicators Section */}
             {activeInstances.length > 0 && (
               <section className="space-y-2">

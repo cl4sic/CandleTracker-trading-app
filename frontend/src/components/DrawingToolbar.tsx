@@ -42,6 +42,7 @@ interface ToolItem {
   id: DrawingToolType | 'pointer';
   tool: DrawingToolType | null;
   label: string;
+  shortLabel: string;
   testId: string;
   icon: React.ComponentType<{ className?: string }>;
 }
@@ -65,16 +66,16 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
 }) => {
   const { t } = useI18n();
   const toolItems: readonly ToolItem[] = [
-    { id: 'pointer', tool: null, label: t.toolPointer, testId: 'tool-pointer', icon: MousePointer },
-    { id: 'trendline', tool: 'trendline', label: t.toolTrendline, testId: 'tool-trendline', icon: TrendingUp },
-    { id: 'hline', tool: 'hline', label: t.toolHline, testId: 'tool-hline', icon: Minus },
-    { id: 'vline', tool: 'vline', label: t.toolVline, testId: 'tool-vline', icon: SeparatorVertical },
-    { id: 'channel', tool: 'channel', label: t.toolChannel, testId: 'tool-channel', icon: Columns2 },
-    { id: 'long_position', tool: 'long_position', label: t.toolLongPosition, testId: 'tool-long-position', icon: ArrowUpFromLine },
-    { id: 'short_position', tool: 'short_position', label: t.toolShortPosition, testId: 'tool-short-position', icon: ArrowDownFromLine },
-    { id: 'brush', tool: 'brush', label: t.toolBrush, testId: 'tool-brush', icon: Brush },
-    { id: 'ruler', tool: 'ruler', label: t.toolRuler, testId: 'tool-ruler', icon: Ruler },
-    { id: 'text', tool: 'text', label: t.toolText, testId: 'tool-text', icon: Type },
+    { id: 'pointer', tool: null, label: t.toolPointer, shortLabel: t.toolPointerShort, testId: 'tool-pointer', icon: MousePointer },
+    { id: 'trendline', tool: 'trendline', label: t.toolTrendline, shortLabel: t.toolTrendlineShort, testId: 'tool-trendline', icon: TrendingUp },
+    { id: 'hline', tool: 'hline', label: t.toolHline, shortLabel: t.toolHlineShort, testId: 'tool-hline', icon: Minus },
+    { id: 'vline', tool: 'vline', label: t.toolVline, shortLabel: t.toolVlineShort, testId: 'tool-vline', icon: SeparatorVertical },
+    { id: 'channel', tool: 'channel', label: t.toolChannel, shortLabel: t.toolChannelShort, testId: 'tool-channel', icon: Columns2 },
+    { id: 'long_position', tool: 'long_position', label: t.toolLongPosition, shortLabel: t.toolLongPositionShort, testId: 'tool-long-position', icon: ArrowUpFromLine },
+    { id: 'short_position', tool: 'short_position', label: t.toolShortPosition, shortLabel: t.toolShortPositionShort, testId: 'tool-short-position', icon: ArrowDownFromLine },
+    { id: 'brush', tool: 'brush', label: t.toolBrush, shortLabel: t.toolBrushShort, testId: 'tool-brush', icon: Brush },
+    { id: 'ruler', tool: 'ruler', label: t.toolRuler, shortLabel: t.toolRulerShort, testId: 'tool-ruler', icon: Ruler },
+    { id: 'text', tool: 'text', label: t.toolText, shortLabel: t.toolTextShort, testId: 'tool-text', icon: Type },
   ];
 
   if (orientation === 'grid') {
@@ -99,7 +100,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
                 }`}
               >
                 <Icon className="w-4 h-4" />
-                <span className="truncate max-w-full text-[11px]">{item.label.split(' ')[0]}</span>
+                <span className="truncate max-w-full text-[11px]">{item.shortLabel}</span>
               </button>
             );
           })}
@@ -212,7 +213,7 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         data-testid="tool-magnet"
         aria-label={t.magnetLabel}
         aria-pressed={magnetEnabled}
-        title={t.magnetTitle}
+        title={`${t.magnetTitle} (M)`}
         onClick={onToggleMagnet}
         className={`w-8 h-8 rounded flex items-center justify-center transition-colors cursor-pointer ${
           magnetEnabled

@@ -8,6 +8,7 @@ import {
   Layers,
   Maximize2,
   Minimize2,
+  RefreshCw,
   Settings,
   X,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ export interface CandleTrackerChartProps {
   candles: readonly Candle[];
   loading?: boolean;
   error?: string | null;
+  onRetry?: () => void;
   seriesMode: ChartSeriesMode;
   priceScaleMode: PriceScaleModeType;
   autoScaleEnabled?: boolean;
@@ -87,6 +89,7 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
   candles,
   loading = false,
   error = null,
+  onRetry,
   seriesMode,
   priceScaleMode,
   autoScaleEnabled = false,
@@ -751,13 +754,26 @@ export const CandleTrackerChart: React.FC<CandleTrackerChartProps> = ({
       {error && candles.length === 0 && (
         <div
           data-testid="chart-error-overlay"
-          className="absolute inset-0 z-20 flex items-center justify-center bg-[#0B0E14]/80 p-4"
+          className="absolute inset-0 z-20 flex items-center justify-center bg-[#0B0E14]/85 backdrop-blur-[2px] p-4"
         >
-          <div className="max-w-sm rounded-lg bg-[#131722] border border-[#F44336]/50 p-4 text-center space-y-1.5">
+          <div className="max-w-sm w-full rounded-xl bg-[#131722] border border-[#F44336]/50 shadow-2xl p-5 text-center space-y-2.5">
             <div className="text-sm font-semibold text-[#EF5350]">
               {t.loadErrorSymbol(symbol)}
             </div>
-            <div className="text-xs text-[#8B949E]">{error}</div>
+            <div className="text-xs text-[#8B949E] leading-relaxed">{error}</div>
+            {onRetry && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  data-testid="chart-retry-btn"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#2962FF] hover:bg-[#1E53E5] text-white transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>{t.retryBtn}</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -20,7 +20,7 @@ import {
 
 export const AO_NORM_ADX_DEFINITION: IndicatorDefinition = {
   id: 'ao-norm-adx',
-  name: 'AO Normalizado 75% + ADX',
+  name: 'AO_Norm+ADX (Normalized 75% + ADX)',
   shortName: 'AO_Norm+ADX',
   description:
     'Awesome Oscillator normalized to +/-75 using previous lookback maximum (max_ao_raw[1]) with scaled visual ADX and real ADX data-window readout.',
@@ -30,23 +30,23 @@ export const AO_NORM_ADX_DEFINITION: IndicatorDefinition = {
   alertConditions: [
     {
       key: 'changeToGreen',
-      label: 'AO a Verde',
-      description: 'El Awesome Oscillator cambió a verde.',
+      label: 'AO Change to Green',
+      description: 'Awesome Oscillator momentum turned bullish (green).',
     },
     {
       key: 'changeToRed',
-      label: 'AO a Rojo',
-      description: 'El Awesome Oscillator cambió a rojo.',
+      label: 'AO Change to Red',
+      description: 'Awesome Oscillator momentum turned bearish (red).',
     },
     {
       key: 'ao_crossUp',
-      label: 'AO Cruzó Cero Arriba',
-      description: 'El AO ha cruzado el 0 hacia arriba.',
+      label: 'AO Cross Zero Up',
+      description: 'Awesome Oscillator crossed above the zero line.',
     },
     {
       key: 'ao_crossDown',
-      label: 'AO Cruzó Cero Abajo',
-      description: 'El AO ha cruzado el 0 hacia abajo.',
+      label: 'AO Cross Zero Down',
+      description: 'Awesome Oscillator crossed below the zero line.',
     },
   ],
   inputs: [
@@ -58,7 +58,7 @@ export const AO_NORM_ADX_DEFINITION: IndicatorDefinition = {
       min: 1,
       max: 200,
       step: 1,
-      group: 'Configuración ADX',
+      group: 'ADX Settings',
     },
     {
       key: 'dilen',
@@ -68,29 +68,29 @@ export const AO_NORM_ADX_DEFINITION: IndicatorDefinition = {
       min: 1,
       max: 200,
       step: 1,
-      group: 'Configuración ADX',
+      group: 'ADX Settings',
     },
     {
       key: 'adx_multi',
-      label: 'Multiplicador Visual ADX',
+      label: 'Visual ADX Multiplier',
       type: 'number',
       defaultValue: 2.0,
       min: 0.1,
       max: 20,
       step: 0.5,
-      group: 'Configuración ADX',
+      group: 'ADX Settings',
       tooltip:
-        'Aumenta el tamaño de la línea del ADX en el gráfico sin alterar su valor real en los datos.',
+        'Scales the ADX line visually inside the pane without changing its real ADX value in the legend.',
     },
     {
       key: 'lookback',
-      label: 'Velas de Normalización',
+      label: 'Normalization Lookback',
       type: 'number',
       defaultValue: 200,
       min: 1,
       max: 3000,
       step: 1,
-      group: 'Configuración AO Normalizado',
+      group: 'Normalized AO Settings',
     },
   ],
 };

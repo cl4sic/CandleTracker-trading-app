@@ -42,13 +42,26 @@ export const DrawingContextBar: React.FC<DrawingContextBarProps> = ({
     });
   };
 
+  const toolLabelMap: Record<DrawingObject['tool'], string> = {
+    trendline: t.toolTrendline,
+    hline: t.toolHline,
+    vline: t.toolVline,
+    channel: t.toolChannel,
+    long_position: t.toolLongPosition,
+    short_position: t.toolShortPosition,
+    brush: t.toolBrush,
+    ruler: t.toolRuler,
+    text: t.toolText,
+  };
+
   return (
     <div
       data-testid="drawing-context-bar"
       className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#1E222D]/95 backdrop-blur border border-[#2A2E39] shadow-2xl text-xs"
     >
-      <span className="text-[11px] font-medium text-[#8B949E] uppercase px-1">
-        {drawing.tool}
+      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#E6EDF3] px-1">
+        <span>{toolLabelMap[drawing.tool] ?? drawing.tool}</span>
+        <span className="sr-only">{drawing.tool}</span>
       </span>
 
       <div className="h-4 w-px bg-[#2A2E39]" />

@@ -22,9 +22,11 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
   onSelectSymbol,
   onToggleWatchlist,
 }) => {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
+  const isEs = lang === 'es';
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SymbolSearchResult[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -37,6 +39,7 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setSelectedIndex(0);
     requestAnimationFrame(() => inputRef.current?.focus());
 
     let cancelled = false;
@@ -46,13 +49,20 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
       .then((res) => {
         if (!cancelled) {
           setResults(res);
+          setSelectedIndex(0);
           setLoading(false);
         }
       })
       .catch((err) => {
         if (err instanceof Error && err.name === 'AbortError') return;
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Error buscando símbolos');
+          setError(
+            err instanceof Error
+              ? err.message
+              : isEs
+                ? 'Error buscando símbolos'
+                : 'Error searching symbols'
+          );
           setLoading(false);
         }
       });
@@ -71,11 +81,18 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
       .search(next, 25)
       .then((res) => {
         setResults(res);
+        setSelectedIndex(0);
         setLoading(false);
       })
       .catch((err) => {
         if (err instanceof Error && err.name === 'AbortError') return;
-        setError(err instanceof Error ? err.message : 'Error buscando símbolos');
+        setError(
+          err instanceof Error
+            ? err.message
+            : isEs
+              ? 'Error buscando símbolos'
+              : 'Error searching symbols'
+        );
         setLoading(false);
       });
   };
@@ -109,9 +126,22 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
             value={query}
             onChange={(e) => handleQueryChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') onClose();
-              if (e.key === 'Enter' && results[0]) {
-                onSelectSymbol(results[0]);
+              if (e.key === 'Escape') {
+                onClose();
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setSelectedIndex((idx) =>
+                  results.length === 0 ? 0 : (idx + 1) % results.length
+                );
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setSelectedIndex((idx) =>
+                  results.length === 0
+                    ? 0
+                    : (idx - 1 + results.length) % results.length
+                );
+              } else if (e.key === 'Enter' && results[selectedIndex]) {
+                onSelectSymbol(results[selectedIndex]!);
                 onClose();
               }
             }}
@@ -145,17 +175,21 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
             </div>
           )}
 
-          {results.map((item) => {
+          {results.map((item, idx) => {
             const inWatchlist = watchlistSymbols.has(item.symbol.toUpperCase());
+            const isHighlighted = idx === selectedIndex;
             return (
               <div
                 key={`${item.provider}:${item.upstreamSymbol}:${item.symbol}`}
                 data-testid={`symbol-result-${item.symbol}`}
+                onMouseEnter={() => setSelectedIndex(idx)}
                 onClick={() => {
                   onSelectSymbol(item);
                   onClose();
                 }}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-[#1E222D] transition-colors cursor-pointer"
+                className={`flex items-center justify-between gap-3 px-4 py-2.5 transition-colors cursor-pointer ${
+                  isHighlighted ? 'bg-[#2962FF]/15' : 'hover:bg-[#1E222D]'
+                }`}
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
@@ -179,8 +213,12 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
                   data-testid={`symbol-watchlist-toggle-${item.symbol}`}
                   aria-label={
                     inWatchlist
-                      ? `Quitar ${item.symbol} de watchlist`
-                      : `Añadir ${item.symbol} a watchlist`
+                      ? isEs
+                        ? `Quitar ${item.symbol} de watchlist`
+                        : `Remove ${item.symbol} from watchlist`
+                      : isEs
+                        ? `Añadir ${item.symbol} a watchlist`
+                        : `Add ${item.symbol} to watchlist`
                   }
                   onClick={(e) => {
                     e.stopPropagation();
@@ -207,6 +245,15 @@ export const SymbolSearchModal: React.FC<SymbolSearchModalProps> = ({
               </div>
             );
           })}
+        </div>
+
+        <div className="px-4 py-2 border-t border-[#2A2E39] bg-[#0B0E14]/60 flex items-center justify-between text-[10px] text-[#8B949E]">
+          <div className="flex items-center gap-3">
+            <span>↑↓ {isEs ? 'Navegar' : 'Navigate'}</span>
+            <span>↵ {isEs ? 'Abrir gráfico' : 'Open chart'}</span>
+            <span>Esc {isEs ? 'Cerrar' : 'Close'}</span>
+          </div>
+          <span>Binance · Yahoo Finance</span>
         </div>
       </div>
     </div>

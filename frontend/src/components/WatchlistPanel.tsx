@@ -40,10 +40,15 @@ export const WatchlistPanel: React.FC<WatchlistPanelProps> = ({
   const { t } = useI18n();
   return (
     <div className="flex flex-col h-full bg-[#131722]">
-      <div className="h-10 px-3 border-b border-[#2A2E39] flex items-center justify-between shrink-0">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[#8B949E]">
-          {t.watchlistTitle}
-        </span>
+      <div className="h-10 px-3 border-b border-[#2A2E39] flex items-center justify-between shrink-0 bg-[#131722]">
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#8B949E]">
+            {t.watchlistTitle}
+          </span>
+          <span className="px-1.5 py-0.2 rounded-full bg-[#0B0E14] border border-[#2A2E39] text-[10px] font-semibold text-[#8B949E] tabular-nums">
+            {items.length}
+          </span>
+        </div>
         <button
           type="button"
           data-testid="watchlist-add-btn"

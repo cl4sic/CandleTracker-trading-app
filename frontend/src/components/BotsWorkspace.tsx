@@ -865,6 +865,9 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
             <h2 className="text-xs font-bold uppercase tracking-wider text-[#E6EDF3] truncate">
               {isEs ? 'Bots y Estrategias' : 'Bots & Strategies'}
             </h2>
+            <span className="px-1.5 py-0.2 rounded-full bg-[#0B0E14] border border-[#2A2E39] text-[10px] font-semibold text-[#8B949E] tabular-nums shrink-0">
+              {bots.length}
+            </span>
           </div>
           <button
             type="button"
@@ -955,6 +958,12 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                       {bot.filters?.htfEnabled && (
                         <span className="px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[9.5px] font-semibold">
                           MTF {bot.filters.htfTimeframe ?? '4h'}
+                          {bot.filters.htfMode === 'not_opposite' ? ' ≠' : ''}
+                        </span>
+                      )}
+                      {(bot.maxConcurrentPositions ?? 1) > 1 && (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9.5px] font-semibold tabular-nums">
+                          ×{bot.maxConcurrentPositions}
                         </span>
                       )}
                       {bot.filters?.smaEnabled && (
@@ -1017,7 +1026,7 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
       </aside>
 
       {/* MAIN PANEL: STRATEGY BUILDER + BACKTEST SIMULATOR */}
-      <div className="flex-1 min-w-0 flex flex-col lg:overflow-y-auto p-3 sm:p-4 space-y-4">
+      <div className="flex-1 min-w-0 flex flex-col lg:overflow-y-auto p-3 sm:p-4 pb-8 space-y-4">
         {/* TOP HEADER / ACTION BAR */}
         <div className="rounded-xl border border-[#2A2E39] bg-[#131722] p-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1091,6 +1100,11 @@ export const BotsWorkspace: React.FC<BotsWorkspaceProps> = ({
                 type="button"
                 data-testid="run-optimize-btn"
                 disabled={optimizing || backtesting}
+                title={
+                  isEs
+                    ? 'Búsqueda combinatoria determinista en rejilla H1 (muestra) / H2 (fuera de muestra) en Web Worker'
+                    : 'Deterministic combinatorial grid search split into H1 (in-sample) / H2 (out-of-sample) in Web Worker'
+                }
                 onClick={() => void handleRunOptimization()}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/50 text-amber-300 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >

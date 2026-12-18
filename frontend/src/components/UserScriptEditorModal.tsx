@@ -157,7 +157,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
       const now = Date.now();
       const toSave: UserScript = {
         ...draft,
-        name: draft.name.trim() || 'Script sin nombre',
+        name: draft.name.trim() || (lang === 'es' ? 'Script sin nombre' : 'Untitled Script'),
         enabled: true,
         updatedAt: now,
         createdAt: draft.createdAt || now,
@@ -377,7 +377,7 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                       <input
                         type="text"
                         value={inp.label}
-                        placeholder="Etiqueta"
+                        placeholder={lang === 'es' ? 'Etiqueta' : 'Label'}
                         onChange={(e) =>
                           handleUpdateInputParam(idx, { label: e.target.value })
                         }
@@ -450,6 +450,21 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                 spellCheck={false}
                 value={draft.code}
                 onChange={(e) => setDraft((p) => ({ ...p, code: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Tab') {
+                    e.preventDefault();
+                    const el = e.currentTarget;
+                    const start = el.selectionStart;
+                    const end = el.selectionEnd;
+                    const nextCode =
+                      draft.code.slice(0, start) + '  ' + draft.code.slice(end);
+                    setDraft((p) => ({ ...p, code: nextCode }));
+                    requestAnimationFrame(() => {
+                      el.selectionStart = start + 2;
+                      el.selectionEnd = start + 2;
+                    });
+                  }
+                }}
                 className="flex-1 w-full p-3 rounded-lg bg-[#0B0E14] border border-[#2A2E39] text-xs font-mono text-[#E6EDF3] leading-relaxed focus:outline-none focus:border-[#2962FF] resize-none"
               />
             </div>
@@ -476,7 +491,9 @@ export const UserScriptEditorModal: React.FC<UserScriptEditorModalProps> = ({
                         <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
                         <span>
                           [{err.phase}]
-                          {err.line !== undefined ? ` Línea ${err.line}: ` : ' '}
+                          {err.line !== undefined
+                            ? ` ${lang === 'es' ? 'Línea' : 'Line'} ${err.line}: `
+                            : ' '}
                           {err.message}
                         </span>
                       </div>
