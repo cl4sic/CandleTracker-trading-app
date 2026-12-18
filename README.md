@@ -14,6 +14,9 @@
     <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest">
       <img src="https://img.shields.io/github/v/release/cl4sic/CandleTracker-trading-app?display_name=tag&color=2962FF&style=flat-square" alt="Latest Release" />
     </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-AGPL--3.0-26A69A?style=flat-square" alt="AGPL-3.0 License" />
+    </a>
     <img src="https://img.shields.io/badge/Desktop_Releases-Windows%20%7C%20Linux%20%7C%20macOS-26A69A?style=flat-square" alt="Desktop Releases" />
     <img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron" />
     <img src="https://img.shields.io/badge/Lightweight_Charts-v5-2962FF?style=flat-square" alt="Lightweight Charts v5" />
@@ -65,13 +68,16 @@ Pre-built self-contained desktop installers are compiled and published automatic
 
 Every release also attaches **`SHA256SUMS.txt`** so you can verify installer integrity before running (`sha256sum -c SHA256SUMS.txt` on Linux/macOS or `certutil -hashfile <installer.exe> SHA256` on Windows).
 
-### First-Run Security Warnings & Code Signing
+### First-Run Security Warnings & Code Signing Policy
 
-- **Windows SmartScreen ("Windows protected your PC")**: On unsigned community builds, Windows displays a blue SmartScreen warning because the executable is not signed with a Microsoft-trusted Certificate Authority (note: **self-signed certificates do not remove SmartScreen** on other PCs). After checking the file hash against `SHA256SUMS.txt`, click **More info → Run anyway**.
+> **Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).** See our full **[Code Signing Policy (`CODE_SIGNING_POLICY.md`)](CODE_SIGNING_POLICY.md)** and **[Security Policy (`SECURITY.md`)](SECURITY.md)**.
+
+- **Windows SmartScreen ("Windows protected your PC")**: On unsigned community builds (prior to signing secrets being enabled), Windows displays a blue SmartScreen prompt. Verify the file hash against `SHA256SUMS.txt` and click **More info → Run anyway**.
 - **macOS Gatekeeper**: On unsigned builds, if macOS blocks the first launch, run `xattr -cr /Applications/CandleTracker.app` (or right-click → **Open**).
-- **Enabling Zero-Warning Signed Releases in CI**: `.github/workflows/release.yml` automatically detects signing secrets and switches from unsigned builds to signed/notarized releases with zero code changes:
-  - **Windows (Azure Trusted Signing — instant SmartScreen trust)**: set `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_ENDPOINT`, `AZURE_CODE_SIGNING_ACCOUNT_NAME`, `AZURE_CERTIFICATE_PROFILE_NAME`, and `AZURE_PUBLISHER_NAME`.
-  - **Windows (PFX/P12 OV/EV or SignPath certificate)**: set `WIN_CSC_LINK` (base64 `.pfx`/`.p12`) and `WIN_CSC_KEY_PASSWORD`.
+- **Automated Signed Releases in CI**: `.github/workflows/release.yml` automatically detects signing secrets and publishes signed releases with zero code changes:
+  - **Windows (SignPath Foundation — Free for Open Source)**: set `SIGNPATH_API_TOKEN` and `SIGNPATH_ORGANIZATION_ID` (plus optional variables `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md#5-maintainer-setup-guide-enabling-signpath-in-github-actions).
+  - **Windows (Azure Trusted Signing)**: set `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_ENDPOINT`, `AZURE_CODE_SIGNING_ACCOUNT_NAME`, `AZURE_CERTIFICATE_PROFILE_NAME`, and `AZURE_PUBLISHER_NAME`.
+  - **Windows (PFX/P12 certificate)**: set `WIN_CSC_LINK` (base64 `.pfx`/`.p12`) and `WIN_CSC_KEY_PASSWORD`.
   - **macOS (Apple Developer ID + Notarization)**: set `CSC_LINK` (base64 `.p12`), `CSC_KEY_PASSWORD`, plus either `APPLE_API_KEY` / `APPLE_API_KEY_ID` / `APPLE_API_ISSUER` or `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID`.
 
 > [!IMPORTANT]
@@ -217,6 +223,9 @@ candletracker/
 
 - **[User Manual — English (`docs/USER_MANUAL.md`)](docs/USER_MANUAL.md)**
 - **[Manual de Usuario — Español (`docs/USER_MANUAL.es.md`)](docs/USER_MANUAL.es.md)**
+- **[Code Signing & Privacy Policy (`CODE_SIGNING_POLICY.md`)](CODE_SIGNING_POLICY.md)**
+- **[Security Policy (`SECURITY.md`)](SECURITY.md)**
+- **[License — GNU AGPL v3.0 (`LICENSE`)](LICENSE)**
 - [Technical Specification (`docs/SPEC.md`)](docs/SPEC.md)
 - [Base Pine Script Sources (`docs/pinescript_sources/`)](docs/pinescript_sources/README.md)
 - [Documentación en Español (`README.es.md`)](README.es.md)

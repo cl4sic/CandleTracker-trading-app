@@ -14,6 +14,9 @@
     <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest">
       <img src="https://img.shields.io/github/v/release/cl4sic/CandleTracker-trading-app?display_name=tag&color=2962FF&style=flat-square" alt="Latest Release" />
     </a>
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-AGPL--3.0-26A69A?style=flat-square" alt="Licencia AGPL-3.0" />
+    </a>
     <img src="https://img.shields.io/badge/Releases_Desktop-Windows%20%7C%20Linux%20%7C%20macOS-26A69A?style=flat-square" alt="Releases Desktop" />
     <img src="https://img.shields.io/badge/Electron-45-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron" />
     <img src="https://img.shields.io/badge/Lightweight_Charts-v5-2962FF?style=flat-square" alt="Lightweight Charts v5" />
@@ -65,13 +68,16 @@ Los instaladores autocontenidos para escritorio se compilan y publican automáti
 
 Cada release adjunta también **`SHA256SUMS.txt`** para verificar la integridad del instalador antes de ejecutarlo (`sha256sum -c SHA256SUMS.txt` en Linux/macOS o `certutil -hashfile <instalador.exe> SHA256` en Windows).
 
-### Avisos de Seguridad y Firma de Código
+### Avisos de Seguridad y Política de Firma de Código
 
-- **Windows SmartScreen ("Windows protegió su PC")**: En compilaciones comunitarias sin firmar, Windows muestra la pantalla azul de SmartScreen porque el ejecutable no está firmado por una Autoridad Certificadora de confianza de Microsoft (nota: **un certificado autofirmado no elimina el aviso de SmartScreen** en otros equipos). Tras comprobar el hash en `SHA256SUMS.txt`, pulsa **Más información → Ejecutar de todas formas**.
+> **Firma de código gratuita proporcionada por [SignPath.io](https://signpath.io/), certificado emitido por [SignPath Foundation](https://signpath.org/).** Consulta la **[Política de Firma de Código y Privacidad (`CODE_SIGNING_POLICY.md`)](CODE_SIGNING_POLICY.md)** y **[Seguridad (`SECURITY.md`)](SECURITY.md)**.
+
+- **Windows SmartScreen ("Windows protegió su PC")**: En compilaciones comunitarias sin firmar (antes de activar los secretos de firma), Windows muestra la pantalla azul de SmartScreen. Verifica el hash en `SHA256SUMS.txt` y pulsa **Más información → Ejecutar de todas formas**.
 - **macOS Gatekeeper**: En compilaciones sin firmar, si macOS bloquea el primer arranque, ejecuta `xattr -cr /Applications/CandleTracker.app` (o clic derecho → **Abrir**).
-- **Activar Releases Firmadas sin Avisos en CI**: `.github/workflows/release.yml` detecta automáticamente los secretos de firma y cambia de compilación sin firmar a instaladores firmados/notarizados sin tocar código:
-  - **Windows (Azure Trusted Signing — confianza inmediata en SmartScreen)**: configura `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_ENDPOINT`, `AZURE_CODE_SIGNING_ACCOUNT_NAME`, `AZURE_CERTIFICATE_PROFILE_NAME` y `AZURE_PUBLISHER_NAME`.
-  - **Windows (certificado PFX/P12 OV/EV o SignPath)**: configura `WIN_CSC_LINK` (`.pfx`/`.p12` en base64) y `WIN_CSC_KEY_PASSWORD`.
+- **Releases Firmadas Automáticas en CI**: `.github/workflows/release.yml` detecta automáticamente los secretos de firma y publica instaladores firmados sin tocar código:
+  - **Windows (SignPath Foundation — Gratis para Open Source)**: configura `SIGNPATH_API_TOKEN` y `SIGNPATH_ORGANIZATION_ID` (y opcionalmente las variables `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`, `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG`). Ver [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md#5-maintainer-setup-guide-enabling-signpath-in-github-actions).
+  - **Windows (Azure Trusted Signing)**: configura `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_ENDPOINT`, `AZURE_CODE_SIGNING_ACCOUNT_NAME`, `AZURE_CERTIFICATE_PROFILE_NAME` y `AZURE_PUBLISHER_NAME`.
+  - **Windows (certificado PFX/P12)**: configura `WIN_CSC_LINK` (`.pfx`/`.p12` en base64) y `WIN_CSC_KEY_PASSWORD`.
   - **macOS (Apple Developer ID + Notarización)**: configura `CSC_LINK` (`.p12` en base64), `CSC_KEY_PASSWORD`, y además `APPLE_API_KEY` / `APPLE_API_KEY_ID` / `APPLE_API_ISSUER` (o `APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID`).
 
 > [!IMPORTANT]
@@ -217,6 +223,9 @@ candletracker/
 
 - **[Manual de Usuario — Español (`docs/USER_MANUAL.es.md`)](docs/USER_MANUAL.es.md)**
 - **[User Manual — English (`docs/USER_MANUAL.md`)](docs/USER_MANUAL.md)**
+- **[Política de Firma de Código y Privacidad (`CODE_SIGNING_POLICY.md`)](CODE_SIGNING_POLICY.md)**
+- **[Política de Seguridad (`SECURITY.md`)](SECURITY.md)**
+- **[Licencia GNU AGPL v3.0 (`LICENSE`)](LICENSE)**
 - [Especificación Técnica (`docs/SPEC.md`)](docs/SPEC.md)
 - [Fuentes Pine Script Base (`docs/pinescript_sources/`)](docs/pinescript_sources/README.md)
 - [English Documentation (`README.md`)](README.md)
