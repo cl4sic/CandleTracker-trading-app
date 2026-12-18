@@ -10,7 +10,7 @@ export function registerHealthRoutes(
     const body: HealthResponse = {
       status: 'ok',
       service: 'candletracker-backend',
-      version: '2.1.0',
+      version: '2.1.1',
       timestamp: Date.now(),
       uptimeSeconds: Math.round(process.uptime() * 100) / 100,
       storage: {

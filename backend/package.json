@@ -1,6 +1,7 @@
 {
   "name": "@candletracker/backend",
-  "version": "2.1.0",
+  "version": "2.1.1",
+  "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
   "description": "CandleTracker Market & Quant Terminal Backend",
