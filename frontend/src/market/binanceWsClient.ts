@@ -188,13 +188,26 @@ export class BinanceWsClient {
       this.abortController = null;
     }
 
-    if (this.ws) {
-      try {
-        this.ws.close(1000, 'Client closed');
-      } catch {
-        // Ignore close errors
+    const activeWs = this.ws;
+    this.ws = null;
+    if (activeWs) {
+      if (activeWs.readyState === 0) {
+        // Closing a CONNECTING socket synchronously triggers a noisy browser warning.
+        // Defer the clean close frame until handshake completion if it opens.
+        activeWs.addEventListener('open', () => {
+          try {
+            activeWs.close(1000, 'Client closed');
+          } catch {
+            // Ignore close errors
+          }
+        });
+      } else if (activeWs.readyState === 1) {
+        try {
+          activeWs.close(1000, 'Client closed');
+        } catch {
+          // Ignore close errors
+        }
       }
-      this.ws = null;
     }
   }
 

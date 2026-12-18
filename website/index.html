@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -32,40 +32,35 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <div class="ambient-bg" aria-hidden="true">
-      <div class="ambient-grid"></div>
-      <div class="ambient-glow glow-blue"></div>
-      <div class="ambient-glow glow-teal"></div>
-    </div>
+    <!-- Top Architectural Header -->
+    <header class="site-header" id="top">
+      <div class="frame header-inner">
+        <div class="header-left">
+          <a href="#top" class="brand-cell" aria-label="CandleTracker Home">
+            <img src="./assets/favicon.svg" alt="" width="22" height="22" class="brand-mark" />
+            <span class="brand-wordmark">Candle<span class="accent-ink">Tracker</span></span>
+          </a>
+          <span class="header-ver hud-label" id="nav-version-badge">v2.1.1</span>
+        </div>
 
-    <!-- Navigation -->
-    <header class="navbar" id="top">
-      <div class="container nav-inner">
-        <a href="#top" class="brand" aria-label="CandleTracker Home">
-          <img src="./assets/favicon.svg" alt="" width="30" height="30" class="brand-logo" />
-          <span class="brand-name">CandleTracker</span>
-          <span class="version-pill" id="nav-version-badge">v2.1.1</span>
-        </a>
-
-        <nav class="nav-links" aria-label="Primary Navigation">
-          <a href="#showcase" data-i18n="nav.showcase">Showcase</a>
-          <a href="#features" data-i18n="nav.features">Features</a>
-          <a href="#download" data-i18n="nav.download">Download</a>
-          <a href="#security" data-i18n="nav.security">Security</a>
-          <a href="#pwa" data-i18n="nav.pwa">Web &amp; Mobile</a>
-          <a href="#faq" data-i18n="nav.faq">FAQ</a>
+        <nav class="header-nav" aria-label="Primary Navigation">
+          <a href="#highlights" class="nav-item hud-label"><span data-i18n="nav.highlights">Highlights</span></a>
+          <a href="#screenshots" class="nav-item hud-label"><span data-i18n="nav.screenshots">Screenshots</span></a>
+          <a href="#download" class="nav-item hud-label"><span data-i18n="nav.download">Download</span></a>
+          <a href="#trust" class="nav-item hud-label"><span data-i18n="nav.trust">Trust &amp; PWA</span></a>
+          <a href="#faq" class="nav-item hud-label"><span data-i18n="nav.faq">FAQ</span></a>
         </nav>
 
-        <div class="nav-actions">
+        <div class="header-right">
           <button
             type="button"
-            class="lang-toggle"
+            class="header-util lang-toggle hud-label"
             id="lang-toggle"
             aria-label="Switch language"
             title="Switch English / Español"
@@ -79,19 +74,18 @@
             href="https://github.com/cl4sic/CandleTracker-trading-app"
             target="_blank"
             rel="noopener noreferrer"
-            class="btn btn-ghost btn-sm nav-gh"
+            class="header-icon-cell"
+            aria-label="CandleTracker on GitHub"
+            title="GitHub Repository"
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
               <path
                 d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55 0-.27-.01-1.18-.02-2.14-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.8-.01 3.18 0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
               />
             </svg>
-            <span>GitHub</span>
           </a>
 
-          <a href="#download" class="btn btn-primary btn-sm nav-dl" data-i18n="nav.getApp">
-            Download
-          </a>
+          <a href="#download" class="header-cta hud-label" data-i18n="nav.getApp">Download</a>
 
           <button
             type="button"
@@ -101,66 +95,75 @@
             aria-expanded="false"
             aria-controls="mobile-nav"
           >
-            <span></span>
-            <span></span>
-            <span></span>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
+            </svg>
           </button>
         </div>
       </div>
 
-      <!-- Mobile drawer -->
-      <div class="mobile-nav" id="mobile-nav" hidden>
-        <a href="#showcase" data-i18n="nav.showcase">Showcase</a>
-        <a href="#features" data-i18n="nav.features">Features</a>
-        <a href="#download" data-i18n="nav.download">Download</a>
-        <a href="#security" data-i18n="nav.security">Security</a>
-        <a href="#pwa" data-i18n="nav.pwa">Web &amp; Mobile</a>
-        <a href="#faq" data-i18n="nav.faq">FAQ</a>
-        <a
-          href="https://github.com/cl4sic/CandleTracker-trading-app"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="mobile-nav-gh"
-          >GitHub Repository ↗</a
-        >
-      </div>
+      <!-- Mobile Drawer -->
+      <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile Navigation" hidden>
+        <div class="frame mobile-nav-inner">
+          <a href="#highlights" class="hud-label" data-i18n="nav.highlights">Highlights</a>
+          <a href="#screenshots" class="hud-label" data-i18n="nav.screenshots">Screenshots</a>
+          <a href="#download" class="hud-label" data-i18n="nav.download">Download</a>
+          <a href="#trust" class="hud-label" data-i18n="nav.trust">Trust &amp; PWA</a>
+          <a href="#faq" class="hud-label" data-i18n="nav.faq">FAQ</a>
+          <a
+            href="https://github.com/cl4sic/CandleTracker-trading-app"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="hud-label mobile-nav-accent"
+            >GitHub Repository ↗</a
+          >
+        </div>
+      </nav>
     </header>
 
-    <main>
-      <!-- Hero Section -->
-      <section class="hero">
-        <div class="container hero-inner">
-          <div class="hero-copy">
-            <div class="eyebrow-row">
-              <span class="badge badge-teal">
-                <span class="pulse-dot"></span>
-                <span data-i18n="hero.badgeOpen">100% Open Source · GNU AGPLv3</span>
-              </span>
-              <span class="badge badge-neutral" data-i18n="hero.badgeLocal">
-                Local-First · Zero Telemetry
-              </span>
+    <main id="main">
+      <!-- 01 / CANDLETRACKER (Hero + Primary Workspace Capture + Metrics) -->
+      <section class="band" id="overview">
+        <div class="frame">
+          <span class="tick tick-tl" aria-hidden="true"></span>
+          <span class="tick tick-tr" aria-hidden="true"></span>
+
+          <div class="section-bar">
+            <p class="hud-label bar-index">
+              <span class="text-faint">01</span>
+              <span class="bar-slash" aria-hidden="true">/</span>
+              <span>CandleTracker</span>
+            </p>
+            <p class="hud-label bar-meta" data-i18n="bars.s1">Market &amp; quant terminal · GNU AGPLv3</p>
+          </div>
+
+          <div class="hero-stage">
+            <div class="hero-emblem">
+              <img src="./assets/favicon.svg" alt="CandleTracker icon" width="76" height="76" class="hero-icon" />
+              <div class="hero-lockup">
+                <span class="hud-label tag-accent">AGPLV3</span>
+                <span class="hero-lockup-name">Candle<span class="accent-ink">Tracker</span></span>
+              </div>
             </div>
 
-            <h1 class="hero-title" data-i18n-html="hero.title">
-              Pro-grade charting &amp; <span class="gradient-text">quant backtesting</span> on your own machine.
+            <h1 class="display-h1" data-i18n-html="hero.title">
+              Pro-grade charting &amp; <span class="accent-ink">quant backtesting</span>, built local-first.
             </h1>
 
-            <p class="hero-subtitle" data-i18n="hero.subtitle">
+            <p class="hero-lead" data-i18n="hero.subtitle">
               Real-time Binance &amp; Yahoo Finance feeds with zero API keys, unlimited persistent drawings,
-              in-app TypeScript indicator studio, and zero-lookahead strategy bots — packaged as a fast
-              Electron desktop app for Windows, Linux &amp; macOS.
+              an in-app TypeScript indicator studio, and zero-lookahead strategy bots — packaged as a
+              self-contained desktop app for Windows, Linux, and macOS.
             </p>
 
-            <div class="hero-cta">
-              <a
-                href="#download"
-                class="btn btn-primary btn-lg"
-                id="hero-primary-download"
-              >
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
+            <div class="hero-actions">
+              <a href="#download" class="btn btn-accent btn-lg" id="hero-primary-download">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 17V3" />
+                  <path d="m6 11 6 6 6-6" />
+                  <path d="M19 21H5" />
                 </svg>
                 <span id="hero-primary-download-label" data-i18n="hero.downloadCta">Download for Desktop</span>
               </a>
@@ -169,480 +172,754 @@
                 href="https://github.com/cl4sic/CandleTracker-trading-app"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="btn btn-secondary btn-lg"
+                class="btn btn-outline btn-lg"
               >
                 <span data-i18n="hero.viewSource">View Source on GitHub</span>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M7 7h10v10" />
+                  <path d="M7 17 17 7" />
+                </svg>
               </a>
             </div>
 
-            <div class="hero-meta">
-              <span id="hero-release-meta" data-i18n="hero.metaDefault">
-                Windows (.exe) · Linux (.AppImage / .deb) · macOS (.dmg / .zip)
-              </span>
-              <span class="meta-dot">•</span>
-              <a href="#download" class="meta-link" data-i18n="hero.allPlatforms">All platforms &amp; SHA-256</a>
-            </div>
-          </div>
-
-          <!-- Hero Terminal Preview -->
-          <div class="hero-preview reveal">
-            <div class="window-frame">
-              <div class="window-bar">
-                <div class="window-dots" aria-hidden="true">
-                  <span class="dot red"></span>
-                  <span class="dot amber"></span>
-                  <span class="dot green"></span>
-                </div>
-                <div class="window-title">CandleTracker — SP500 · 1W · LOG · Multi-Pane Quant Workspace</div>
-                <button
-                  type="button"
-                  class="window-zoom-btn"
-                  data-lightbox-src="./assets/screenshots/chart-workspace.png"
-                  data-lightbox-caption-key="shots.chart.caption"
-                  aria-label="Inspect full-resolution screenshot"
-                >
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="15 3 21 3 21 9" />
-                    <polyline points="9 21 3 21 3 15" />
-                    <line x1="21" y1="3" x2="14" y2="10" />
-                    <line x1="3" y1="21" x2="10" y2="14" />
-                  </svg>
-                  <span data-i18n="ui.zoom">Zoom</span>
-                </button>
-              </div>
-              <button
-                type="button"
-                class="window-img-trigger"
-                data-lightbox-src="./assets/screenshots/chart-workspace.png"
-                data-lightbox-caption-key="shots.chart.caption"
-                aria-label="Open full-screen chart workspace preview"
-              >
-                <img
-                  src="./assets/screenshots/chart-workspace.png"
-                  alt="CandleTracker multi-pane SP500 weekly logarithmic chart with SMA 200, parallel channel, AO_Norm+ADX, and dual-axis overlapped AO and ADX"
-                  width="1440"
-                  height="860"
-                  loading="eager"
-                />
-              </button>
-            </div>
-
-            <!-- Key stats ribbon -->
-            <div class="stats-ribbon">
-              <div class="stat-item">
-                <span class="stat-value">3,000</span>
-                <span class="stat-label" data-i18n="stats.candles">Candles / series</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-value">0</span>
-                <span class="stat-label" data-i18n="stats.apiKeys">API keys needed</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-value">30+</span>
-                <span class="stat-label" data-i18n="stats.primitives">Pine-style TA primitives</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-value">50×</span>
-                <span class="stat-label" data-i18n="stats.undo">Per-symbol Undo / Redo</span>
-              </div>
-              <div class="stat-item">
-                <span class="stat-value">100%</span>
-                <span class="stat-label" data-i18n="stats.local">Local SQLite + IndexedDB</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- Interactive Product Showcase -->
-      <section class="section" id="showcase">
-        <div class="container">
-          <div class="section-header reveal">
-            <span class="section-kicker" data-i18n="showcase.kicker">INTERACTIVE PRODUCT TOUR</span>
-            <h2 class="section-title" data-i18n="showcase.title">Built for technical traders &amp; quant builders</h2>
-            <p class="section-subtitle" data-i18n="showcase.subtitle">
-              Every screenshot below is captured live at 2× Retina resolution directly from CandleTracker using built-in public indicators and sample strategies. Click any screen to inspect full size.
+            <p class="hero-footnote hud-label">
+              <span data-i18n="hero.metaDefault">Windows (.exe) · Linux (.AppImage / .deb) · macOS (.dmg)</span>
+              <span aria-hidden="true">·</span>
+              <a href="#download" class="inline-link" data-i18n="hero.allPlatforms">All platforms &amp; SHA-256</a>
             </p>
           </div>
 
-          <div class="showcase-shell reveal">
-            <div class="showcase-tabs" role="tablist" aria-label="Application Views">
-              <button type="button" role="tab" class="showcase-tab active" aria-selected="true" data-shot="chart">
-                <span class="tab-title" data-i18n="shots.chart.tab">Multi-Pane Chart</span>
-                <span class="tab-meta" data-i18n="shots.chart.meta">Log scale · Drawings · Dual-axis</span>
-              </button>
-              <button type="button" role="tab" class="showcase-tab" aria-selected="false" data-shot="backtest">
-                <span class="tab-title" data-i18n="shots.backtest.tab">Backtest Performance</span>
-                <span class="tab-meta" data-i18n="shots.backtest.meta">Equity curve · Alpha · Drawdown</span>
-              </button>
-              <button type="button" role="tab" class="showcase-tab" aria-selected="false" data-shot="bots">
-                <span class="tab-title" data-i18n="shots.bots.tab">Strategy &amp; Bot Builder</span>
-                <span class="tab-meta" data-i18n="shots.bots.meta">MTF filters · BE · Optimizer</span>
-              </button>
-              <button type="button" role="tab" class="showcase-tab" aria-selected="false" data-shot="indicators">
-                <span class="tab-title" data-i18n="shots.indicators.tab">Indicators &amp; Overlap</span>
-                <span class="tab-meta" data-i18n="shots.indicators.meta">Left / Right Y-axis merging</span>
-              </button>
-              <button type="button" role="tab" class="showcase-tab" aria-selected="false" data-shot="scripts">
-                <span class="tab-title" data-i18n="shots.scripts.tab">TypeScript Studio</span>
-                <span class="tab-meta" data-i18n="shots.scripts.meta">Web Worker · Live validation</span>
-              </button>
-              <button type="button" role="tab" class="showcase-tab" aria-selected="false" data-shot="search">
-                <span class="tab-title" data-i18n="shots.search.tab">Global Ticker Search</span>
-                <span class="tab-meta" data-i18n="shots.search.meta">Crypto · Commodities · Indices</span>
-              </button>
-              <button type="button" role="tab" class="showcase-tab" aria-selected="false" data-shot="mobile">
-                <span class="tab-title" data-i18n="shots.mobile.tab">Mobile Web PWA</span>
-                <span class="tab-meta" data-i18n="shots.mobile.meta">Self-hosted · Touch-first</span>
-              </button>
+          <!-- Primary Hero Screenshot (01) -->
+          <figure class="hero-figure">
+            <button
+              type="button"
+              class="media-trigger hero-media-trigger"
+              data-shot-index="0"
+              aria-label="Inspect full-resolution Multi-Pane Chart Workspace screenshot"
+            >
+              <img
+                src="./assets/screenshots/chart-workspace.png"
+                alt="CandleTracker multi-pane SP500 weekly logarithmic chart with SMA 200, parallel channel, AO_Norm+ADX, and dual-axis overlapped AO and ADX"
+                width="1440"
+                height="860"
+                loading="eager"
+              />
+              <span class="fullsize-pill hud-label">
+                <span data-i18n="ui.fullSize">Full size</span>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M7 7h10v10" />
+                  <path d="M7 17 17 7" />
+                </svg>
+              </span>
+            </button>
+            <figcaption class="figure-caption">
+              <span class="hud-label text-muted" data-i18n="shots.chart.bar">
+                SP500 · 1W · LOG — Multi-Pane Chart, Persistent Drawings &amp; Dual-Axis Overlap
+              </span>
+              <span class="hud-label text-faint">01</span>
+            </figcaption>
+          </figure>
+
+          <!-- Architectural 5-Cell Telemetry Ribbon -->
+          <dl class="metrics-strip">
+            <div class="metric-cell">
+              <dt class="hud-label text-faint" data-i18n="stats.candles">Candles / series</dt>
+              <dd class="metric-value">3,000</dd>
             </div>
-
-            <div class="showcase-stage">
-              <div class="stage-frame" id="showcase-frame">
-                <div class="stage-bar">
-                  <div class="window-dots" aria-hidden="true">
-                    <span class="dot red"></span>
-                    <span class="dot amber"></span>
-                    <span class="dot green"></span>
-                  </div>
-                  <div class="stage-title" id="showcase-caption-title" data-i18n="shots.chart.tab">
-                    Multi-Pane Chart
-                  </div>
-                  <button
-                    type="button"
-                    class="window-zoom-btn"
-                    id="showcase-zoom-btn"
-                    aria-label="Open full-screen lightbox"
-                  >
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-                      <polyline points="15 3 21 3 21 9" />
-                      <polyline points="9 21 3 21 3 15" />
-                      <line x1="21" y1="3" x2="14" y2="10" />
-                      <line x1="3" y1="21" x2="10" y2="14" />
-                    </svg>
-                    <span data-i18n="ui.fullscreen">Fullscreen</span>
-                  </button>
-                </div>
-
-                <div class="stage-media" id="showcase-media-wrap">
-                  <img
-                    id="showcase-img"
-                    src="./assets/screenshots/chart-workspace.png"
-                    alt="CandleTracker screenshot showcase"
-                    loading="lazy"
-                  />
-                </div>
-
-                <div class="stage-footer">
-                  <p id="showcase-caption-desc" data-i18n="shots.chart.caption">
-                    Lightweight Charts v5 multi-pane layout with isolated Logarithmic price scale, persistent parallel channels &amp; trendlines, SMA 200, AO_Norm+ADX, and overlapped AO + ADX on independent Right/Left Y-axes.
-                  </p>
-                </div>
-              </div>
+            <div class="metric-cell">
+              <dt class="hud-label text-faint" data-i18n="stats.apiKeys">API keys needed</dt>
+              <dd class="metric-value">0</dd>
             </div>
-          </div>
+            <div class="metric-cell">
+              <dt class="hud-label text-faint" data-i18n="stats.primitives">Pine-style TA primitives</dt>
+              <dd class="metric-value">30+</dd>
+            </div>
+            <div class="metric-cell">
+              <dt class="hud-label text-faint" data-i18n="stats.undo">Per-symbol Undo / Redo</dt>
+              <dd class="metric-value">50×</dd>
+            </div>
+            <div class="metric-cell metric-cell-wide">
+              <dt class="hud-label text-faint" data-i18n="stats.local">Local SQLite + IndexedDB</dt>
+              <dd class="metric-value teal-ink">100%</dd>
+            </div>
+          </dl>
         </div>
       </section>
 
-      <!-- Features Bento Grid -->
-      <section class="section section-alt" id="features">
-        <div class="container">
-          <div class="section-header reveal">
-            <span class="section-kicker" data-i18n="features.kicker">CAPABILITIES</span>
-            <h2 class="section-title" data-i18n="features.title">Everything you need, zero subscriptions</h2>
-            <p class="section-subtitle" data-i18n="features.subtitle">
+      <!-- 02 / HIGHLIGHTS -->
+      <section class="band" id="highlights">
+        <div class="frame">
+          <span class="tick tick-tl" aria-hidden="true"></span>
+          <span class="tick tick-tr" aria-hidden="true"></span>
+
+          <div class="section-bar">
+            <p class="hud-label bar-index">
+              <span class="text-faint">02</span>
+              <span class="bar-slash" aria-hidden="true">/</span>
+              <span data-i18n="bars.s2Title">Highlights</span>
+            </p>
+            <p class="hud-label bar-meta" data-i18n="bars.s2Meta">Zero subscriptions · Zero telemetry</p>
+          </div>
+
+          <div class="section-intro">
+            <h2 class="display-h2" data-i18n-html="features.title">
+              What's <span class="accent-ink">inside</span>.
+            </h2>
+            <p class="section-lead" data-i18n="features.subtitle">
               No paywalled indicator limits, no locked chart layouts, and no cloud account required.
             </p>
           </div>
 
-          <div class="bento-grid">
-            <article class="bento-card bento-wide reveal">
-              <div class="card-icon icon-blue">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
-                  <polyline points="16 7 22 7 22 13" />
-                </svg>
+          <ol class="grid-3 hairline-grid border-top">
+            <li class="feature-cell">
+              <div class="cell-head">
+                <span class="cell-icon accent-ink" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17" />
+                    <polyline points="16 7 22 7 22 13" />
+                  </svg>
+                </span>
+                <span class="hud-label text-faint">01</span>
               </div>
-              <h3 data-i18n="features.f1.title">Multi-Market Live Data — Zero API Keys</h3>
-              <p data-i18n="features.f1.desc">
-                Stream real-time crypto via Binance Spot REST + WebSocket (up to 3,000 candles with auto-reconnect &amp; gap backfill) alongside Gold, WTI Crude Oil, S&amp;P 500, NASDAQ ETFs, and global equities through a built-in Yahoo Finance Fastify proxy with TTL caching and deterministic UTC aggregation (1h→4h, 1W→2W).
+              <h3 class="display-h3" data-i18n="features.f1.title">Multi-market live data</h3>
+              <p class="cell-copy" data-i18n="features.f1.desc">
+                Real-time crypto via Binance Spot REST &amp; WebSocket (up to 3,000 candles with auto-reconnect and gap backfill) alongside Gold, WTI Crude Oil, S&amp;P 500, ETFs, and equities through an embedded Yahoo Finance Fastify proxy with deterministic UTC aggregation.
               </p>
-            </article>
+            </li>
 
-            <article class="bento-card reveal">
-              <div class="card-icon icon-teal">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                </svg>
+            <li class="feature-cell">
+              <div class="cell-head">
+                <span class="cell-icon teal-ink" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                </span>
+                <span class="hud-label text-faint">02</span>
               </div>
-              <h3 data-i18n="features.f2.title">Unlimited Persistent Drawings</h3>
-              <p data-i18n="features.f2.desc">
-                Trendlines, channels, horizontal/vertical lines, Long &amp; Short risk/reward tools, freehand brush, ruler, and notes. Cross-timeframe &amp; log-scale accurate, OHLC Magnet snap, Duplicate (Ctrl+D), and 50-step per-symbol Undo/Redo (Ctrl+Z).
+              <h3 class="display-h3" data-i18n="features.f2.title">Unlimited persistent drawings</h3>
+              <p class="cell-copy" data-i18n="features.f2.desc">
+                Trendlines, parallel channels, horizontal/vertical lines, Long &amp; Short risk/reward tools, brush, ruler, and notes. Cross-timeframe and log-scale accurate, OHLC Magnet snap, Duplicate (Ctrl+D), and 50-step per-symbol Undo/Redo (Ctrl+Z).
               </p>
-            </article>
+            </li>
 
-            <article class="bento-card reveal">
-              <div class="card-icon icon-indigo">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="3" width="18" height="7" rx="1" />
-                  <rect x="3" y="14" width="18" height="7" rx="1" />
-                </svg>
+            <li class="feature-cell">
+              <div class="cell-head">
+                <span class="cell-icon accent-ink" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="3" y="3" width="18" height="7" />
+                    <rect x="3" y="14" width="18" height="7" />
+                  </svg>
+                </span>
+                <span class="hud-label text-faint">03</span>
               </div>
-              <h3 data-i18n="features.f3.title">Multi-Pane &amp; Dual-Axis Merging</h3>
-              <p data-i18n="features.f3.desc">
-                Candles, Heikin Ashi, and Line modes. Isolated Logarithmic price scale (keeping sub-panes linear), double-click fullscreen on any pane, and TradingView-style indicator overlapping with separate Left / Right Y-axes.
+              <h3 class="display-h3" data-i18n="features.f3.title">Multi-pane &amp; dual-axis merging</h3>
+              <p class="cell-copy" data-i18n="features.f3.desc">
+                Candles, Heikin Ashi, and Line series on Lightweight Charts v5. Isolated Logarithmic price scale (keeping oscillators linear), double-click fullscreen on any pane, and TradingView-style indicator overlap on separate Left / Right Y-axes.
               </p>
-            </article>
+            </li>
 
-            <article class="bento-card bento-wide reveal">
-              <div class="card-icon icon-amber">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="3" y="11" width="18" height="10" rx="2" />
-                  <circle cx="12" cy="5" r="2" />
-                  <path d="M12 7v4" />
-                  <line x1="8" y1="16" x2="8" y2="16" />
-                  <line x1="16" y1="16" x2="16" y2="16" />
-                </svg>
+            <li class="feature-cell">
+              <div class="cell-head">
+                <span class="cell-icon teal-ink" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="3" y="10" width="18" height="10" />
+                    <path d="M12 6v4" />
+                    <circle cx="12" cy="4" r="2" />
+                    <line x1="8" y1="15" x2="8" y2="15.01" />
+                    <line x1="16" y1="15" x2="16" y2="15.01" />
+                  </svg>
+                </span>
+                <span class="hud-label text-faint">04</span>
               </div>
-              <h3 data-i18n="features.f4.title">Bots, Zero-Lookahead Backtester &amp; Optimizer</h3>
-              <p data-i18n="features.f4.desc">
-                Simulate any built-in indicator or custom script with strict bar-close execution (next-bar open with slippage &amp; fees), conservative intrabar SL-first ordering, Break-Even SL, Partial TP runners, Top-Down multi-timeframe HTF filters, SMA/ADX/AO/BBWP confluence, H1/H2 out-of-sample parameter optimizer, chart trade overlays, and optional webhooks or Binance Spot/Futures execution.
+              <h3 class="display-h3" data-i18n="features.f4.title">Zero-lookahead bots &amp; optimizer</h3>
+              <p class="cell-copy" data-i18n="features.f4.desc">
+                Strict bar-close simulation (next-bar open with slippage and fees), conservative intrabar SL-first fills, Break-Even SL, Partial TP runners, Top-Down HTF bias, SMA/ADX/AO/BBWP confluence, H1/H2 out-of-sample optimizer, and optional webhooks or Binance live execution.
               </p>
-            </article>
+            </li>
 
-            <article class="bento-card reveal">
-              <div class="card-icon icon-teal">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="16 18 22 12 16 6" />
-                  <polyline points="8 6 2 12 8 18" />
-                </svg>
+            <li class="feature-cell">
+              <div class="cell-head">
+                <span class="cell-icon accent-ink" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <polyline points="16 18 22 12 16 6" />
+                    <polyline points="8 6 2 12 8 18" />
+                  </svg>
+                </span>
+                <span class="hud-label text-faint">05</span>
               </div>
-              <h3 data-i18n="features.f5.title">TypeScript Indicator Studio</h3>
-              <p data-i18n="features.f5.desc">
-                Port Pine Script logic cleanly into TypeScript executed in an isolated Web Worker with 30+ typed Float64Array TA primitives (SMA, EMA, WMA, RMA, HMA, ALMA, T3, RSI, ADX, AO, StDev, VWMA, MFI, Stoch, Pivots, Crossovers).
+              <h3 class="display-h3" data-i18n="features.f5.title">TypeScript indicator studio</h3>
+              <p class="cell-copy" data-i18n="features.f5.desc">
+                Write or port Pine Script strategies into TypeScript compiled live with Sucrase inside an isolated Web Worker. Includes 30+ typed Float64Array TA primitives (SMA, EMA, WMA, RMA, HMA, ALMA, T3, RSI, ADX, AO, StDev, VWMA, MFI, Stoch, Pivots).
               </p>
-            </article>
+            </li>
 
-            <article class="bento-card reveal">
-              <div class="card-icon icon-blue">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                </svg>
+            <li class="feature-cell">
+              <div class="cell-head">
+                <span class="cell-icon teal-ink" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                  </svg>
+                </span>
+                <span class="hud-label text-faint">06</span>
               </div>
-              <h3 data-i18n="features.f6.title">Alerts, Command Palette &amp; Local Sync</h3>
-              <p data-i18n="features.f6.desc">
-                Background alert engine with audio chimes and Discord/Telegram webhooks, Ctrl+K Command Palette, offline User Manual (EN/ES), bidirectional IndexedDB + SQLite sync, and 1-click full JSON backup/restore.
+              <h3 class="display-h3" data-i18n="features.f6.title">Alerts, command palette &amp; local sync</h3>
+              <p class="cell-copy" data-i18n="features.f6.desc">
+                Background alert engine with audio chimes and Discord/Telegram webhooks, Ctrl+K Command Palette, offline User Manual (EN/ES), bidirectional IndexedDB + SQLite persistence, and 1-click full JSON workspace backup/restore.
               </p>
-            </article>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- 03 / SCREENSHOTS (2 per row on scroll — zero tabs) -->
+      <section class="band" id="screenshots">
+        <div class="frame">
+          <span class="tick tick-tl" aria-hidden="true"></span>
+          <span class="tick tick-tr" aria-hidden="true"></span>
+
+          <div class="section-bar">
+            <p class="hud-label bar-index">
+              <span class="text-faint">03</span>
+              <span class="bar-slash" aria-hidden="true">/</span>
+              <span data-i18n="bars.s3Title">Screenshots</span>
+            </p>
+            <p class="hud-label bar-meta" data-i18n="bars.s3Meta">Captured live at 2× Retina in CandleTracker</p>
+          </div>
+
+          <div class="section-intro section-intro-split">
+            <h2 class="display-h2" data-i18n-html="showcase.title">
+              Every <span class="accent-ink">workspace</span>, up close.
+            </h2>
+            <p class="section-lead" data-i18n="showcase.subtitle">
+              Captured directly from CandleTracker using built-in public indicators and sample strategies. Click any panel to inspect at full 2× resolution.
+            </p>
+          </div>
+
+          <div class="grid-2 hairline-grid border-top">
+            <!-- 02: Backtest Performance -->
+            <figure class="shot-card">
+              <button
+                type="button"
+                class="media-trigger shot-media"
+                data-shot-index="1"
+                aria-label="Inspect Backtest Performance screenshot"
+              >
+                <img
+                  src="./assets/screenshots/bots-backtest.png"
+                  alt="CandleTracker Strategy Backtest Performance showing equity curve, buy and hold alpha, profit factor, Sharpe/Sortino, and underwater drawdown"
+                  width="1440"
+                  height="860"
+                  loading="lazy"
+                />
+                <span class="fullsize-pill hud-label">
+                  <span data-i18n="ui.fullSize">Full size</span>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M7 7h10v10" />
+                    <path d="M7 17 17 7" />
+                  </svg>
+                </span>
+              </button>
+              <figcaption class="shot-caption">
+                <div class="shot-caption-row">
+                  <h3 class="shot-title" data-i18n="shots.backtest.tab">Backtest Performance</h3>
+                  <span class="hud-label text-faint">02</span>
+                </div>
+                <p class="shot-desc" data-i18n="shots.backtest.short">
+                  Zero-lookahead Web Worker simulation on 3,000 bars: Equity vs Buy &amp; Hold, Alpha, Profit Factor, Sharpe/Sortino, and Underwater Drawdown.
+                </p>
+              </figcaption>
+            </figure>
+
+            <!-- 03: Strategy & Bot Builder -->
+            <figure class="shot-card">
+              <button
+                type="button"
+                class="media-trigger shot-media"
+                data-shot-index="2"
+                aria-label="Inspect Strategy and Bot Builder screenshot"
+              >
+                <img
+                  src="./assets/screenshots/bots-config.png"
+                  alt="CandleTracker Strategy and Bot Builder configuration panel with MTF bias, confluence filters, break-even stop loss, and partial take profit"
+                  width="1440"
+                  height="860"
+                  loading="lazy"
+                />
+                <span class="fullsize-pill hud-label">
+                  <span data-i18n="ui.fullSize">Full size</span>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M7 7h10v10" />
+                    <path d="M7 17 17 7" />
+                  </svg>
+                </span>
+              </button>
+              <figcaption class="shot-caption">
+                <div class="shot-caption-row">
+                  <h3 class="shot-title" data-i18n="shots.bots.tab">Strategy &amp; Bot Builder</h3>
+                  <span class="hud-label text-faint">03</span>
+                </div>
+                <p class="shot-desc" data-i18n="shots.bots.short">
+                  Combine any built-in indicator or custom script with Top-Down HTF bias, SMA/ADX/AO/BBWP filters, Break-Even SL, and Partial TP runners.
+                </p>
+              </figcaption>
+            </figure>
+
+            <!-- 04: Indicators & Dual-Axis Overlap -->
+            <figure class="shot-card">
+              <button
+                type="button"
+                class="media-trigger shot-media"
+                data-shot-index="3"
+                aria-label="Inspect Indicators and Dual-Axis Overlap screenshot"
+              >
+                <img
+                  src="./assets/screenshots/indicators-modal.png"
+                  alt="CandleTracker Indicators modal with active overlays, pane controls, dual-axis left/right overlapping, and built-in catalog"
+                  width="1440"
+                  height="860"
+                  loading="lazy"
+                />
+                <span class="fullsize-pill hud-label">
+                  <span data-i18n="ui.fullSize">Full size</span>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M7 7h10v10" />
+                    <path d="M7 17 17 7" />
+                  </svg>
+                </span>
+              </button>
+              <figcaption class="shot-caption">
+                <div class="shot-caption-row">
+                  <h3 class="shot-title" data-i18n="shots.indicators.tab">Indicators &amp; Dual-Axis Overlap</h3>
+                  <span class="hud-label text-faint">04</span>
+                </div>
+                <p class="shot-desc" data-i18n="shots.indicators.short">
+                  Overlap any two oscillators into one pane with independent Left and Right Y-axes, edit parameters live, and toggle overlays instantly.
+                </p>
+              </figcaption>
+            </figure>
+
+            <!-- 05: TypeScript Indicator Studio -->
+            <figure class="shot-card">
+              <button
+                type="button"
+                class="media-trigger shot-media"
+                data-shot-index="4"
+                aria-label="Inspect TypeScript Indicator Studio screenshot"
+              >
+                <img
+                  src="./assets/screenshots/scripts-editor.png"
+                  alt="CandleTracker TypeScript Indicator Studio with live Web Worker compilation and execution telemetry"
+                  width="1440"
+                  height="860"
+                  loading="lazy"
+                />
+                <span class="fullsize-pill hud-label">
+                  <span data-i18n="ui.fullSize">Full size</span>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M7 7h10v10" />
+                    <path d="M7 17 17 7" />
+                  </svg>
+                </span>
+              </button>
+              <figcaption class="shot-caption">
+                <div class="shot-caption-row">
+                  <h3 class="shot-title" data-i18n="shots.scripts.tab">TypeScript Indicator Studio</h3>
+                  <span class="hud-label text-faint">05</span>
+                </div>
+                <p class="shot-desc" data-i18n="shots.scripts.short">
+                  Author and benchmark custom indicators in TypeScript with live Sucrase validation and 30+ Float64Array Pine primitives inside a Web Worker.
+                </p>
+              </figcaption>
+            </figure>
+
+            <!-- 06: Global Ticker Search -->
+            <figure class="shot-card">
+              <button
+                type="button"
+                class="media-trigger shot-media"
+                data-shot-index="5"
+                aria-label="Inspect Global Ticker Search screenshot"
+              >
+                <img
+                  src="./assets/screenshots/symbol-search.png"
+                  alt="CandleTracker global multi-market symbol search dialog covering Binance Spot crypto and Yahoo Finance commodities, futures, ETFs, and stocks"
+                  width="1440"
+                  height="860"
+                  loading="lazy"
+                />
+                <span class="fullsize-pill hud-label">
+                  <span data-i18n="ui.fullSize">Full size</span>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M7 7h10v10" />
+                    <path d="M7 17 17 7" />
+                  </svg>
+                </span>
+              </button>
+              <figcaption class="shot-caption">
+                <div class="shot-caption-row">
+                  <h3 class="shot-title" data-i18n="shots.search.tab">Global Ticker Search</h3>
+                  <span class="hud-label text-faint">06</span>
+                </div>
+                <p class="shot-desc" data-i18n="shots.search.short">
+                  Keyboard-first symbol search (Ctrl+K) uniting Binance Spot crypto pairs with Yahoo Finance commodities, futures, ETFs, stocks, and indices.
+                </p>
+              </figcaption>
+            </figure>
+
+            <!-- 07: Mobile Web PWA -->
+            <figure class="shot-card">
+              <button
+                type="button"
+                class="media-trigger shot-media shot-media-portrait"
+                data-shot-index="6"
+                aria-label="Inspect Mobile Web PWA screenshot"
+              >
+                <img
+                  src="./assets/screenshots/mobile-pwa.png"
+                  alt="CandleTracker responsive 390x844 mobile Web PWA layout running BTCUSDT 4h with Bollinger Bands and AO_Norm+ADX"
+                  width="780"
+                  height="1688"
+                  loading="lazy"
+                />
+                <span class="fullsize-pill hud-label">
+                  <span data-i18n="ui.fullSize">Full size</span>
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M7 7h10v10" />
+                    <path d="M7 17 17 7" />
+                  </svg>
+                </span>
+              </button>
+              <figcaption class="shot-caption">
+                <div class="shot-caption-row">
+                  <h3 class="shot-title" data-i18n="shots.mobile.tab">Mobile Web PWA</h3>
+                  <span class="hud-label text-faint">07</span>
+                </div>
+                <p class="shot-desc" data-i18n="shots.mobile.short">
+                  Responsive 390×844 touch-first PWA served from your own self-hosted Node.js instance — charts, indicators, drawings, alerts, and bots on mobile.
+                </p>
+              </figcaption>
+            </figure>
           </div>
         </div>
       </section>
 
-      <!-- Downloads Section -->
-      <section class="section" id="download">
-        <div class="container">
-          <div class="section-header reveal">
-            <span class="section-kicker" data-i18n="download.kicker">DESKTOP INSTALLERS</span>
-            <h2 class="section-title" data-i18n="download.title">Download CandleTracker</h2>
-            <p class="section-subtitle" data-i18n="download.subtitle">
-              Self-contained Electron desktop binaries built exclusively on GitHub-hosted runners with embedded Fastify &amp; SQLite. Always free, always open source.
+      <!-- 04 / GET CANDLETRACKER (Downloads) -->
+      <section class="band" id="download">
+        <div class="frame">
+          <span class="tick tick-tl" aria-hidden="true"></span>
+          <span class="tick tick-tr" aria-hidden="true"></span>
+
+          <div class="section-bar">
+            <p class="hud-label bar-index">
+              <span class="text-faint">04</span>
+              <span class="bar-slash" aria-hidden="true">/</span>
+              <span data-i18n="bars.s4Title">Get CandleTracker</span>
             </p>
-            <div class="release-status-pill" id="release-status-pill">
-              <span class="status-dot"></span>
-              <span id="release-status-text" data-i18n="download.loadingRelease">Latest official release: v2.1.1</span>
-              <a
-                href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
-                target="_blank"
-                rel="noopener noreferrer"
-                id="release-notes-link"
-                data-i18n="download.releaseNotes"
-                >Release notes ↗</a
-              >
+            <p class="hud-label bar-meta" data-i18n="bars.s4Meta">Free · Open source · Desktop binaries</p>
+          </div>
+
+          <!-- Top 7fr / 4fr Release Summary Row -->
+          <div class="download-lead-grid hairline-grid">
+            <div class="download-lead-copy">
+              <p class="hud-label accent-ink" data-i18n="download.kicker">SELF-CONTAINED ELECTRON BINARIES</p>
+              <h2 class="display-h2 mt-sm" data-i18n-html="download.title">
+                Download <span class="accent-ink">CandleTracker</span>.
+              </h2>
+              <p class="section-lead mt-sm" data-i18n="download.subtitle">
+                Compiled exclusively on GitHub-hosted CI runners with embedded Fastify &amp; SQLite. Always free, always open source under GNU AGPLv3.
+              </p>
+
+              <ul class="check-row">
+                <li class="hud-label">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" class="teal-ink" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                  <span data-i18n="download.check1">Zero telemetry</span>
+                </li>
+                <li class="hud-label">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" class="teal-ink" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                  <span data-i18n="download.check2">SHA256SUMS.txt verified</span>
+                </li>
+                <li class="hud-label">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" class="teal-ink" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                  <span data-i18n="download.check3">Desktop only (Web PWA for mobile)</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="download-lead-box">
+              <p class="hud-label text-faint" id="release-status-text">Latest official release · v2.1.1</p>
+              <a href="#os-grid" class="btn btn-invert btn-full mt-md" id="release-quick-download">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 17V3" />
+                  <path d="m6 11 6 6 6-6" />
+                  <path d="M19 21H5" />
+                </svg>
+                <span id="release-quick-download-label" data-i18n="hero.downloadCta">Download for Desktop</span>
+              </a>
+              <div class="release-links">
+                <a
+                  href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="hud-label inline-link"
+                  id="release-notes-link"
+                  data-i18n="download.releaseNotes"
+                  >Release notes ↗</a
+                >
+                <a
+                  href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="hud-label inline-link"
+                  id="dl-sha256"
+                  >SHA256SUMS.txt ↗</a
+                >
+              </div>
+              <p class="release-note-muted" data-i18n="download.noMobileShort">
+                No native Android (.apk) or iOS (.ipa) releases — phones run the self-hosted Web PWA below.
+              </p>
             </div>
           </div>
 
-          <div class="platform-grid">
+          <!-- 3-Column Platform Grid -->
+          <div class="grid-3 hairline-grid border-top" id="os-grid">
             <!-- Windows -->
-            <article class="platform-card reveal" data-os-card="windows">
-              <div class="platform-head">
-                <div class="platform-icon">
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
-                    <path d="M3 5.55 10.35 4.5v7.1H3V5.55Zm8.4-1.2L21 3v8.6h-9.6V4.35ZM3 12.4h7.35v7.1L3 18.45V12.4Zm8.4 0H21V21l-9.6-1.35V12.4Z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3>Windows</h3>
-                  <span class="platform-arch">Windows 10 / 11 · x64</span>
-                </div>
-                <span class="detected-pill" data-i18n="download.detected">Your OS</span>
+            <article class="os-cell" data-os-card="windows">
+              <div class="os-bar">
+                <span class="hud-label os-bar-tag" data-os-status="windows">Platform</span>
+                <span class="hud-label text-faint">01</span>
               </div>
+              <div class="os-body">
+                <div class="os-title-row">
+                  <span class="os-icon-box" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                      <path d="M0 3.449 9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="display-h3">Windows</h3>
+                    <p class="hud-label text-faint">Windows 10 / 11 · x64</p>
+                  </div>
+                </div>
 
-              <p class="platform-note" data-i18n="download.winNote">
-                Installs per-user (no admin UAC prompt) or runs directly without installation via Portable mode. Local data saved in <code>%APPDATA%\CandleTracker</code>.
-              </p>
+                <p class="os-desc" data-i18n="download.winNote">
+                  Per-user NSIS installer (no admin UAC prompt) or zero-install Portable executable. Data stored in %APPDATA%\CandleTracker.
+                </p>
 
-              <div class="platform-buttons">
                 <a
                   href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
-                  class="btn btn-primary btn-block"
+                  class="btn btn-invert btn-full os-primary-btn"
                   id="dl-win-setup"
                 >
-                  <span data-i18n="download.winSetup">Download Setup (.exe)</span>
-                  <span class="asset-size" id="size-win-setup"></span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" />
+                  </svg>
+                  <span data-i18n="download.winSetup">Setup Installer (.exe)</span>
                 </a>
-                <a
-                  href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
-                  class="btn btn-secondary btn-block"
-                  id="dl-win-portable"
-                >
-                  <span data-i18n="download.winPortable">Download Portable (.exe)</span>
-                  <span class="asset-size" id="size-win-portable"></span>
-                </a>
+
+                <p class="hud-label text-faint files-heading" data-i18n="download.filesWin">Windows release files</p>
+                <ul class="file-list">
+                  <li>
+                    <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest" class="file-row" id="dl-win-setup-row">
+                      <span class="file-meta">
+                        <span class="file-label" data-i18n="download.winSetupRow">NSIS Installer (64-bit)</span>
+                        <span class="file-name mono" id="name-win-setup">CandleTracker-2.1.1-win-x64-setup.exe</span>
+                      </span>
+                      <span class="file-right">
+                        <span class="file-size mono" id="size-win-setup"></span>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" /></svg>
+                      </span>
+                    </a>
+                  </li>
+                  <li>
+                    <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest" class="file-row" id="dl-win-portable">
+                      <span class="file-meta">
+                        <span class="file-label" data-i18n="download.winPortable">Portable Executable (64-bit)</span>
+                        <span class="file-name mono" id="name-win-portable">CandleTracker-2.1.1-win-x64-portable.exe</span>
+                      </span>
+                      <span class="file-right">
+                        <span class="file-size mono" id="size-win-portable"></span>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" /></svg>
+                      </span>
+                    </a>
+                  </li>
+                </ul>
               </div>
             </article>
 
             <!-- Linux -->
-            <article class="platform-card reveal" data-os-card="linux">
-              <div class="platform-head">
-                <div class="platform-icon">
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="16" rx="2" />
-                    <polyline points="7 10 10 13 7 16" />
-                    <line x1="13" y1="16" x2="17" y2="16" />
-                  </svg>
-                </div>
-                <div>
-                  <h3>Linux</h3>
-                  <span class="platform-arch">AppImage &amp; Debian/Ubuntu · x64</span>
-                </div>
-                <span class="detected-pill" data-i18n="download.detected">Your OS</span>
+            <article class="os-cell" data-os-card="linux">
+              <div class="os-bar">
+                <span class="hud-label os-bar-tag" data-os-status="linux">Platform</span>
+                <span class="hud-label text-faint">02</span>
               </div>
+              <div class="os-body">
+                <div class="os-title-row">
+                  <span class="os-icon-box" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">
+                      <polyline points="4 17 10 11 4 5" />
+                      <line x1="12" y1="19" x2="20" y2="19" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="display-h3">Linux</h3>
+                    <p class="hud-label text-faint">x86_64 · AppImage / .deb</p>
+                  </div>
+                </div>
 
-              <p class="platform-note" data-i18n="download.linuxNote">
-                Zero SmartScreen or Gatekeeper prompts. Runs as a portable AppImage or native Debian package. Local data saved in <code>~/.config/CandleTracker</code>.
-              </p>
+                <p class="os-desc" data-i18n="download.linuxNote">
+                  No SmartScreen or Gatekeeper prompts. Runs as a portable AppImage on any distro or as a native Debian/Ubuntu package. Data in ~/.config/CandleTracker.
+                </p>
 
-              <div class="platform-buttons">
                 <a
                   href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
-                  class="btn btn-primary btn-block"
+                  class="btn btn-invert btn-full os-primary-btn"
                   id="dl-linux-appimage"
                 >
-                  <span data-i18n="download.linuxAppImage">Download .AppImage</span>
-                  <span class="asset-size" id="size-linux-appimage"></span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" />
+                  </svg>
+                  <span data-i18n="download.linuxAppImage">AppImage (x86_64)</span>
                 </a>
-                <a
-                  href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
-                  class="btn btn-secondary btn-block"
-                  id="dl-linux-deb"
-                >
-                  <span data-i18n="download.linuxDeb">Download .deb Package</span>
-                  <span class="asset-size" id="size-linux-deb"></span>
-                </a>
+
+                <p class="hud-label text-faint files-heading" data-i18n="download.filesLinux">Linux release files</p>
+                <ul class="file-list">
+                  <li>
+                    <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest" class="file-row" id="dl-linux-appimage-row">
+                      <span class="file-meta">
+                        <span class="file-label" data-i18n="download.linuxAppImageRow">Universal AppImage</span>
+                        <span class="file-name mono" id="name-linux-appimage">CandleTracker-2.1.1-linux-x86_64.AppImage</span>
+                      </span>
+                      <span class="file-right">
+                        <span class="file-size mono" id="size-linux-appimage"></span>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" /></svg>
+                      </span>
+                    </a>
+                  </li>
+                  <li>
+                    <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest" class="file-row" id="dl-linux-deb">
+                      <span class="file-meta">
+                        <span class="file-label" data-i18n="download.linuxDeb">Debian / Ubuntu (.deb)</span>
+                        <span class="file-name mono" id="name-linux-deb">CandleTracker-2.1.1-linux-amd64.deb</span>
+                      </span>
+                      <span class="file-right">
+                        <span class="file-size mono" id="size-linux-deb"></span>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" /></svg>
+                      </span>
+                    </a>
+                  </li>
+                </ul>
               </div>
             </article>
 
             <!-- macOS -->
-            <article class="platform-card reveal" data-os-card="macos">
-              <div class="platform-head">
-                <div class="platform-icon">
-                  <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true">
-                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.33c.67-.81 1.12-1.94 1-3.08-.96.04-2.13.64-2.82 1.45-.61.71-1.15 1.87-1.01 2.97 1.08.08 2.16-.54 2.83-1.34Z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3>macOS</h3>
-                  <span class="platform-arch">Apple Silicon (arm64) &amp; Intel (x64)</span>
-                </div>
-                <span class="detected-pill" data-i18n="download.detected">Your OS</span>
+            <article class="os-cell" data-os-card="macos">
+              <div class="os-bar">
+                <span class="hud-label os-bar-tag" data-os-status="macos">Platform</span>
+                <span class="hud-label text-faint">03</span>
               </div>
+              <div class="os-body">
+                <div class="os-title-row">
+                  <span class="os-icon-box" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                      <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.67-.81 1.12-1.94 1-3.07-.96.04-2.13.64-2.82 1.45-.61.71-1.15 1.86-1.01 2.96 1.08.08 2.17-.54 2.83-1.34Z" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h3 class="display-h3">macOS</h3>
+                    <p class="hud-label text-faint">Apple Silicon &amp; Intel</p>
+                  </div>
+                </div>
 
-              <p class="platform-note" data-i18n="download.macNote">
-                Native DMG installers for M1/M2/M3/M4 and Intel Macs. Local data stored in <code>~/Library/Application Support/CandleTracker</code>.
-              </p>
+                <p class="os-desc" data-i18n="download.macNote">
+                  Native DMG disk images for M1/M2/M3/M4 and Intel Macs. Local data stored in ~/Library/Application Support/CandleTracker.
+                </p>
 
-              <div class="platform-buttons">
                 <a
                   href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
-                  class="btn btn-primary btn-block"
+                  class="btn btn-invert btn-full os-primary-btn"
                   id="dl-mac-arm64"
                 >
-                  <span data-i18n="download.macArm64">Download Apple Silicon (.dmg)</span>
-                  <span class="asset-size" id="size-mac-arm64"></span>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" />
+                  </svg>
+                  <span data-i18n="download.macArm64">Apple Silicon (.dmg)</span>
                 </a>
-                <a
-                  href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
-                  class="btn btn-secondary btn-block"
-                  id="dl-mac-x64"
-                >
-                  <span data-i18n="download.macX64">Download Intel (.dmg)</span>
-                  <span class="asset-size" id="size-mac-x64"></span>
-                </a>
+
+                <p class="hud-label text-faint files-heading" data-i18n="download.filesMac">macOS release files</p>
+                <ul class="file-list">
+                  <li>
+                    <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest" class="file-row" id="dl-mac-arm64-row">
+                      <span class="file-meta">
+                        <span class="file-label" data-i18n="download.macArm64Row">Apple Silicon (arm64)</span>
+                        <span class="file-name mono" id="name-mac-arm64">CandleTracker-2.1.1-mac-arm64.dmg</span>
+                      </span>
+                      <span class="file-right">
+                        <span class="file-size mono" id="size-mac-arm64"></span>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" /></svg>
+                      </span>
+                    </a>
+                  </li>
+                  <li>
+                    <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest" class="file-row" id="dl-mac-x64">
+                      <span class="file-meta">
+                        <span class="file-label" data-i18n="download.macX64">Intel Mac (x64)</span>
+                        <span class="file-name mono" id="name-mac-x64">CandleTracker-2.1.1-mac-x64.dmg</span>
+                      </span>
+                      <span class="file-right">
+                        <span class="file-size mono" id="size-mac-x64"></span>
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 17V3" /><path d="m6 11 6 6 6-6" /><path d="M19 21H5" /></svg>
+                      </span>
+                    </a>
+                  </li>
+                </ul>
               </div>
             </article>
-          </div>
-
-          <!-- Checksum & Desktop-only disclaimer -->
-          <div class="download-footnote reveal">
-            <div class="footnote-item">
-              <strong data-i18n="download.checksumTitle">Verify integrity:</strong>
-              <span data-i18n="download.checksumText">Every GitHub Release includes</span>
-              <a
-                href="https://github.com/cl4sic/CandleTracker-trading-app/releases/latest"
-                target="_blank"
-                rel="noopener noreferrer"
-                id="dl-sha256"
-                class="inline-code-link"
-                >SHA256SUMS.txt</a
-              >
-              <span data-i18n="download.checksumSuffix">generated directly on CI runners.</span>
-            </div>
-            <div class="footnote-item">
-              <strong data-i18n="download.noMobileTitle">Desktop binaries only:</strong>
-              <span data-i18n="download.noMobileText">No native Android (.apk) or iOS (.ipa) binaries are distributed — phones and tablets run CandleTracker via the self-hosted web PWA below.</span>
-            </div>
           </div>
         </div>
       </section>
 
-      <!-- Security, Code Signing & Privacy Section -->
-      <section class="section section-alt" id="security">
-        <div class="container">
-          <div class="section-header reveal">
-            <span class="section-kicker" data-i18n="security.kicker">TRUST, SIGNING &amp; PRIVACY</span>
-            <h2 class="section-title" data-i18n="security.title">Transparent builds, zero telemetry</h2>
-            <p class="section-subtitle" data-i18n="security.subtitle">
-              Every installer is compiled exclusively on GitHub-hosted runners from public AGPLv3 source code — never from private developer machines.
+      <!-- 05 / TRUST, CODE SIGNING & SELF-HOST WEB PWA -->
+      <section class="band" id="trust">
+        <div class="frame">
+          <span class="tick tick-tl" aria-hidden="true"></span>
+          <span class="tick tick-tr" aria-hidden="true"></span>
+
+          <div class="section-bar">
+            <p class="hud-label bar-index">
+              <span class="text-faint">05</span>
+              <span class="bar-slash" aria-hidden="true">/</span>
+              <span data-i18n="bars.s5Title">Trust &amp; Self-Host</span>
             </p>
+            <p class="hud-label bar-meta" data-i18n="bars.s5Meta">SignPath Foundation · SHA-256 · Web PWA</p>
           </div>
 
-          <!-- SignPath Foundation Attribution Callout -->
-          <div class="signpath-banner reveal">
-            <div class="signpath-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                <path d="m9 12 2 2 4-4" />
-              </svg>
-            </div>
-            <div class="signpath-copy">
-              <h3 data-i18n="security.signpathHeading">Open-Source Code Signing Policy</h3>
-              <p data-i18n-html="security.signpathText">
-                Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>. Two-stage Windows CI signing covers both the embedded <code>CandleTracker.exe</code> and the NSIS / Portable installers.
+          <div class="grid-2 hairline-grid">
+            <!-- 01: Code Signing Policy -->
+            <div class="trust-cell">
+              <div class="cell-head">
+                <p class="hud-label accent-ink" data-i18n="security.kickerSign">CODE SIGNING &amp; PROVENANCE</p>
+                <span class="hud-label text-faint">01</span>
+              </div>
+              <h3 class="display-h3 mt-sm" data-i18n="security.signpathHeading">Open-Source Code Signing Policy</h3>
+              <p class="cell-copy mt-sm" data-i18n-html="security.signpathText">
+                Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath Foundation</a>. Two-stage Windows CI signing covers both the embedded <code>CandleTracker.exe</code> binary and the NSIS / Portable installers, built strictly on GitHub-hosted runners.
               </p>
-              <div class="policy-links">
+              <div class="btn-row mt-md">
                 <a
                   href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/CODE_SIGNING_POLICY.md"
                   target="_blank"
                   rel="noopener noreferrer"
+                  class="btn btn-outline btn-sm"
                   data-i18n="security.policyLink"
-                  >Read Code Signing &amp; Privacy Policy ↗</a
+                  >Signing Policy ↗</a
                 >
                 <a
                   href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/SECURITY.md"
                   target="_blank"
                   rel="noopener noreferrer"
+                  class="btn btn-outline btn-sm"
                   data-i18n="security.securityLink"
                   >Security Policy ↗</a
                 >
@@ -650,154 +927,186 @@
                   href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/LICENSE"
                   target="_blank"
                   rel="noopener noreferrer"
+                  class="btn btn-outline btn-sm"
                   data-i18n="security.licenseLink"
-                  >GNU AGPLv3 License ↗</a
+                  >GNU AGPLv3 ↗</a
+                >
+              </div>
+            </div>
+
+            <!-- 02: Zero Telemetry & Privacy -->
+            <div class="trust-cell">
+              <div class="cell-head">
+                <p class="hud-label teal-ink" data-i18n="security.kickerPriv">LOCAL-FIRST ARCHITECTURE</p>
+                <span class="hud-label text-faint">02</span>
+              </div>
+              <h3 class="display-h3 mt-sm" data-i18n="security.privacyCardTitle">Zero telemetry, local SQLite</h3>
+              <ul class="numbered-list mt-sm">
+                <li>
+                  <span class="hud-label text-faint">01</span>
+                  <span data-i18n="security.priv1">No analytics, crash beacons, tracking pixels, or user accounts.</span>
+                </li>
+                <li>
+                  <span class="hud-label text-faint">02</span>
+                  <span data-i18n="security.priv2">Drawings, bots, alerts, and scripts live exclusively in local SQLite &amp; IndexedDB.</span>
+                </li>
+                <li>
+                  <span class="hud-label text-faint">03</span>
+                  <span data-i18n="security.priv3">Optional private indicators load locally via personal-scripts.json in your OS userData folder.</span>
+                </li>
+                <li>
+                  <span class="hud-label text-faint">04</span>
+                  <span data-i18n="security.priv4">Licensed strictly under GNU AGPLv3 — derivative SaaS forks must remain open source.</span>
+                </li>
+              </ul>
+            </div>
+
+            <!-- 03: Checksum & First-Run Verification -->
+            <div class="trust-cell">
+              <div class="cell-head">
+                <p class="hud-label text-muted" data-i18n="security.kickerVerify">INTEGRITY VERIFICATION</p>
+                <span class="hud-label text-faint">03</span>
+              </div>
+              <h3 class="display-h3 mt-sm" data-i18n="security.verifyTitle">Verify SHA-256 &amp; OS first run</h3>
+              <p class="cell-copy mt-sm" data-i18n="security.winCardDesc">
+                Verify downloaded binaries against SHA256SUMS.txt before opening. On unsigned community builds prior to active signing, choose More info → Run anyway on Windows, or clear quarantine once on macOS:
+              </p>
+
+              <figure class="terminal-box mt-md">
+                <figcaption class="terminal-bar">
+                  <span class="hud-label text-faint">Windows · SHA-256</span>
+                  <button type="button" class="copy-btn hud-label" data-copy-target="cmd-win-sha" data-i18n="ui.copy">Copy</button>
+                </figcaption>
+                <pre><code id="cmd-win-sha">certutil -hashfile CandleTracker-2.1.1-win-x64-setup.exe SHA256</code></pre>
+              </figure>
+
+              <figure class="terminal-box mt-sm">
+                <figcaption class="terminal-bar">
+                  <span class="hud-label text-faint">macOS · Quarantine</span>
+                  <button type="button" class="copy-btn hud-label" data-copy-target="cmd-mac-xattr" data-i18n="ui.copy">Copy</button>
+                </figcaption>
+                <pre><code id="cmd-mac-xattr">xattr -dr com.apple.quarantine /Applications/CandleTracker.app</code></pre>
+              </figure>
+            </div>
+
+            <!-- 04: Self-Hosted Web & Mobile PWA -->
+            <div class="trust-cell" id="pwa">
+              <div class="cell-head">
+                <p class="hud-label accent-ink" data-i18n="pwa.kicker">SELF-HOSTED WEB &amp; MOBILE PWA</p>
+                <span class="hud-label text-faint">04</span>
+              </div>
+              <h3 class="display-h3 mt-sm" data-i18n="pwa.title">Run from source, open on mobile</h3>
+              <p class="cell-copy mt-sm" data-i18n="pwa.subtitle">
+                GitHub Releases ship desktop installers only (Windows, Linux, macOS). For mobile access, serve the production build on Node.js 22+ behind HTTPS (Caddy, Nginx, or Tailscale) and install it to your Home Screen as a PWA.
+              </p>
+
+              <figure class="terminal-box mt-md">
+                <figcaption class="terminal-bar">
+                  <span class="hud-label text-faint">Terminal · Node.js 22+</span>
+                  <button type="button" class="copy-btn hud-label" data-copy-target="cmd-pwa-host" data-i18n="ui.copy">Copy</button>
+                </figcaption>
+                <pre><code id="cmd-pwa-host">git clone https://github.com/cl4sic/CandleTracker-trading-app.git
+cd CandleTracker-trading-app
+pnpm install &amp;&amp; pnpm run build
+HOST=0.0.0.0 PORT=3001 pnpm --filter @aries/backend start</code></pre>
+              </figure>
+
+              <div class="btn-row mt-md">
+                <a
+                  href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-outline btn-sm"
+                  data-i18n="pwa.manualEn"
+                  >User Manual (EN) ↗</a
+                >
+                <a
+                  href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.es.md"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn btn-outline btn-sm"
+                  data-i18n="pwa.manualEs"
+                  >Manual (ES) ↗</a
                 >
               </div>
             </div>
           </div>
-
-          <div class="trust-grid">
-            <div class="trust-card reveal">
-              <h3 data-i18n="security.winCardTitle">Windows SmartScreen &amp; Verification</h3>
-              <p data-i18n="security.winCardDesc">
-                On community builds prior to active SignPath signing, Windows Defender SmartScreen displays "Windows protected your PC". Verify the SHA-256 hash against SHA256SUMS.txt first, then choose More info → Run anyway.
-              </p>
-              <div class="code-box">
-                <pre><code id="cmd-win-sha">certutil -hashfile CandleTracker-2.1.1-win-x64-setup.exe SHA256</code></pre>
-                <button type="button" class="copy-btn" data-copy-target="cmd-win-sha" data-i18n="ui.copy">Copy</button>
-              </div>
-            </div>
-
-            <div class="trust-card reveal">
-              <h3 data-i18n="security.macCardTitle">macOS Gatekeeper &amp; Checksums</h3>
-              <p data-i18n="security.macCardDesc">
-                On unsigned macOS builds, if Gatekeeper blocks the first launch, verify the SHA-256 checksum and remove the quarantine attribute once:
-              </p>
-              <div class="code-box">
-                <pre><code id="cmd-mac-xattr">xattr -cr /Applications/CandleTracker.app</code></pre>
-                <button type="button" class="copy-btn" data-copy-target="cmd-mac-xattr" data-i18n="ui.copy">Copy</button>
-              </div>
-            </div>
-
-            <div class="trust-card reveal">
-              <h3 data-i18n="security.privacyCardTitle">Zero Telemetry · Local-First</h3>
-              <ul class="trust-list">
-                <li data-i18n="security.priv1">No analytics, crash beacons, tracking pixels, or user accounts.</li>
-                <li data-i18n="security.priv2">Drawings, bots, alerts &amp; scripts live exclusively in your local SQLite &amp; IndexedDB.</li>
-                <li data-i18n="security.priv3">Optional private indicators load locally via personal-scripts.json in your OS userData folder.</li>
-                <li data-i18n="security.priv4">Licensed strictly under GNU AGPLv3 — derivative SaaS forks must remain open source.</li>
-              </ul>
-            </div>
-          </div>
         </div>
       </section>
 
-      <!-- Self-Hosted Web & Mobile PWA Section -->
-      <section class="section" id="pwa">
-        <div class="container pwa-layout">
-          <div class="pwa-copy reveal">
-            <span class="section-kicker" data-i18n="pwa.kicker">SELF-HOSTED WEB &amp; MOBILE PWA</span>
-            <h2 class="section-title" data-i18n="pwa.title">Run on your own server, open on any phone</h2>
-            <p class="section-subtitle" data-i18n="pwa.subtitle">
-              CandleTracker ships native installers only for Desktop (Windows, Linux, macOS). Want mobile access? Serve the production build from Node.js 22+ on your LAN or VPS behind HTTPS and add it to your Home Screen as an installable PWA.
+      <!-- 06 / FAQ -->
+      <section class="band" id="faq">
+        <div class="frame">
+          <span class="tick tick-tl" aria-hidden="true"></span>
+          <span class="tick tick-tr" aria-hidden="true"></span>
+
+          <div class="section-bar">
+            <p class="hud-label bar-index">
+              <span class="text-faint">06</span>
+              <span class="bar-slash" aria-hidden="true">/</span>
+              <span>FAQ</span>
             </p>
-
-            <div class="code-box code-box-lg">
-              <pre><code id="cmd-selfhost">git clone https://github.com/cl4sic/CandleTracker-trading-app.git
-cd CandleTracker-trading-app
-pnpm install &amp;&amp; pnpm run build
-CANDLETRACKER_FRONTEND_DIST=./frontend/dist node backend/dist/server.js</code></pre>
-              <button type="button" class="copy-btn" data-copy-target="cmd-selfhost" data-i18n="ui.copy">Copy</button>
-            </div>
-
-            <p class="pwa-hint" data-i18n="pwa.hint">
-              Serves the API, WebSocket relay, and responsive touch-first SPA at http://0.0.0.0:3001. Place behind HTTPS (e.g. Caddy, Nginx, Tailscale) for full Add to Home Screen Service Worker installation.
-            </p>
-
-            <div class="pwa-links">
-              <a
-                href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.md"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn btn-secondary"
-                data-i18n="pwa.manualEn"
-                >User Manual (EN) ↗</a
-              >
-              <a
-                href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.es.md"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="btn btn-ghost"
-                data-i18n="pwa.manualEs"
-                >Manual de Usuario (ES) ↗</a
-              >
-            </div>
+            <p class="hud-label bar-meta" data-i18n="bars.s6Meta">Technical reference</p>
           </div>
 
-          <div class="pwa-phone reveal">
-            <div class="phone-bezel">
-              <div class="phone-notch" aria-hidden="true"></div>
-              <button
-                type="button"
-                class="phone-screen-trigger"
-                data-lightbox-src="./assets/screenshots/mobile-pwa.png"
-                data-lightbox-caption-key="shots.mobile.caption"
-                aria-label="Inspect full-size mobile PWA screenshot"
-              >
-                <img
-                  src="./assets/screenshots/mobile-pwa.png"
-                  alt="CandleTracker responsive mobile PWA interface showing BTCUSDT 4h candles, Bollinger Bands, AO_Norm+ADX, and bottom navigation bar"
-                  width="390"
-                  height="844"
-                  loading="lazy"
-                />
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- FAQ Section -->
-      <section class="section section-alt" id="faq">
-        <div class="container faq-container">
-          <div class="section-header reveal">
-            <span class="section-kicker" data-i18n="faq.kicker">FREQUENTLY ASKED QUESTIONS</span>
-            <h2 class="section-title" data-i18n="faq.title">Quick answers</h2>
+          <div class="section-intro">
+            <h2 class="display-h2" data-i18n-html="faq.title">
+              Common <span class="accent-ink">questions</span>.
+            </h2>
           </div>
 
-          <div class="faq-list reveal">
-            <details class="faq-item" open>
-              <summary data-i18n="faq.q1">Do I need paid data subscriptions or API keys?</summary>
-              <p data-i18n="faq.a1">
-                No. Public real-time crypto quotes &amp; candles stream directly from Binance Spot, while Gold, Oil, S&amp;P 500, ETFs, and stocks load via Yahoo Finance through the local embedded Fastify backend. API keys are only ever needed if you explicitly opt into live Binance order execution inside a Bot.
+          <div class="faq-list border-top">
+            <details class="faq-row" open>
+              <summary class="faq-summary">
+                <span class="hud-label text-faint faq-num">01</span>
+                <span class="faq-q" data-i18n="faq.q1">Do I need paid data subscriptions or API keys?</span>
+                <span class="faq-plus hud-label" aria-hidden="true">+</span>
+              </summary>
+              <p class="faq-a" data-i18n="faq.a1">
+                No. Public real-time crypto quotes and candles stream directly from Binance Spot, while Gold, Oil, S&amp;P 500, ETFs, and stocks load via Yahoo Finance through the embedded local Fastify backend. API keys are only ever needed if you explicitly opt into live Binance order execution inside a Bot.
               </p>
             </details>
 
-            <details class="faq-item">
-              <summary data-i18n="faq.q2">Why does Windows SmartScreen warn on unsigned builds?</summary>
-              <p data-i18n="faq.a2">
-                Windows Defender SmartScreen flags any downloaded .exe that does not yet carry an Authenticode signature from a recognized Certificate Authority. CandleTracker is built strictly on GitHub Actions runners with public SHA256SUMS.txt manifests and is configured for automated two-stage Windows signing via SignPath Foundation.
+            <details class="faq-row">
+              <summary class="faq-summary">
+                <span class="hud-label text-faint faq-num">02</span>
+                <span class="faq-q" data-i18n="faq.q2">Why does Windows SmartScreen warn on unsigned builds?</span>
+                <span class="faq-plus hud-label" aria-hidden="true">+</span>
+              </summary>
+              <p class="faq-a" data-i18n="faq.a2">
+                Windows Defender SmartScreen flags any downloaded .exe that does not yet carry a trusted Authenticode signature from a recognized Certificate Authority. CandleTracker is built strictly on GitHub Actions runners with public SHA256SUMS.txt manifests and is configured for automated two-stage Windows signing via SignPath Foundation.
               </p>
             </details>
 
-            <details class="faq-item">
-              <summary data-i18n="faq.q3">Are there Android (.apk) or iOS (.ipa) releases?</summary>
-              <p data-i18n="faq.a3">
+            <details class="faq-row">
+              <summary class="faq-summary">
+                <span class="hud-label text-faint faq-num">03</span>
+                <span class="faq-q" data-i18n="faq.q3">Are there Android (.apk) or iOS (.ipa) releases?</span>
+                <span class="faq-plus hud-label" aria-hidden="true">+</span>
+              </summary>
+              <p class="faq-a" data-i18n="faq.a3">
                 No. Native builds in GitHub Releases target desktop operating systems only (Windows, Linux, macOS). Mobile devices are supported via the responsive web/PWA interface when self-hosted.
               </p>
             </details>
 
-            <details class="faq-item">
-              <summary data-i18n="faq.q4">Can I keep my own custom indicators &amp; bots private?</summary>
-              <p data-i18n="faq.a4">
+            <details class="faq-row">
+              <summary class="faq-summary">
+                <span class="hud-label text-faint faq-num">04</span>
+                <span class="faq-q" data-i18n="faq.q4">Can I keep my own custom indicators &amp; bots private?</span>
+                <span class="faq-plus hud-label" aria-hidden="true">+</span>
+              </summary>
+              <p class="faq-a" data-i18n="faq.a4">
                 Yes. All custom scripts and bots you create inside the app are stored locally in your OS userData SQLite database and never uploaded anywhere. You can also drop a local personal-scripts.json file in your userData directory (File → Open User Data Folder).
               </p>
             </details>
 
-            <details class="faq-item">
-              <summary data-i18n="faq.q5">What license does CandleTracker use?</summary>
-              <p data-i18n="faq.a5">
+            <details class="faq-row">
+              <summary class="faq-summary">
+                <span class="hud-label text-faint faq-num">05</span>
+                <span class="faq-q" data-i18n="faq.q5">What license does CandleTracker use?</span>
+                <span class="faq-plus hud-label" aria-hidden="true">+</span>
+              </summary>
+              <p class="faq-a" data-i18n="faq.a5">
                 CandleTracker is licensed under GNU AGPLv3 (AGPL-3.0-only). It is free to use, study, modify, and self-host, and any redistributed or network-hosted modified versions must also remain open source under AGPLv3.
               </p>
             </details>
@@ -806,66 +1115,103 @@ CANDLETRACKER_FRONTEND_DIST=./frontend/dist node backend/dist/server.js</code></
       </section>
     </main>
 
-    <!-- Footer -->
-    <footer class="footer">
-      <div class="container footer-inner">
-        <div class="footer-brand">
-          <div class="brand">
-            <img src="./assets/favicon.svg" alt="" width="24" height="24" />
-            <span class="brand-name">CandleTracker</span>
+    <!-- Architectural Footer -->
+    <footer class="site-footer">
+      <div class="frame">
+        <div class="footer-grid hairline-grid">
+          <div class="footer-brand-col">
+            <a href="#top" class="footer-brand-link">
+              <img src="./assets/favicon.svg" alt="" width="24" height="24" />
+              <span class="brand-wordmark">Candle<span class="accent-ink">Tracker</span></span>
+            </a>
+            <p class="footer-desc" data-i18n="footer.tagline">
+              Open-source multi-market charting terminal &amp; quantitative backtesting workbench.
+            </p>
+            <p class="footer-signpath" data-i18n-html="footer.signpath">
+              Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath Foundation</a>.
+            </p>
           </div>
-          <p data-i18n="footer.tagline">
-            Open-source multi-market charting terminal &amp; quantitative backtesting workbench.
-          </p>
-          <p class="footer-signpath" data-i18n-html="footer.signpath">
-            Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>.
-          </p>
+
+          <nav class="footer-col" aria-label="Product">
+            <p class="hud-label text-faint" data-i18n="footer.colProduct">Product</p>
+            <ul>
+              <li><a href="#highlights" data-i18n="nav.highlights">Highlights</a></li>
+              <li><a href="#screenshots" data-i18n="nav.screenshots">Screenshots</a></li>
+              <li><a href="#download" data-i18n="nav.download">Download</a></li>
+              <li><a href="#pwa" data-i18n="nav.trust">Trust &amp; PWA</a></li>
+            </ul>
+          </nav>
+
+          <nav class="footer-col" aria-label="Documentation">
+            <p class="hud-label text-faint" data-i18n="footer.colDocs">Documentation</p>
+            <ul>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/README.md" target="_blank" rel="noopener noreferrer">README (EN)</a>
+              </li>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/README.es.md" target="_blank" rel="noopener noreferrer">README (ES)</a>
+              </li>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.md" target="_blank" rel="noopener noreferrer">User Manual (EN)</a>
+              </li>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.es.md" target="_blank" rel="noopener noreferrer">Manual (ES)</a>
+              </li>
+            </ul>
+          </nav>
+
+          <nav class="footer-col" aria-label="Trust and Source">
+            <p class="hud-label text-faint" data-i18n="footer.colTrust">Trust &amp; Source</p>
+            <ul>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+              </li>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
+              </li>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/CODE_SIGNING_POLICY.md" target="_blank" rel="noopener noreferrer">Code Signing Policy</a>
+              </li>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security Policy</a>
+              </li>
+              <li>
+                <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU AGPLv3 License</a>
+              </li>
+            </ul>
+          </nav>
         </div>
 
-        <div class="footer-cols">
-          <div class="footer-col">
-            <h4 data-i18n="footer.colProduct">Product</h4>
-            <a href="#showcase" data-i18n="nav.showcase">Showcase</a>
-            <a href="#features" data-i18n="nav.features">Features</a>
-            <a href="#download" data-i18n="nav.download">Download</a>
-            <a href="#pwa" data-i18n="nav.pwa">Web &amp; Mobile</a>
-          </div>
-          <div class="footer-col">
-            <h4 data-i18n="footer.colDocs">Documentation</h4>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/README.md" target="_blank" rel="noopener noreferrer">README (EN)</a>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/README.es.md" target="_blank" rel="noopener noreferrer">README (ES)</a>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.md" target="_blank" rel="noopener noreferrer" data-i18n="pwa.manualEn">User Manual (EN)</a>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/docs/USER_MANUAL.es.md" target="_blank" rel="noopener noreferrer" data-i18n="pwa.manualEs">Manual de Usuario (ES)</a>
-          </div>
-          <div class="footer-col">
-            <h4 data-i18n="footer.colTrust">Trust &amp; Source</h4>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/CODE_SIGNING_POLICY.md" target="_blank" rel="noopener noreferrer">Code Signing Policy</a>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security Policy</a>
-            <a href="https://github.com/cl4sic/CandleTracker-trading-app/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU AGPLv3</a>
-          </div>
+        <div class="footer-bottom">
+          <p class="hud-label text-faint">CandleTracker · GNU AGPLv3 · Free &amp; Open Source</p>
+          <p class="hud-label text-faint" data-i18n="footer.disclaimer">
+            For market analysis &amp; research only — not financial advice.
+          </p>
         </div>
-      </div>
-
-      <div class="container footer-bottom">
-        <span>© 2026 CandleTracker Contributors · GNU AGPL-3.0-only</span>
-        <span data-i18n="footer.disclaimer">For market analysis &amp; research only — not financial advice.</span>
       </div>
     </footer>
 
-    <!-- Fullscreen Screenshot Lightbox -->
-    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot viewer" hidden>
+    <!-- Sharp Architectural Lightbox -->
+    <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Full-resolution screenshot viewer" hidden>
       <div class="lightbox-backdrop" id="lightbox-backdrop"></div>
-      <div class="lightbox-content">
-        <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Close">×</button>
-        <button type="button" class="lightbox-nav prev" id="lightbox-prev" aria-label="Previous screenshot">‹</button>
-        <img id="lightbox-img" src="" alt="" />
-        <button type="button" class="lightbox-nav next" id="lightbox-next" aria-label="Next screenshot">›</button>
-        <p class="lightbox-caption" id="lightbox-caption"></p>
+      <div class="lightbox-dialog">
+        <div class="lightbox-bar">
+          <span class="hud-label text-muted" id="lightbox-counter">01 / 07 — Multi-Pane Chart</span>
+          <div class="lightbox-controls">
+            <button type="button" class="lb-btn hud-label" id="lightbox-prev" aria-label="Previous screenshot">← Prev</button>
+            <button type="button" class="lb-btn hud-label" id="lightbox-next" aria-label="Next screenshot">Next →</button>
+            <button type="button" class="lb-btn lb-close hud-label" id="lightbox-close" aria-label="Close">ESC ✕</button>
+          </div>
+        </div>
+        <div class="lightbox-stage">
+          <img id="lightbox-img" src="./assets/screenshots/chart-workspace.png" alt="CandleTracker full-resolution preview" />
+        </div>
+        <div class="lightbox-foot">
+          <p id="lightbox-caption"></p>
+        </div>
       </div>
     </div>
 
-    <script type="module" src="./app.js"></script>
+    <script src="./app.js" defer></script>
   </body>
 </html>

@@ -6,6 +6,13 @@ interface AttachedErrorMonitor {
   assertZeroErrors: () => void;
 }
 
+// Chromium logs an uncatchable network-level console error when an external Binance WS
+// server has a Ping frame already in flight while the client intentionally closes the
+// stream during a symbol/timeframe switch. Keep strict zero-error assertions for all
+// other console errors, page errors, and HTTP >=500 responses.
+const BENIGN_BINANCE_WS_CLOSE_RACE =
+  /WebSocket connection to 'wss:\/\/[^']*binance[^']*' failed:\s*(Ping received after close|WebSocket is closed before the connection is established)/i;
+
 function attachErrorMonitor(page: Page): AttachedErrorMonitor {
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
@@ -13,7 +20,11 @@ function attachErrorMonitor(page: Page): AttachedErrorMonitor {
 
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
-      consoleErrors.push(msg.text());
+      const text = msg.text();
+      if (BENIGN_BINANCE_WS_CLOSE_RACE.test(text)) {
+        return;
+      }
+      consoleErrors.push(text);
     }
   });
 

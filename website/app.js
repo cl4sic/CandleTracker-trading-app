@@ -6,50 +6,50 @@ const FALLBACK_VERSION = 'v2.1.1';
 const SHOTS = [
   {
     id: 'chart',
+    indexLabel: '01',
     src: './assets/screenshots/chart-workspace.png',
-    portrait: false,
     titleKey: 'shots.chart.tab',
     captionKey: 'shots.chart.caption',
   },
   {
     id: 'backtest',
+    indexLabel: '02',
     src: './assets/screenshots/bots-backtest.png',
-    portrait: false,
     titleKey: 'shots.backtest.tab',
     captionKey: 'shots.backtest.caption',
   },
   {
     id: 'bots',
+    indexLabel: '03',
     src: './assets/screenshots/bots-config.png',
-    portrait: false,
     titleKey: 'shots.bots.tab',
     captionKey: 'shots.bots.caption',
   },
   {
     id: 'indicators',
+    indexLabel: '04',
     src: './assets/screenshots/indicators-modal.png',
-    portrait: false,
     titleKey: 'shots.indicators.tab',
     captionKey: 'shots.indicators.caption',
   },
   {
     id: 'scripts',
+    indexLabel: '05',
     src: './assets/screenshots/scripts-editor.png',
-    portrait: false,
     titleKey: 'shots.scripts.tab',
     captionKey: 'shots.scripts.caption',
   },
   {
     id: 'search',
+    indexLabel: '06',
     src: './assets/screenshots/symbol-search.png',
-    portrait: false,
     titleKey: 'shots.search.tab',
     captionKey: 'shots.search.caption',
   },
   {
     id: 'mobile',
+    indexLabel: '07',
     src: './assets/screenshots/mobile-pwa.png',
-    portrait: true,
     titleKey: 'shots.mobile.tab',
     captionKey: 'shots.mobile.caption',
   },
@@ -59,24 +59,33 @@ const I18N = {
   en: {
     pageTitle: 'CandleTracker — Open-Source Market & Quant Trading Terminal',
     nav: {
-      showcase: 'Showcase',
-      features: 'Features',
+      highlights: 'Highlights',
+      screenshots: 'Screenshots',
       download: 'Download',
-      security: 'Security',
-      pwa: 'Web & Mobile',
+      trust: 'Trust & PWA',
       faq: 'FAQ',
       getApp: 'Download',
     },
+    bars: {
+      s1: 'Market & quant terminal · GNU AGPLv3',
+      s2Title: 'Highlights',
+      s2Meta: 'Zero subscriptions · Zero telemetry',
+      s3Title: 'Screenshots',
+      s3Meta: 'Captured live at 2× Retina in CandleTracker',
+      s4Title: 'Get CandleTracker',
+      s4Meta: 'Free · Open source · Desktop binaries',
+      s5Title: 'Trust & Self-Host',
+      s5Meta: 'SignPath Foundation · SHA-256 · Web PWA',
+      s6Meta: 'Technical reference',
+    },
     hero: {
-      badgeOpen: '100% Open Source · GNU AGPLv3',
-      badgeLocal: 'Local-First · Zero Telemetry',
-      title: 'Pro-grade charting &amp; <span class="gradient-text">quant backtesting</span> on your own machine.',
+      title: 'Pro-grade charting &amp; <span class="accent-ink">quant backtesting</span>, built local-first.',
       subtitle:
-        'Real-time Binance & Yahoo Finance feeds with zero API keys, unlimited persistent drawings, in-app TypeScript indicator studio, and zero-lookahead strategy bots — packaged as a fast Electron desktop app for Windows, Linux & macOS.',
+        'Real-time Binance & Yahoo Finance feeds with zero API keys, unlimited persistent drawings, an in-app TypeScript indicator studio, and zero-lookahead strategy bots — packaged as a self-contained desktop app for Windows, Linux, and macOS.',
       downloadCta: 'Download for Desktop',
       downloadForOs: 'Download for {os} · {ver}',
       viewSource: 'View Source on GitHub',
-      metaDefault: 'Windows (.exe) · Linux (.AppImage / .deb) · macOS (.dmg / .zip)',
+      metaDefault: 'Windows (.exe) · Linux (.AppImage / .deb) · macOS (.dmg)',
       allPlatforms: 'All platforms & SHA-256',
     },
     stats: {
@@ -87,156 +96,159 @@ const I18N = {
       local: 'Local SQLite + IndexedDB',
     },
     ui: {
-      zoom: 'Zoom',
-      fullscreen: 'Fullscreen',
+      fullSize: 'Full size',
       copy: 'Copy',
-      copied: 'Copied!',
+      copied: 'Copied',
     },
     showcase: {
-      kicker: 'INTERACTIVE PRODUCT TOUR',
-      title: 'Built for technical traders & quant builders',
+      title: 'Every <span class="accent-ink">workspace</span>, up close.',
       subtitle:
-        'Every screenshot below is captured live at 2× Retina resolution directly from CandleTracker using built-in public indicators and sample strategies. Click any screen to inspect full size.',
+        'Captured directly from CandleTracker using built-in public indicators and sample strategies. Click any panel to inspect at full 2× resolution.',
     },
     shots: {
       chart: {
-        tab: 'Multi-Pane Chart',
-        meta: 'Log scale · Drawings · Dual-axis',
+        tab: 'Multi-Pane Chart Workspace',
+        bar: 'SP500 · 1W · LOG — Multi-Pane Chart, Persistent Drawings & Dual-Axis Overlap',
         caption:
           'Lightweight Charts v5 multi-pane layout with isolated Logarithmic price scale, persistent parallel channels & trendlines, SMA 200, AO_Norm+ADX, and overlapped AO + ADX on independent Right/Left Y-axes.',
       },
       backtest: {
         tab: 'Backtest Performance',
-        meta: 'Equity curve · Alpha · Drawdown',
+        short:
+          'Zero-lookahead Web Worker simulation on 3,000 bars: Equity vs Buy & Hold, Alpha, Profit Factor, Sharpe/Sortino, and Underwater Drawdown.',
         caption:
           'Zero-lookahead Web Worker backtesting on 3,000 bars in 26ms: Strategy equity curve vs Buy & Hold, Alpha, Profit Factor, Sharpe/Sortino, Exit Breakdown (TP/BE/SL/REV), Underwater Drawdown, and monthly returns.',
       },
       bots: {
         tab: 'Strategy & Bot Builder',
-        meta: 'MTF filters · BE · Optimizer',
+        short:
+          'Combine any built-in indicator or custom script with Top-Down HTF bias, SMA/ADX/AO/BBWP filters, Break-Even SL, and Partial TP runners.',
         caption:
           'Configure entry/exit signals from any built-in indicator or custom TypeScript script, Top-Down HTF bias, SMA/ADX/AO/BBWP confluence filters, Break-Even SL, Partial TP runners, and multi-regime optimizer.',
       },
       indicators: {
-        tab: 'Indicators & Overlap',
-        meta: 'Left / Right Y-axis merging',
+        tab: 'Indicators & Dual-Axis Overlap',
+        short:
+          'Overlap any two oscillators into one pane with independent Left and Right Y-axes, edit parameters live, and toggle overlays instantly.',
         caption:
           'Manage active overlays and oscillator panes, overlap any two indicators into one pane with independent Right / Left Y-axes, customize parameters live, and search built-in or custom TypeScript scripts.',
       },
       scripts: {
-        tab: 'TypeScript Studio',
-        meta: 'Web Worker · Live validation',
+        tab: 'TypeScript Indicator Studio',
+        short:
+          'Author and benchmark custom indicators in TypeScript with live Sucrase validation and 30+ Float64Array Pine primitives inside a Web Worker.',
         caption:
           'Write, validate, and benchmark custom indicators in TypeScript using Sucrase compilation and 30+ Pine-compatible Float64Array primitives inside an isolated Web Worker.',
       },
       search: {
         tab: 'Global Ticker Search',
-        meta: 'Crypto · Commodities · Indices',
+        short:
+          'Keyboard-first symbol search (Ctrl+K) uniting Binance Spot crypto pairs with Yahoo Finance commodities, futures, ETFs, stocks, and indices.',
         caption:
           'Instant keyboard-first symbol search (Ctrl+K) uniting Binance Spot crypto pairs and Yahoo Finance commodities, futures, ETFs, stocks, and indices without API keys.',
       },
       mobile: {
         tab: 'Mobile Web PWA',
-        meta: 'Self-hosted · Touch-first',
+        short:
+          'Responsive 390×844 touch-first PWA served from your own self-hosted Node.js instance — charts, indicators, drawings, alerts, and bots on mobile.',
         caption:
           'Responsive 390×844 touch-first PWA layout served from your own self-hosted Node.js instance — full chart, overlays, indicators, drawings, alerts, scripts, and bots in mobile browsers.',
       },
     },
     features: {
-      kicker: 'CAPABILITIES',
-      title: 'Everything you need, zero subscriptions',
+      title: 'What\'s <span class="accent-ink">inside</span>.',
       subtitle: 'No paywalled indicator limits, no locked chart layouts, and no cloud account required.',
       f1: {
-        title: 'Multi-Market Live Data — Zero API Keys',
-        desc: 'Stream real-time crypto via Binance Spot REST + WebSocket (up to 3,000 candles with auto-reconnect & gap backfill) alongside Gold, WTI Crude Oil, S&P 500, NASDAQ ETFs, and global equities through a built-in Yahoo Finance Fastify proxy with TTL caching and deterministic UTC aggregation (1h→4h, 1W→2W).',
+        title: 'Multi-market live data',
+        desc: 'Real-time crypto via Binance Spot REST & WebSocket (up to 3,000 candles with auto-reconnect and gap backfill) alongside Gold, WTI Crude Oil, S&P 500, ETFs, and equities through an embedded Yahoo Finance Fastify proxy with deterministic UTC aggregation.',
       },
       f2: {
-        title: 'Unlimited Persistent Drawings',
-        desc: 'Trendlines, channels, horizontal/vertical lines, Long & Short risk/reward tools, freehand brush, ruler, and notes. Cross-timeframe & log-scale accurate, OHLC Magnet snap, Duplicate (Ctrl+D), and 50-step per-symbol Undo/Redo (Ctrl+Z).',
+        title: 'Unlimited persistent drawings',
+        desc: 'Trendlines, parallel channels, horizontal/vertical lines, Long & Short risk/reward tools, brush, ruler, and notes. Cross-timeframe and log-scale accurate, OHLC Magnet snap, Duplicate (Ctrl+D), and 50-step per-symbol Undo/Redo (Ctrl+Z).',
       },
       f3: {
-        title: 'Multi-Pane & Dual-Axis Merging',
-        desc: 'Candles, Heikin Ashi, and Line modes. Isolated Logarithmic price scale (keeping sub-panes linear), double-click fullscreen on any pane, and TradingView-style indicator overlapping with separate Left / Right Y-axes.',
+        title: 'Multi-pane & dual-axis merging',
+        desc: 'Candles, Heikin Ashi, and Line series on Lightweight Charts v5. Isolated Logarithmic price scale (keeping oscillators linear), double-click fullscreen on any pane, and TradingView-style indicator overlap on separate Left / Right Y-axes.',
       },
       f4: {
-        title: 'Bots, Zero-Lookahead Backtester & Optimizer',
-        desc: 'Simulate any built-in indicator or custom script with strict bar-close execution (next-bar open with slippage & fees), conservative intrabar SL-first ordering, Break-Even SL, Partial TP runners, Top-Down multi-timeframe HTF filters, SMA/ADX/AO/BBWP confluence, H1/H2 out-of-sample parameter optimizer, chart trade overlays, and optional webhooks or Binance Spot/Futures execution.',
+        title: 'Zero-lookahead bots & optimizer',
+        desc: 'Strict bar-close simulation (next-bar open with slippage and fees), conservative intrabar SL-first fills, Break-Even SL, Partial TP runners, Top-Down HTF bias, SMA/ADX/AO/BBWP confluence, H1/H2 out-of-sample optimizer, and optional webhooks or Binance live execution.',
       },
       f5: {
-        title: 'TypeScript Indicator Studio',
-        desc: 'Port Pine Script logic cleanly into TypeScript executed in an isolated Web Worker with 30+ typed Float64Array TA primitives (SMA, EMA, WMA, RMA, HMA, ALMA, T3, RSI, ADX, AO, StDev, VWMA, MFI, Stoch, Pivots, Crossovers).',
+        title: 'TypeScript indicator studio',
+        desc: 'Write or port Pine Script strategies into TypeScript compiled live with Sucrase inside an isolated Web Worker. Includes 30+ typed Float64Array TA primitives (SMA, EMA, WMA, RMA, HMA, ALMA, T3, RSI, ADX, AO, StDev, VWMA, MFI, Stoch, Pivots).',
       },
       f6: {
-        title: 'Alerts, Command Palette & Local Sync',
-        desc: 'Background alert engine with audio chimes and Discord/Telegram webhooks, Ctrl+K Command Palette, offline User Manual (EN/ES), bidirectional IndexedDB + SQLite sync, and 1-click full JSON backup/restore.',
+        title: 'Alerts, command palette & local sync',
+        desc: 'Background alert engine with audio chimes and Discord/Telegram webhooks, Ctrl+K Command Palette, offline User Manual (EN/ES), bidirectional IndexedDB + SQLite persistence, and 1-click full JSON workspace backup/restore.',
       },
     },
     download: {
-      kicker: 'DESKTOP INSTALLERS',
-      title: 'Download CandleTracker',
+      kicker: 'SELF-CONTAINED ELECTRON BINARIES',
+      title: 'Download <span class="accent-ink">CandleTracker</span>.',
       subtitle:
-        'Self-contained Electron desktop binaries built exclusively on GitHub-hosted runners with embedded Fastify & SQLite. Always free, always open source.',
-      loadingRelease: 'Latest official release: {ver}',
+        'Compiled exclusively on GitHub-hosted CI runners with embedded Fastify & SQLite. Always free, always open source under GNU AGPLv3.',
+      check1: 'Zero telemetry',
+      check2: 'SHA256SUMS.txt verified',
+      check3: 'Desktop only (Web PWA for mobile)',
+      loadingRelease: 'Latest official release · {ver}',
       releaseNotes: 'Release notes ↗',
-      detected: 'Your OS',
+      noMobileShort:
+        'No native Android (.apk) or iOS (.ipa) releases — phones run the self-hosted Web PWA below.',
+      platform: 'Platform',
+      detected: 'Your system',
       winNote:
-        'Installs per-user (no admin UAC prompt) or runs directly without installation via Portable mode. Local data saved in %APPDATA%\\CandleTracker.',
-      winSetup: 'Download Setup (.exe)',
-      winPortable: 'Download Portable (.exe)',
+        'Per-user NSIS installer (no admin UAC prompt) or zero-install Portable executable. Data stored in %APPDATA%\\CandleTracker.',
+      winSetup: 'Setup Installer (.exe)',
+      winSetupRow: 'NSIS Installer (64-bit)',
+      winPortable: 'Portable Executable (64-bit)',
+      filesWin: 'Windows release files',
       linuxNote:
-        'Zero SmartScreen or Gatekeeper prompts. Runs as a portable AppImage or native Debian package. Local data saved in ~/.config/CandleTracker.',
-      linuxAppImage: 'Download .AppImage',
-      linuxDeb: 'Download .deb Package',
+        'No SmartScreen or Gatekeeper prompts. Runs as a portable AppImage on any distro or as a native Debian/Ubuntu package. Data in ~/.config/CandleTracker.',
+      linuxAppImage: 'AppImage (x86_64)',
+      linuxAppImageRow: 'Universal AppImage',
+      linuxDeb: 'Debian / Ubuntu (.deb)',
+      filesLinux: 'Linux release files',
       macNote:
-        'Native DMG installers for M1/M2/M3/M4 and Intel Macs. Local data stored in ~/Library/Application Support/CandleTracker.',
-      macArm64: 'Download Apple Silicon (.dmg)',
-      macX64: 'Download Intel (.dmg)',
-      checksumTitle: 'Verify integrity:',
-      checksumText: 'Every GitHub Release includes',
-      checksumSuffix: 'generated directly on CI runners.',
-      noMobileTitle: 'Desktop binaries only:',
-      noMobileText:
-        'No native Android (.apk) or iOS (.ipa) binaries are distributed — phones and tablets run CandleTracker via the self-hosted web PWA below.',
+        'Native DMG disk images for M1/M2/M3/M4 and Intel Macs. Local data stored in ~/Library/Application Support/CandleTracker.',
+      macArm64: 'Apple Silicon (.dmg)',
+      macArm64Row: 'Apple Silicon (arm64)',
+      macX64: 'Intel Mac (x64)',
+      filesMac: 'macOS release files',
     },
     security: {
-      kicker: 'TRUST, SIGNING & PRIVACY',
-      title: 'Transparent builds, zero telemetry',
-      subtitle:
-        'Every installer is compiled exclusively on GitHub-hosted runners from public AGPLv3 source code — never from private developer machines.',
+      kickerSign: 'CODE SIGNING & PROVENANCE',
       signpathHeading: 'Open-Source Code Signing Policy',
       signpathText:
-        'Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>. Two-stage Windows CI signing covers both the embedded <code>CandleTracker.exe</code> and the NSIS / Portable installers.',
-      policyLink: 'Read Code Signing & Privacy Policy ↗',
+        'Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath Foundation</a>. Two-stage Windows CI signing covers both the embedded <code>CandleTracker.exe</code> binary and the NSIS / Portable installers, built strictly on GitHub-hosted runners.',
+      policyLink: 'Signing Policy ↗',
       securityLink: 'Security Policy ↗',
-      licenseLink: 'GNU AGPLv3 License ↗',
-      winCardTitle: 'Windows SmartScreen & Verification',
-      winCardDesc:
-        'On community builds prior to active SignPath signing, Windows Defender SmartScreen displays "Windows protected your PC". Verify the SHA-256 hash against SHA256SUMS.txt first, then choose More info → Run anyway.',
-      macCardTitle: 'macOS Gatekeeper & Checksums',
-      macCardDesc:
-        'On unsigned macOS builds, if Gatekeeper blocks the first launch, verify the SHA-256 checksum and remove the quarantine attribute once:',
-      privacyCardTitle: 'Zero Telemetry · Local-First',
+      licenseLink: 'GNU AGPLv3 ↗',
+      kickerPriv: 'LOCAL-FIRST ARCHITECTURE',
+      privacyCardTitle: 'Zero telemetry, local SQLite',
       priv1: 'No analytics, crash beacons, tracking pixels, or user accounts.',
-      priv2: 'Drawings, bots, alerts & scripts live exclusively in your local SQLite & IndexedDB.',
+      priv2: 'Drawings, bots, alerts, and scripts live exclusively in local SQLite & IndexedDB.',
       priv3: 'Optional private indicators load locally via personal-scripts.json in your OS userData folder.',
       priv4: 'Licensed strictly under GNU AGPLv3 — derivative SaaS forks must remain open source.',
+      kickerVerify: 'INTEGRITY VERIFICATION',
+      verifyTitle: 'Verify SHA-256 & OS first run',
+      winCardDesc:
+        'Verify downloaded binaries against SHA256SUMS.txt before opening. On unsigned community builds prior to active signing, choose More info → Run anyway on Windows, or clear quarantine once on macOS:',
     },
     pwa: {
       kicker: 'SELF-HOSTED WEB & MOBILE PWA',
-      title: 'Run on your own server, open on any phone',
+      title: 'Run from source, open on mobile',
       subtitle:
-        'CandleTracker ships native installers only for Desktop (Windows, Linux, macOS). Want mobile access? Serve the production build from Node.js 22+ on your LAN or VPS behind HTTPS and add it to your Home Screen as an installable PWA.',
-      hint: 'Serves the API, WebSocket relay, and responsive touch-first SPA at http://0.0.0.0:3001. Place behind HTTPS (e.g. Caddy, Nginx, Tailscale) for full Add to Home Screen Service Worker installation.',
+        'GitHub Releases ship desktop installers only (Windows, Linux, macOS). For mobile access, serve the production build on Node.js 22+ behind HTTPS (Caddy, Nginx, or Tailscale) and install it to your Home Screen as a PWA.',
       manualEn: 'User Manual (EN) ↗',
-      manualEs: 'Manual de Usuario (ES) ↗',
+      manualEs: 'Manual (ES) ↗',
     },
     faq: {
-      kicker: 'FREQUENTLY ASKED QUESTIONS',
-      title: 'Quick answers',
+      title: 'Common <span class="accent-ink">questions</span>.',
       q1: 'Do I need paid data subscriptions or API keys?',
-      a1: 'No. Public real-time crypto quotes & candles stream directly from Binance Spot, while Gold, Oil, S&P 500, ETFs, and stocks load via Yahoo Finance through the local embedded Fastify backend. API keys are only ever needed if you explicitly opt into live Binance order execution inside a Bot.',
+      a1: 'No. Public real-time crypto quotes and candles stream directly from Binance Spot, while Gold, Oil, S&P 500, ETFs, and stocks load via Yahoo Finance through the embedded local Fastify backend. API keys are only ever needed if you explicitly opt into live Binance order execution inside a Bot.',
       q2: 'Why does Windows SmartScreen warn on unsigned builds?',
-      a2: 'Windows Defender SmartScreen flags any downloaded .exe that does not yet carry an Authenticode signature from a recognized Certificate Authority. CandleTracker is built strictly on GitHub Actions runners with public SHA256SUMS.txt manifests and is configured for automated two-stage Windows signing via SignPath Foundation.',
+      a2: 'Windows Defender SmartScreen flags any downloaded .exe that does not yet carry a trusted Authenticode signature from a recognized Certificate Authority. CandleTracker is built strictly on GitHub Actions runners with public SHA256SUMS.txt manifests and is configured for automated two-stage Windows signing via SignPath Foundation.',
       q3: 'Are there Android (.apk) or iOS (.ipa) releases?',
       a3: 'No. Native builds in GitHub Releases target desktop operating systems only (Windows, Linux, macOS). Mobile devices are supported via the responsive web/PWA interface when self-hosted.',
       q4: 'Can I keep my own custom indicators & bots private?',
@@ -247,7 +259,7 @@ const I18N = {
     footer: {
       tagline: 'Open-source multi-market charting terminal & quantitative backtesting workbench.',
       signpath:
-        'Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>.',
+        'Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath Foundation</a>.',
       colProduct: 'Product',
       colDocs: 'Documentation',
       colTrust: 'Trust & Source',
@@ -257,24 +269,33 @@ const I18N = {
   es: {
     pageTitle: 'CandleTracker — Terminal Open Source de Gráficos y Trading Cuantitativo',
     nav: {
-      showcase: 'Capturas',
-      features: 'Funciones',
+      highlights: 'Funciones',
+      screenshots: 'Capturas',
       download: 'Descargar',
-      security: 'Seguridad',
-      pwa: 'Web y Móvil',
+      trust: 'Seguridad y PWA',
       faq: 'FAQ',
       getApp: 'Descargar',
     },
+    bars: {
+      s1: 'Terminal de mercados y backtesting · GNU AGPLv3',
+      s2Title: 'Funciones',
+      s2Meta: 'Cero suscripciones · Cero telemetría',
+      s3Title: 'Capturas',
+      s3Meta: 'Tomadas en vivo a 2× Retina en CandleTracker',
+      s4Title: 'Descargar CandleTracker',
+      s4Meta: 'Gratis · Open source · Binarios de escritorio',
+      s5Title: 'Seguridad y Autoalojamiento',
+      s5Meta: 'SignPath Foundation · SHA-256 · Web PWA',
+      s6Meta: 'Referencia técnica',
+    },
     hero: {
-      badgeOpen: '100 % Open Source · GNU AGPLv3',
-      badgeLocal: 'Local-First · Cero Telemetría',
-      title: 'Gráficos profesionales y <span class="gradient-text">backtesting cuantitativo</span> en tu propio equipo.',
+      title: 'Gráficos profesionales y <span class="accent-ink">backtesting cuantitativo</span>, 100 % local.',
       subtitle:
-        'Datos en tiempo real de Binance y Yahoo Finance sin API keys, dibujos persistentes ilimitados, estudio TypeScript de indicadores y bots con backtesting sin repintado — empaquetado como app Electron para Windows, Linux y macOS.',
+        'Datos en tiempo real de Binance y Yahoo Finance sin API keys, dibujos persistentes ilimitados, estudio TypeScript de indicadores y bots sin repintado — empaquetado como app de escritorio autocontenida para Windows, Linux y macOS.',
       downloadCta: 'Descargar para Escritorio',
       downloadForOs: 'Descargar para {os} · {ver}',
       viewSource: 'Ver código en GitHub',
-      metaDefault: 'Windows (.exe) · Linux (.AppImage / .deb) · macOS (.dmg / .zip)',
+      metaDefault: 'Windows (.exe) · Linux (.AppImage / .deb) · macOS (.dmg)',
       allPlatforms: 'Todas las plataformas y SHA-256',
     },
     stats: {
@@ -285,152 +306,155 @@ const I18N = {
       local: 'SQLite + IndexedDB local',
     },
     ui: {
-      zoom: 'Ampliar',
-      fullscreen: 'Pantalla completa',
+      fullSize: 'Tamaño real',
       copy: 'Copiar',
-      copied: '¡Copiado!',
+      copied: 'Copiado',
     },
     showcase: {
-      kicker: 'RECORRIDO INTERACTIVO',
-      title: 'Diseñada para traders técnicos y creadores cuantitativos',
+      title: 'Cada <span class="accent-ink">pantalla</span>, al detalle.',
       subtitle:
-        'Todas las capturas están tomadas en vivo a resolución 2× Retina directamente desde CandleTracker usando solo indicadores base y estrategias públicas. Haz clic en cualquier pantalla para ampliarla.',
+        'Capturas reales a resolución 2× Retina tomadas directamente en CandleTracker con indicadores base y estrategias públicas. Pulsa en cualquier panel para verlo a tamaño completo.',
     },
     shots: {
       chart: {
         tab: 'Gráfico Multi-Panel',
-        meta: 'Escala Log · Dibujos · Doble eje',
+        bar: 'SP500 · 1W · LOG — Gráfico Multi-Panel, Dibujos Persistentes y Doble Eje',
         caption:
           'Motor Lightweight Charts v5 multi-panel con escala Logarítmica aislada al precio, canales paralelos y líneas de tendencia persistentes, SMA 200, AO_Norm+ADX y AO + ADX solapados con ejes Izquierdo/Derecho independientes.',
       },
       backtest: {
         tab: 'Rendimiento Backtest',
-        meta: 'Curva de capital · Alpha · Drawdown',
+        short:
+          'Simulación en Web Worker sin look-ahead sobre 3.000 velas: curva de capital vs Buy & Hold, Alpha, Profit Factor, Sharpe/Sortino y drawdown.',
         caption:
           'Backtesting en Web Worker sin look-ahead sobre 3.000 velas en 26 ms: curva de capital vs Buy & Hold, Alpha, Profit Factor, Sharpe/Sortino, desglose de salidas (TP/BE/SL/REV), drawdown submarino y retornos mensuales.',
       },
       bots: {
-        tab: 'Constructor de Bots',
-        meta: 'Filtros MTF · BE · Optimizador',
+        tab: 'Constructor de Estrategias y Bots',
+        short:
+          'Combina cualquier indicador base o script propio con sesgo Top-Down HTF, filtros SMA/ADX/AO/BBWP, Stop Loss a Break-Even y TP parcial.',
         caption:
           'Configura señales de entrada/salida con cualquier indicador base o script TypeScript propio, sesgo Top-Down multi-temporalidad, filtros SMA/ADX/AO/BBWP, Stop Loss a Break-Even, TP parcial y optimizador multi-régimen.',
       },
       indicators: {
-        tab: 'Indicadores y Solapado',
-        meta: 'Ejes Y Izquierdo / Derecho',
+        tab: 'Indicadores y Doble Eje Solapado',
+        short:
+          'Solapa dos osciladores en un mismo panel con ejes Izquierdo y Derecho independientes, ajusta parámetros en vivo y activa overlays al instante.',
         caption:
           'Gestiona overlays y subpaneles activos, solapa dos indicadores en el mismo panel con ejes Izquierdo/Derecho independientes, ajusta parámetros en vivo y busca entre indicadores base o scripts TypeScript.',
       },
       scripts: {
-        tab: 'Estudio TypeScript',
-        meta: 'Web Worker · Validación en vivo',
+        tab: 'Estudio TypeScript de Indicadores',
+        short:
+          'Programa y valida indicadores propios en TypeScript con compilación Sucrase en vivo y más de 30 primitivas Float64Array en Web Worker.',
         caption:
           'Escribe, valida y mide rendimiento de indicadores propios en TypeScript con compilación Sucrase en vivo y más de 30 primitivas Float64Array compatibles con Pine dentro de un Web Worker aislado.',
       },
       search: {
-        tab: 'Buscador Global',
-        meta: 'Cripto · Materias primas · Índices',
+        tab: 'Buscador Global de Activos',
+        short:
+          'Búsqueda instantánea desde teclado (Ctrl+K) unificando pares Binance Spot con materias primas, futuros, ETFs, acciones e índices de Yahoo Finance.',
         caption:
           'Búsqueda instantánea desde teclado (Ctrl+K) unificando pares Binance Spot con materias primas, futuros, ETFs, acciones e índices de Yahoo Finance sin API keys.',
       },
       mobile: {
         tab: 'Web PWA Móvil',
-        meta: 'Autoalojada · Táctil',
+        short:
+          'Interfaz móvil 390×844 táctil servida desde tu propia instancia Node.js autoalojada: gráficos, indicadores, dibujos, alertas y bots en móvil.',
         caption:
           'Interfaz móvil responsiva 390×844 servida desde tu propia instancia Node.js autoalojada: gráfico completo, indicadores, dibujos, alertas, scripts y bots desde el navegador del teléfono.',
       },
     },
     features: {
-      kicker: 'CAPACIDADES',
-      title: 'Todo lo que necesitas, cero suscripciones',
+      title: 'Qué hay <span class="accent-ink">dentro</span>.',
       subtitle: 'Sin límites de indicadores de pago, sin diseños bloqueados y sin cuentas en la nube.',
       f1: {
-        title: 'Datos Multi-Mercado en Vivo — Sin API Keys',
-        desc: 'Criptomonedas en tiempo real vía Binance Spot REST + WebSocket (hasta 3.000 velas con reconexión automática) junto con Oro, Petróleo WTI, S&P 500, ETFs NASDAQ y acciones globales mediante proxy Fastify hacia Yahoo Finance con caché TTL y agregación UTC determinista (1h→4h, 1W→2W).',
+        title: 'Datos multi-mercado en vivo',
+        desc: 'Criptomonedas en tiempo real vía Binance Spot REST y WebSocket (hasta 3.000 velas con reconexión automática) junto con Oro, Petróleo WTI, S&P 500, ETFs y acciones mediante proxy Fastify hacia Yahoo Finance con agregación UTC determinista.',
       },
       f2: {
-        title: 'Dibujos Persistentes Ilimitados',
-        desc: 'Líneas de tendencia, canales, horizontales/verticales, herramientas Long y Short (Riesgo/Beneficio), pincel libre, regla y notas. Precisión entre temporalidades y en escala logarítmica, imán OHLC, Duplicar (Ctrl+D) y 50 pasos Undo/Redo por activo (Ctrl+Z).',
+        title: 'Dibujos persistentes ilimitados',
+        desc: 'Líneas de tendencia, canales paralelos, horizontales/verticales, herramientas Long y Short (Riesgo/Beneficio), pincel, regla y notas. Precisión entre temporalidades y escala log, imán OHLC, Duplicar (Ctrl+D) y 50 pasos Undo/Redo (Ctrl+Z).',
       },
       f3: {
-        title: 'Multi-Panel y Doble Eje Solapado',
-        desc: 'Velas, Heikin Ashi y Línea. Escala Logarítmica aislada al panel de precio (manteniendo los osciladores lineales), doble clic para pantalla completa en cualquier panel y solapado estilo TradingView con ejes Izquierdo y Derecho.',
+        title: 'Multi-panel y doble eje solapado',
+        desc: 'Velas, Heikin Ashi y Línea sobre Lightweight Charts v5. Escala Logarítmica aislada al panel de precio (manteniendo los osciladores lineales), doble clic para pantalla completa y solapado estilo TradingView con ejes Izquierdo/Derecho.',
       },
       f4: {
-        title: 'Bots, Backtester sin Repintado y Optimizador',
-        desc: 'Simula cualquier indicador base o script propio con ejecución estricta al cierre de vela (apertura siguiente con slippage y comisiones), orden conservador intravela SL-primero, Break-Even, TP parcial, filtros Top-Down HTF, confluencia SMA/ADX/AO/BBWP, optimizador out-of-sample H1/H2, overlay de trades en gráfico y webhooks o ejecución Binance opcional.',
+        title: 'Bots sin repintado y optimizador',
+        desc: 'Simulación estricta al cierre de vela (apertura siguiente con slippage y comisiones), orden conservador intravela SL-primero, Break-Even, TP parcial, filtros Top-Down HTF, confluencia SMA/ADX/AO/BBWP, optimizador H1/H2 y webhooks o Binance opcional.',
       },
       f5: {
-        title: 'Estudio de Indicadores TypeScript',
-        desc: 'Porta lógica de Pine Script limpiamente a TypeScript ejecutado en un Web Worker aislado con más de 30 primitivas TA en Float64Array (SMA, EMA, WMA, RMA, HMA, ALMA, T3, RSI, ADX, AO, StDev, VWMA, MFI, Stoch, Pivotes y Cruces).',
+        title: 'Estudio TypeScript de indicadores',
+        desc: 'Escribe o porta lógica de Pine Script a TypeScript compilado al vuelo con Sucrase en un Web Worker aislado. Incluye más de 30 primitivas TA en Float64Array (SMA, EMA, WMA, RMA, HMA, ALMA, T3, RSI, ADX, AO, StDev, VWMA, MFI, Stoch, Pivotes).',
       },
       f6: {
-        title: 'Alertas, Paleta de Comandos y Sincronización Local',
-        desc: 'Motor de alertas en segundo plano con aviso sonoro y webhooks Discord/Telegram, Paleta de Comandos Ctrl+K, Manual de Usuario offline (EN/ES), sincronización IndexedDB + SQLite y copia/restauración JSON en 1 clic.',
+        title: 'Alertas, paleta de comandos y SQLite',
+        desc: 'Motor de alertas en segundo plano con aviso sonoro y webhooks Discord/Telegram, Paleta Ctrl+K, Manual offline (EN/ES), persistencia bidireccional IndexedDB + SQLite y copia/restauración JSON en 1 clic.',
       },
     },
     download: {
-      kicker: 'INSTALADORES DE ESCRITORIO',
-      title: 'Descargar CandleTracker',
+      kicker: 'BINARIOS ELECTRON AUTOCONTENIDOS',
+      title: 'Descargar <span class="accent-ink">CandleTracker</span>.',
       subtitle:
-        'Binarios Electron autocontenidos compilados exclusivamente en runners de GitHub Actions con Fastify y SQLite embebidos. Siempre gratis, siempre open source.',
-      loadingRelease: 'Última release oficial: {ver}',
+        'Compilados exclusivamente en runners de GitHub Actions con Fastify y SQLite embebidos. Siempre gratis, siempre open source bajo GNU AGPLv3.',
+      check1: 'Cero telemetría',
+      check2: 'Verificado con SHA256SUMS.txt',
+      check3: 'Solo escritorio (Web PWA para móvil)',
+      loadingRelease: 'Última release oficial · {ver}',
       releaseNotes: 'Notas de versión ↗',
+      noMobileShort:
+        'No hay binarios nativos Android (.apk) ni iOS (.ipa) — en móviles se usa la Web PWA autoalojada más abajo.',
+      platform: 'Plataforma',
       detected: 'Tu sistema',
       winNote:
-        'Instalación por usuario (sin pedir permisos UAC de administrador) o ejecución directa sin instalar en modo Portátil. Datos locales en %APPDATA%\\CandleTracker.',
-      winSetup: 'Descargar Instalador (.exe)',
-      winPortable: 'Descargar Portátil (.exe)',
+        'Instalador NSIS por usuario (sin pedir UAC de administrador) o ejecutable Portátil sin instalación. Datos locales en %APPDATA%\\CandleTracker.',
+      winSetup: 'Instalador Setup (.exe)',
+      winSetupRow: 'Instalador NSIS (64 bits)',
+      winPortable: 'Ejecutable Portátil (64 bits)',
+      filesWin: 'Archivos de release Windows',
       linuxNote:
-        'Sin avisos de SmartScreen ni Gatekeeper. Disponible en AppImage portátil o paquete nativo Debian/Ubuntu. Datos locales en ~/.config/CandleTracker.',
-      linuxAppImage: 'Descargar .AppImage',
-      linuxDeb: 'Descargar paquete .deb',
+        'Sin avisos de SmartScreen ni Gatekeeper. Funciona como AppImage portátil en cualquier distro o paquete nativo Debian/Ubuntu. Datos en ~/.config/CandleTracker.',
+      linuxAppImage: 'AppImage (x86_64)',
+      linuxAppImageRow: 'AppImage Universal',
+      linuxDeb: 'Debian / Ubuntu (.deb)',
+      filesLinux: 'Archivos de release Linux',
       macNote:
-        'Instaladores nativos DMG para Mac Apple Silicon (M1/M2/M3/M4) e Intel. Datos locales en ~/Library/Application Support/CandleTracker.',
-      macArm64: 'Descargar Apple Silicon (.dmg)',
-      macX64: 'Descargar Intel (.dmg)',
-      checksumTitle: 'Verifica la integridad:',
-      checksumText: 'Cada GitHub Release incluye',
-      checksumSuffix: 'generado directamente en los runners de CI.',
-      noMobileTitle: 'Solo binarios de escritorio:',
-      noMobileText:
-        'No se distribuyen binarios nativos Android (.apk) ni iOS (.ipa) — en móviles y tablets se utiliza la interfaz web PWA autoalojada más abajo.',
+        'Imágenes DMG nativas para Mac Apple Silicon (M1/M2/M3/M4) e Intel. Datos locales en ~/Library/Application Support/CandleTracker.',
+      macArm64: 'Apple Silicon (.dmg)',
+      macArm64Row: 'Apple Silicon (arm64)',
+      macX64: 'Mac Intel (x64)',
+      filesMac: 'Archivos de release macOS',
     },
     security: {
-      kicker: 'CONFIANZA, FIRMA Y PRIVACIDAD',
-      title: 'Compilaciones transparentes, cero telemetría',
-      subtitle:
-        'Cada instalador se compila exclusivamente en runners de GitHub Actions a partir del código público AGPLv3 — nunca desde ordenadores personales.',
-      signpathHeading: 'Política de Firma de Código Open Source',
+      kickerSign: 'FIRMA DE CÓDIGO Y PROCEDENCIA',
+      signpathHeading: 'Política de Firma Open Source',
       signpathText:
-        'Firma de código gratuita proporcionada por <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>, certificado emitido por <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>. La firma en dos fases en CI cubre tanto el <code>CandleTracker.exe</code> interno como los instaladores NSIS y Portátil.',
-      policyLink: 'Leer Política de Firma y Privacidad ↗',
+        'Firma de código gratuita proporcionada por <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath.io</a>, certificado emitido por <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath Foundation</a>. La firma en dos fases en CI cubre tanto el binario interno <code>CandleTracker.exe</code> como los instaladores NSIS y Portátil.',
+      policyLink: 'Política de Firma ↗',
       securityLink: 'Política de Seguridad ↗',
-      licenseLink: 'Licencia GNU AGPLv3 ↗',
-      winCardTitle: 'Windows SmartScreen y Verificación',
-      winCardDesc:
-        'En compilaciones comunitarias antes de activar los secretos de SignPath, Windows Defender SmartScreen muestra "Windows protegió su PC". Verifica primero el hash SHA-256 con SHA256SUMS.txt y pulsa Más información → Ejecutar de todas formas.',
-      macCardTitle: 'macOS Gatekeeper y Checksums',
-      macCardDesc:
-        'En compilaciones de macOS sin firma Apple, si Gatekeeper bloquea el primer arranque, verifica el SHA-256 y elimina el atributo de cuarentena una vez:',
-      privacyCardTitle: 'Cero Telemetría · Local-First',
+      licenseLink: 'GNU AGPLv3 ↗',
+      kickerPriv: 'ARQUITECTURA LOCAL-FIRST',
+      privacyCardTitle: 'Cero telemetría, SQLite local',
       priv1: 'Sin analíticas, sin envío de errores, sin rastreadores ni cuentas de usuario.',
-      priv2: 'Tus dibujos, bots, alertas y scripts viven exclusivamente en tu SQLite e IndexedDB local.',
-      priv3: 'Los indicadores privados opcionales se cargan localmente mediante personal-scripts.json en tu carpeta userData.',
-      priv4: 'Licencia estricta GNU AGPLv3 — cualquier fork o SaaS derivado debe seguir siendo código abierto.',
+      priv2: 'Tus dibujos, bots, alertas y scripts viven exclusivamente en SQLite e IndexedDB local.',
+      priv3: 'Los indicadores privados opcionales se cargan localmente vía personal-scripts.json en tu carpeta userData.',
+      priv4: 'Licencia estricta GNU AGPLv3 — cualquier fork o SaaS derivado debe seguir siendo open source.',
+      kickerVerify: 'VERIFICACIÓN DE INTEGRIDAD',
+      verifyTitle: 'Verificar SHA-256 y primer arranque',
+      winCardDesc:
+        'Comprueba siempre los binarios descargados frente a SHA256SUMS.txt. En compilaciones comunitarias sin firma activa, pulsa Más información → Ejecutar de todas formas en Windows, o retira la cuarentena una vez en macOS:',
     },
     pwa: {
       kicker: 'WEB AUTOALOJADA Y PWA MÓVIL',
-      title: 'Sírvela en tu servidor, ábrela en cualquier móvil',
+      title: 'Compila en local, ábrela en móvil',
       subtitle:
-        'CandleTracker publica instaladores nativos únicamente para escritorio (Windows, Linux y macOS). ¿Quieres usarla en móvil? Sirve la compilación de producción con Node.js 22+ en tu red local o VPS tras HTTPS y añádela a la pantalla de inicio como PWA.',
-      hint: 'Sirve la API, el WebSocket y la SPA táctil responsiva en http://0.0.0.0:3001. Colócala detrás de HTTPS (p. ej. Caddy, Nginx o Tailscale) para instalar el Service Worker como PWA.',
+        'GitHub Releases distribuye únicamente instaladores de escritorio (Windows, Linux y macOS). Para usarla en móvil, sirve la build de producción en Node.js 22+ tras HTTPS (Caddy, Nginx o Tailscale) y añádela a la pantalla de inicio como PWA.',
       manualEn: 'Manual de Usuario (EN) ↗',
-      manualEs: 'Manual de Usuario (ES) ↗',
+      manualEs: 'Manual (ES) ↗',
     },
     faq: {
-      kicker: 'PREGUNTAS FRECUENTES',
-      title: 'Respuestas rápidas',
+      title: 'Preguntas <span class="accent-ink">frecuentes</span>.',
       q1: '¿Necesito suscripciones de datos de pago o API keys?',
       a1: 'No. Las criptomonedas en tiempo real llegan directamente de Binance Spot, y el Oro, Petróleo, S&P 500, ETFs y acciones se cargan vía Yahoo Finance desde el backend local Fastify embebido. Solo hacen falta API keys si activas voluntariamente la ejecución real de órdenes en Binance dentro de un Bot.',
       q2: '¿Por qué salta el aviso de Windows SmartScreen en builds sin firmar?',
@@ -445,7 +469,7 @@ const I18N = {
     footer: {
       tagline: 'Terminal open source multi-mercado de gráficos y laboratorio de backtesting cuantitativo.',
       signpath:
-        'Firma de código gratuita proporcionada por <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer">SignPath.io</a>, certificado por <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer">SignPath Foundation</a>.',
+        'Firma de código gratuita proporcionada por <a href="https://signpath.io/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath.io</a>, certificado por <a href="https://signpath.org/" target="_blank" rel="noopener noreferrer" class="inline-link">SignPath Foundation</a>.',
       colProduct: 'Producto',
       colDocs: 'Documentación',
       colTrust: 'Confianza y Código',
@@ -484,7 +508,6 @@ let currentLang = (() => {
   return 'en';
 })();
 
-let currentShotIndex = 0;
 let lightboxIndex = 0;
 let latestReleaseState = {
   version: FALLBACK_VERSION,
@@ -525,8 +548,9 @@ function applyTranslations() {
   });
 
   updateReleaseUi();
-  renderShowcaseShot(currentShotIndex);
-  if (!document.getElementById('lightbox').hidden) {
+
+  const lb = document.getElementById('lightbox');
+  if (lb && !lb.hidden) {
     renderLightbox();
   }
 }
@@ -553,56 +577,114 @@ function updateReleaseUi() {
     shaCmd.textContent = `certutil -hashfile ${winFile} SHA256`;
   }
 
-  const bindings = [
-    ['dl-win-setup', 'size-win-setup', assets.winSetup],
-    ['dl-win-portable', 'size-win-portable', assets.winPortable],
-    ['dl-linux-appimage', 'size-linux-appimage', assets.linuxAppImage],
-    ['dl-linux-deb', 'size-linux-deb', assets.linuxDeb],
-    ['dl-mac-arm64', 'size-mac-arm64', assets.macArm64],
-    ['dl-mac-x64', 'size-mac-x64', assets.macX64],
+  const fallbackHref = latestReleaseState.htmlUrl || RELEASES_PAGE;
+
+  const fileBindings = [
+    {
+      links: ['dl-win-setup', 'dl-win-setup-row'],
+      nameId: 'name-win-setup',
+      sizeId: 'size-win-setup',
+      fallbackName: `CandleTracker-${verNoV}-win-x64-setup.exe`,
+      asset: assets.winSetup,
+    },
+    {
+      links: ['dl-win-portable'],
+      nameId: 'name-win-portable',
+      sizeId: 'size-win-portable',
+      fallbackName: `CandleTracker-${verNoV}-win-x64-portable.exe`,
+      asset: assets.winPortable,
+    },
+    {
+      links: ['dl-linux-appimage', 'dl-linux-appimage-row'],
+      nameId: 'name-linux-appimage',
+      sizeId: 'size-linux-appimage',
+      fallbackName: `CandleTracker-${verNoV}-linux-x86_64.AppImage`,
+      asset: assets.linuxAppImage,
+    },
+    {
+      links: ['dl-linux-deb'],
+      nameId: 'name-linux-deb',
+      sizeId: 'size-linux-deb',
+      fallbackName: `CandleTracker-${verNoV}-linux-amd64.deb`,
+      asset: assets.linuxDeb,
+    },
+    {
+      links: ['dl-mac-arm64', 'dl-mac-arm64-row'],
+      nameId: 'name-mac-arm64',
+      sizeId: 'size-mac-arm64',
+      fallbackName: `CandleTracker-${verNoV}-mac-arm64.dmg`,
+      asset: assets.macArm64,
+    },
+    {
+      links: ['dl-mac-x64'],
+      nameId: 'name-mac-x64',
+      sizeId: 'size-mac-x64',
+      fallbackName: `CandleTracker-${verNoV}-mac-x64.dmg`,
+      asset: assets.macX64,
+    },
   ];
 
-  for (const [linkId, sizeId, asset] of bindings) {
-    const a = document.getElementById(linkId);
-    const s = document.getElementById(sizeId);
-    if (a) a.href = asset?.url || latestReleaseState.htmlUrl || RELEASES_PAGE;
-    if (s) s.textContent = asset?.size ? formatBytes(asset.size) : '';
+  for (const item of fileBindings) {
+    const href = item.asset?.url || fallbackHref;
+    for (const id of item.links) {
+      const a = document.getElementById(id);
+      if (a) a.href = href;
+    }
+    const nameEl = document.getElementById(item.nameId);
+    if (nameEl) nameEl.textContent = item.asset?.name || item.fallbackName;
+
+    const sizeEl = document.getElementById(item.sizeId);
+    if (sizeEl) sizeEl.textContent = item.asset?.size ? formatBytes(item.asset.size) : '';
   }
 
   const shaLink = document.getElementById('dl-sha256');
   if (shaLink) {
-    shaLink.href = assets.sha256?.url || latestReleaseState.htmlUrl || RELEASES_PAGE;
+    shaLink.href = assets.sha256?.url || fallbackHref;
   }
 
-  // Highlight visitor's OS card and wire primary Hero CTA
+  // Highlight visitor's OS column and status label
   document.querySelectorAll('[data-os-card]').forEach((card) => {
-    card.classList.toggle('is-detected', card.getAttribute('data-os-card') === detectedOs);
+    const os = card.getAttribute('data-os-card');
+    const isMatch = os === detectedOs;
+    card.classList.toggle('is-detected', isMatch);
+    const tag = card.querySelector('[data-os-status]');
+    if (tag) {
+      tag.textContent = isMatch ? t('download.detected') : t('download.platform');
+    }
   });
 
-  const heroBtn = document.getElementById('hero-primary-download');
-  const heroBtnLabel = document.getElementById('hero-primary-download-label');
-  if (heroBtn && heroBtnLabel) {
-    const map = {
-      windows: { label: 'Windows', asset: assets.winSetup },
-      linux: { label: 'Linux', asset: assets.linuxAppImage },
-      macos: { label: 'macOS', asset: assets.macArm64 },
-    };
-    const match = map[detectedOs];
+  // Update Hero & Release Box primary download CTAs
+  const osMap = {
+    windows: { label: 'Windows', asset: assets.winSetup },
+    linux: { label: 'Linux', asset: assets.linuxAppImage },
+    macos: { label: 'macOS', asset: assets.macArm64 },
+  };
+  const match = osMap[detectedOs];
+
+  const ctaPairs = [
+    ['hero-primary-download', 'hero-primary-download-label', '#download'],
+    ['release-quick-download', 'release-quick-download-label', '#os-grid'],
+  ];
+
+  for (const [btnId, labelId, anchorFallback] of ctaPairs) {
+    const btn = document.getElementById(btnId);
+    const lbl = document.getElementById(labelId);
+    if (!btn || !lbl) continue;
     if (match) {
-      heroBtnLabel.textContent = t('hero.downloadForOs')
+      lbl.textContent = t('hero.downloadForOs')
         .replace('{os}', match.label)
         .replace('{ver}', ver);
-      heroBtn.href = match.asset?.url || '#download';
+      btn.href = match.asset?.url || anchorFallback;
     } else {
-      heroBtnLabel.textContent = `${t('hero.downloadCta')} · ${ver}`;
-      heroBtn.href = '#download';
+      lbl.textContent = `${t('hero.downloadCta')} · ${ver}`;
+      btn.href = anchorFallback;
     }
   }
 }
 
 async function fetchLatestRelease() {
   try {
-    const cachedRaw = sessionStorage.getItem('ct_latest_release_v1');
+    const cachedRaw = sessionStorage.getItem('ct_latest_release_v2');
     if (cachedRaw) {
       const cached = JSON.parse(cachedRaw);
       if (Date.now() - cached.ts < 10 * 60 * 1000 && cached.data) {
@@ -612,7 +694,7 @@ async function fetchLatestRelease() {
       }
     }
   } catch {
-    // ignore cache errors
+    // ignore storage errors
   }
 
   try {
@@ -646,7 +728,7 @@ async function fetchLatestRelease() {
 
     try {
       sessionStorage.setItem(
-        'ct_latest_release_v1',
+        'ct_latest_release_v2',
         JSON.stringify({ ts: Date.now(), data: latestReleaseState })
       );
     } catch {
@@ -655,34 +737,8 @@ async function fetchLatestRelease() {
 
     updateReleaseUi();
   } catch {
-    // Graceful fallback stays intact
+    // Graceful fallback remains active
   }
-}
-
-function renderShowcaseShot(idx) {
-  const shot = SHOTS[idx] || SHOTS[0];
-  currentShotIndex = idx;
-
-  const img = document.getElementById('showcase-img');
-  const mediaWrap = document.getElementById('showcase-media-wrap');
-  const titleEl = document.getElementById('showcase-caption-title');
-  const descEl = document.getElementById('showcase-caption-desc');
-
-  if (img) {
-    img.src = shot.src;
-    img.alt = t(shot.titleKey);
-  }
-  if (mediaWrap) {
-    mediaWrap.classList.toggle('is-portrait', Boolean(shot.portrait));
-  }
-  if (titleEl) titleEl.textContent = t(shot.titleKey);
-  if (descEl) descEl.textContent = t(shot.captionKey);
-
-  document.querySelectorAll('.showcase-tab').forEach((tab) => {
-    const active = tab.getAttribute('data-shot') === shot.id;
-    tab.classList.toggle('active', active);
-    tab.setAttribute('aria-selected', String(active));
-  });
 }
 
 function openLightboxByIndex(idx) {
@@ -699,12 +755,16 @@ function renderLightbox() {
   const shot = SHOTS[lightboxIndex] || SHOTS[0];
   const img = document.getElementById('lightbox-img');
   const cap = document.getElementById('lightbox-caption');
+  const counter = document.getElementById('lightbox-counter');
   if (img) {
     img.src = shot.src;
     img.alt = t(shot.titleKey);
   }
+  if (counter) {
+    counter.textContent = `${shot.indexLabel} / 0${SHOTS.length} — ${t(shot.titleKey)}`;
+  }
   if (cap) {
-    cap.textContent = `${t(shot.titleKey)} — ${t(shot.captionKey)}`;
+    cap.textContent = t(shot.captionKey);
   }
 }
 
@@ -745,28 +805,11 @@ function initInteractions() {
     });
   });
 
-  // Showcase tabs
-  document.querySelectorAll('.showcase-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const id = tab.getAttribute('data-shot');
-      const idx = SHOTS.findIndex((s) => s.id === id);
-      if (idx >= 0) renderShowcaseShot(idx);
-    });
-  });
-
-  // Lightbox triggers
-  document.getElementById('showcase-media-wrap')?.addEventListener('click', () => {
-    openLightboxByIndex(currentShotIndex);
-  });
-  document.getElementById('showcase-zoom-btn')?.addEventListener('click', () => {
-    openLightboxByIndex(currentShotIndex);
-  });
-
-  document.querySelectorAll('[data-lightbox-src]').forEach((el) => {
+  // Fullscreen Lightbox triggers across Hero + 2-per-row Gallery
+  document.querySelectorAll('[data-shot-index]').forEach((el) => {
     el.addEventListener('click', () => {
-      const src = el.getAttribute('data-lightbox-src');
-      const idx = SHOTS.findIndex((s) => s.src === src);
-      openLightboxByIndex(idx >= 0 ? idx : 0);
+      const idx = Number.parseInt(el.getAttribute('data-shot-index') || '0', 10);
+      openLightboxByIndex(Number.isFinite(idx) ? idx : 0);
     });
   });
 
@@ -806,23 +849,6 @@ function initInteractions() {
       }
     });
   });
-
-  // Subtle scroll reveal
-  if ('IntersectionObserver' in window) {
-    document.documentElement.classList.add('js-reveal-ready');
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('is-visible');
-            io.unobserve(entry.target);
-          }
-        }
-      },
-      { threshold: 0.08, rootMargin: '0px 0px -30px 0px' }
-    );
-    document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
-  }
 }
 
 initInteractions();
