@@ -2,14 +2,14 @@
 
 > **Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).**
 
-This document defines the code signing, build provenance, team governance, and privacy policies for official **CandleTracker** desktop releases distributed from [`cl4sic/CandleTracker-trading-app`](https://github.com/cl4sic/CandleTracker-trading-app).
+This document defines the code signing, build provenance, team governance, and privacy policies for official **CandleTracker** desktop releases distributed from [`cl4sic/CandleTracker-trading-app`](https://github.com/cl4sic/CandleTracker-trading-app) and its official website [`https://cl4sic.github.io/CandleTracker-trading-app/`](https://cl4sic.github.io/CandleTracker-trading-app/).
 
 ---
 
 ## 1. Scope & License
 
 - CandleTracker is free and open-source software licensed exclusively under the OSI-approved **[GNU Affero General Public License v3.0 (`AGPL-3.0-only`)](LICENSE)** with no proprietary components or commercial dual-licensing.
-- Official Windows desktop binaries (`CandleTracker-*-win-x64-setup.exe` and `CandleTracker-*-win-x64-portable.exe`) are built solely from the public source code in this repository.
+- Official Windows desktop binaries — both the embedded application executable (`CandleTracker.exe`) and the NSIS/Portable installers (`CandleTracker-*-win-x64-setup.exe` and `CandleTracker-*-win-x64-portable.exe`) — are built solely from the public source code in this repository and signed in two CI stages so SmartScreen validates both installer launch and installed app launch.
 
 ## 2. Trusted Build Provenance
 
@@ -40,7 +40,17 @@ This document defines the code signing, build provenance, team governance, and p
 Once the project is approved by [SignPath Foundation](https://signpath.org/):
 
 1. Install the **SignPath GitHub App** on `cl4sic/CandleTracker-trading-app`.
-2. In SignPath, configure an Artifact Configuration (`default` or custom slug) accepting the GitHub Actions ZIP artifact containing `*.exe` PE files (`CandleTracker-*-win-x64-setup.exe` and `CandleTracker-*-win-x64-portable.exe`).
+2. In SignPath, configure an Artifact Configuration (`default` or custom slug) accepting the GitHub Actions ZIP artifact containing `*.exe` PE files (covers both Stage 1 `CandleTracker.exe` and Stage 2 `CandleTracker-*-win-x64-setup.exe` / `CandleTracker-*-win-x64-portable.exe`):
+   ```xml
+   <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+     <zip-file>
+       <pe-file-set>
+         <include pattern="**/*.exe" />
+         <authenticode-sign />
+       </pe-file-set>
+     </zip-file>
+   </artifact-configuration>
+   ```
 3. In GitHub (`Settings → Secrets and variables → Actions`), add:
    - **Secrets**:
      - `SIGNPATH_API_TOKEN`

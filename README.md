@@ -5,7 +5,7 @@
     <strong>High-performance multi-market financial charting terminal, unlimited persistent drawings, quantitative Pine Script &rarr; TypeScript studio, and strategy bots with backtesting (Desktop App + Self-Hosted Web PWA).</strong>
   </p>
   <p>
-    <a href="README.md"><strong>🇺🇸 English</strong></a> &nbsp;·&nbsp; <a href="README.es.md">🇪🇸 Español</a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.md"><strong>📘 User Manual (EN)</strong></a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.es.md">📘 Manual de Usuario (ES)</a>
+    <a href="https://cl4sic.github.io/CandleTracker-trading-app/"><strong>🌐 Official Website</strong></a> &nbsp;·&nbsp; <a href="README.md"><strong>🇺🇸 English</strong></a> &nbsp;·&nbsp; <a href="README.es.md">🇪🇸 Español</a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.md"><strong>📘 User Manual (EN)</strong></a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.es.md">📘 Manual de Usuario (ES)</a>
   </p>
   <p>
     <a href="https://github.com/cl4sic/CandleTracker-trading-app/actions/workflows/ci.yml">
@@ -33,7 +33,11 @@
 **CandleTracker** combines a sleek TradingView-inspired dark workspace with a self-contained **Electron** desktop app (Windows, Linux, macOS) and a **self-hosted web UI / responsive PWA** for desktop or mobile browsers, real-time **Binance** & **Yahoo Finance** feeds (no API keys required), local-first **`IndexedDB` + `node:sqlite`** sync, unlimited persistent chart drawings with **Undo/Redo**, a **Web Worker** TypeScript indicator studio, and a **Bots & Zero-Lookahead Backtesting / Optimizer** workbench.
 
 <p align="center">
-  <img src="docs/screenshots/desktop-chart.jpg" alt="CandleTracker Desktop Chart Workspace" width="100%" />
+  <img src="docs/screenshots/desktop-chart.png" alt="CandleTracker Desktop Chart Workspace" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop-bots-backtest.png" alt="CandleTracker Strategy Backtest Performance" width="100%" />
 </p>
 
 <table>

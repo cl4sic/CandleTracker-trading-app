@@ -57,9 +57,29 @@ jobs:
       - name: Build Desktop Bundle
         run: pnpm run desktop:build
 
+      - name: Check SignPath Configuration (Windows)
+        id: signpath_check
+        if: matrix.platform == 'windows'
+        shell: bash
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          AZURE_ENDPOINT: ${{ secrets.AZURE_ENDPOINT }}
+        run: |
+          if [ -n "${SIGNPATH_API_TOKEN:-}" ] && [ -n "${SIGNPATH_ORGANIZATION_ID:-}" ] && [ -z "${AZURE_ENDPOINT:-}" ] && [ -z "${WIN_CSC_LINK:-}" ] && [ -z "${CSC_LINK:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Windows signing: SignPath Foundation two-stage deep signing enabled (inner app exe + installers)"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Windows signing: SignPath secrets not configured or alternative cert active (skipping SignPath)"
+          fi
+
       - name: Package Installers (${{ matrix.platform }})
         shell: bash
         env:
+          SIGNPATH_ENABLED: ${{ steps.signpath_check.outputs.enabled || 'false' }}
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
@@ -97,7 +117,11 @@ jobs:
           export CSC_IDENTITY_AUTO_DISCOVERY=false
 
           if [ "${{ matrix.platform }}" = "windows" ]; then
-            if [ -n "${AZURE_ENDPOINT:-}" ] && [ -n "${AZURE_CODE_SIGNING_ACCOUNT_NAME:-}" ] && [ -n "${AZURE_CERTIFICATE_PROFILE_NAME:-}" ] && [ -n "${AZURE_PUBLISHER_NAME:-}" ]; then
+            if [ "${SIGNPATH_ENABLED}" = "true" ]; then
+              echo "Windows signing: building unpacked win-unpacked directory first for Stage 1 SignPath signing"
+              pnpm --filter @candletracker/desktop exec electron-builder --win --dir --publish never
+              exit 0
+            elif [ -n "${AZURE_ENDPOINT:-}" ] && [ -n "${AZURE_CODE_SIGNING_ACCOUNT_NAME:-}" ] && [ -n "${AZURE_CERTIFICATE_PROFILE_NAME:-}" ] && [ -n "${AZURE_PUBLISHER_NAME:-}" ]; then
               echo "Windows signing: Azure Trusted Signing enabled"
               export CSC_IDENTITY_AUTO_DISCOVERY=true
               EXTRA_ARGS+=(
@@ -130,23 +154,67 @@ jobs:
 
           pnpm --filter @candletracker/desktop exec electron-builder ${{ matrix.flag }} --publish never ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
 
-      - name: Check SignPath Configuration (Windows)
-        id: signpath_check
-        if: matrix.platform == 'windows'
-        shell: bash
-        env:
-          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
-          SIGNPATH_ORGANIZATION_ID: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
-        run: |
-          if [ -n "${SIGNPATH_API_TOKEN:-}" ] && [ -n "${SIGNPATH_ORGANIZATION_ID:-}" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "Windows signing: SignPath Foundation enabled"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Windows signing: SignPath secrets not configured yet (skipping SignPath)"
-          fi
+      - name: Upload Unsigned Windows App Binary for SignPath (Stage 1)
+        id: upload_unsigned_win_app
+        if: matrix.platform == 'windows' && steps.signpath_check.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: candletracker-windows-app-unsigned
+          path: desktop/release/win-unpacked/CandleTracker.exe
+          retention-days: 1
+          if-no-files-found: error
 
-      - name: Upload Unsigned Windows Installers for SignPath
+      - name: Sign Windows App Binary via SignPath Foundation (Stage 1)
+        if: matrix.platform == 'windows' && steps.signpath_check.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'candletracker' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG || 'default' }}
+          github-artifact-id: ${{ steps.upload_unsigned_win_app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: desktop/release-signed-app
+
+      - name: Replace Inner Windows App Binary & Package Prepackaged Installers
+        if: matrix.platform == 'windows' && steps.signpath_check.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $signedDir = "desktop/release-signed-app"
+          $extractDir = "desktop/release-signed-app-extracted"
+          New-Item -ItemType Directory -Force -Path $extractDir | Out-Null
+
+          Get-ChildItem -Path $signedDir -Filter "*.zip" -Recurse | ForEach-Object {
+            Expand-Archive -Path $_.FullName -DestinationPath $extractDir -Force
+          }
+          Get-ChildItem -Path $signedDir -Filter "*.exe" -Recurse | ForEach-Object {
+            Copy-Item -Path $_.FullName -Destination $extractDir -Force
+          }
+
+          $signedAppExe = Get-ChildItem -Path $extractDir -Filter "CandleTracker.exe" -Recurse | Select-Object -First 1
+          if (-not $signedAppExe) {
+            $signedAppExe = Get-ChildItem -Path $extractDir -Filter "*.exe" -Recurse | Select-Object -First 1
+          }
+          if (-not $signedAppExe) {
+            throw "SignPath Stage 1 completed but no signed CandleTracker.exe was found in $signedDir"
+          }
+
+          $destAppExe = "desktop/release/win-unpacked/CandleTracker.exe"
+          Copy-Item -Path $signedAppExe.FullName -Destination $destAppExe -Force
+          $sig = Get-AuthenticodeSignature -FilePath $destAppExe
+          Write-Host "Verified inner CandleTracker.exe: Status=$($sig.Status) Subject=$($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') {
+            throw "Invalid Authenticode signature on inner CandleTracker.exe: $($sig.Status)"
+          }
+
+          $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
+          pnpm --filter @candletracker/desktop exec electron-builder --win --prepackaged release/win-unpacked --publish never
+          if ($LASTEXITCODE -ne 0) {
+            throw "electron-builder --prepackaged failed with exit code $LASTEXITCODE"
+          }
+
+      - name: Upload Unsigned Windows Installers for SignPath (Stage 2)
         id: upload_unsigned_win
         if: matrix.platform == 'windows' && steps.signpath_check.outputs.enabled == 'true'
         uses: actions/upload-artifact@v7
@@ -156,7 +224,7 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      - name: Sign Windows Installers via SignPath Foundation
+      - name: Sign Windows Installers via SignPath Foundation (Stage 2)
         if: matrix.platform == 'windows' && steps.signpath_check.outputs.enabled == 'true'
         uses: signpath/github-action-submit-signing-request@v3
         with:
@@ -186,7 +254,7 @@ jobs:
 
           $signedExes = Get-ChildItem -Path $extractDir -Filter "*.exe" -Recurse
           if ($signedExes.Count -eq 0) {
-            throw "SignPath completed but no signed .exe files were found in $signedDir"
+            throw "SignPath Stage 2 completed but no signed .exe files were found in $signedDir"
           }
 
           Remove-Item -Path "desktop/release/*.exe" -Force -ErrorAction SilentlyContinue

@@ -5,7 +5,7 @@
     <strong>Terminal financiera de alto rendimiento multi-mercado, dibujos persistentes ilimitados, estudio cuantitativo Pine Script &rarr; TypeScript y bots con backtesting (App Desktop + Web PWA Autoalojada).</strong>
   </p>
   <p>
-    <a href="README.md">🇺🇸 English</a> &nbsp;·&nbsp; <a href="README.es.md"><strong>🇪🇸 Español</strong></a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.es.md"><strong>📘 Manual de Usuario (ES)</strong></a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.md">📘 User Manual (EN)</a>
+    <a href="https://cl4sic.github.io/CandleTracker-trading-app/"><strong>🌐 Web Oficial</strong></a> &nbsp;·&nbsp; <a href="README.md">🇺🇸 English</a> &nbsp;·&nbsp; <a href="README.es.md"><strong>🇪🇸 Español</strong></a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.es.md"><strong>📘 Manual de Usuario (ES)</strong></a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.md">📘 User Manual (EN)</a>
   </p>
   <p>
     <a href="https://github.com/cl4sic/CandleTracker-trading-app/actions/workflows/ci.yml">
@@ -33,7 +33,11 @@
 **CandleTracker** une una interfaz oscura estilo TradingView con una **aplicación de escritorio autocontenida en Electron** (Windows, Linux y macOS) y una **interfaz web / PWA responsiva autoalojada** para navegadores de escritorio o móvil, datos en tiempo real de **Binance** y **Yahoo Finance** (sin API keys), persistencia híbrida **`IndexedDB` + `node:sqlite`**, herramientas de dibujo persistentes con **Deshacer/Rehacer (`Ctrl+Z`)**, un motor cuantitativo TypeScript en **Web Worker** y un laboratorio de **Bots, Backtesting sin repintado y Optimizador**.
 
 <p align="center">
-  <img src="docs/screenshots/desktop-chart.jpg" alt="Espacio de trabajo Desktop de CandleTracker" width="100%" />
+  <img src="docs/screenshots/desktop-chart.png" alt="Espacio de trabajo Desktop de CandleTracker" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/desktop-bots-backtest.png" alt="Rendimiento de Backtest de Estrategias en CandleTracker" width="100%" />
 </p>
 
 <table>
