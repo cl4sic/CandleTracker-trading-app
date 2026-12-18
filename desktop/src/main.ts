@@ -1,6 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { app, BrowserWindow, Menu, shell, type MenuItemConstructorOptions } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  screen,
+  shell,
+  type MenuItemConstructorOptions,
+} from 'electron';
 import { buildServer, type CandleTrackerServerInstance } from '../../backend/src/server.js';
 
 const IS_SMOKE_TEST = process.env.CANDLETRACKER_DESKTOP_SMOKE === '1';
@@ -31,6 +38,19 @@ function resolveWindowIcon(): string | undefined {
   const resourceIcon = path.resolve(__dirname, '../resources/icon.png');
   if (fs.existsSync(resourceIcon)) return resourceIcon;
   return undefined;
+}
+
+function resolvePreloadScript(): string | undefined {
+  const adjacentPreload = path.resolve(__dirname, 'preload.cjs');
+  if (fs.existsSync(adjacentPreload)) return adjacentPreload;
+  return undefined;
+}
+
+function sendMenuAction(action: string): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+  mainWindow.webContents.send('candletracker:menu-action', action);
 }
 
 function resolveDevPersonalScriptsFallback(): string | undefined {
@@ -121,6 +141,15 @@ function buildAppMenu(): void {
       label: 'File',
       submenu: [
         {
+          label: 'Export Workspace JSON…',
+          click: () => sendMenuAction('export-json'),
+        },
+        {
+          label: 'Import Workspace JSON…',
+          click: () => sendMenuAction('import-json'),
+        },
+        { type: 'separator' },
+        {
           label: 'Open User Data Folder',
           click: () => {
             void shell.openPath(userDataDir);
@@ -143,6 +172,15 @@ function buildAppMenu(): void {
     {
       label: 'View',
       submenu: [
+        {
+          label: 'Command Palette',
+          click: () => sendMenuAction('open-command-palette'),
+        },
+        {
+          label: 'Bots & Backtester',
+          click: () => sendMenuAction('toggle-bots'),
+        },
+        { type: 'separator' },
         { role: 'reload' },
         { role: 'forceReload' },
         { role: 'toggleDevTools' },
@@ -158,9 +196,26 @@ function buildAppMenu(): void {
       label: 'Help',
       submenu: [
         {
+          label: 'User Manual (EN / ES)',
+          click: () => sendMenuAction('open-manual'),
+        },
+        {
+          label: 'Keyboard Shortcuts',
+          click: () => sendMenuAction('open-shortcuts'),
+        },
+        { type: 'separator' },
+        {
           label: 'CandleTracker on GitHub',
           click: () => {
             void shell.openExternal('https://github.com/cl4sic/CandleTracker-trading-app');
+          },
+        },
+        {
+          label: 'Report an Issue',
+          click: () => {
+            void shell.openExternal(
+              'https://github.com/cl4sic/CandleTracker-trading-app/issues'
+            );
           },
         },
       ],
@@ -172,9 +227,14 @@ function buildAppMenu(): void {
 
 async function createMainWindow(serverUrl: string): Promise<void> {
   const iconPath = resolveWindowIcon();
+  const preloadPath = resolvePreloadScript();
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const initialWidth = Math.max(920, Math.min(1440, workArea.width));
+  const initialHeight = Math.max(620, Math.min(900, workArea.height));
+
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    width: initialWidth,
+    height: initialHeight,
     minWidth: 920,
     minHeight: 620,
     title: 'CandleTracker — Market & Quant Terminal',
@@ -185,12 +245,23 @@ async function createMainWindow(serverUrl: string): Promise<void> {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      ...(preloadPath ? { preload: preloadPath } : {}),
     },
   });
 
   mainWindow.once('ready-to-show', () => {
     if (!IS_SMOKE_TEST) {
       mainWindow?.show();
+    }
+  });
+
+  let crashReloadAttempts = 0;
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    if (isQuitting || IS_SMOKE_TEST) return;
+    console.error('[CandleTracker] Renderer process gone:', details.reason);
+    if (crashReloadAttempts < 2 && mainWindow && !mainWindow.isDestroyed()) {
+      crashReloadAttempts += 1;
+      void mainWindow.loadURL(serverUrl);
     }
   });
 

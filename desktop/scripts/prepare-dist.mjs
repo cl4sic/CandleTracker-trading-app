@@ -40,6 +40,19 @@ await build({
   ],
 });
 
+// Bundle minimal sandboxed preload bridge for native menu -> renderer IPC
+await build({
+  entryPoints: [path.join(desktopDir, 'src', 'preload.ts')],
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  outfile: path.join(outDir, 'preload.cjs'),
+  sourcemap: false,
+  minify: false,
+  external: ['electron'],
+});
+
 // Copy built frontend static assets (never touches personal/ gitignored dir)
 fs.cpSync(frontendDistSrc, path.join(outDir, 'frontend'), { recursive: true });
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'candletracker-shell-v1';
+const CACHE_NAME = 'candletracker-shell-v2';
 const STATIC_ASSETS = [
   '/',
   '/manifest.json',
@@ -50,6 +50,17 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match('/')))
+      .catch(async () => {
+        const cached = await caches.match(request);
+        if (cached) return cached;
+        if (request.mode === 'navigate') {
+          const shell = await caches.match('/');
+          if (shell) return shell;
+        }
+        return new Response('Offline', {
+          status: 503,
+          statusText: 'Service Unavailable',
+        });
+      })
   );
 });

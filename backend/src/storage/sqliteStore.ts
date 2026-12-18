@@ -87,6 +87,8 @@ export class SqliteStore {
     this.db = new DatabaseSync(this.dbPath);
     if (this.dbPath !== ':memory:') {
       this.db.exec('PRAGMA journal_mode = WAL;');
+      this.db.exec('PRAGMA synchronous = NORMAL;');
+      this.db.exec('PRAGMA busy_timeout = 5000;');
     }
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.initSchema();
