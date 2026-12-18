@@ -5,7 +5,7 @@
     <strong>High-performance multi-market financial charting terminal, unlimited persistent drawings, quantitative Pine Script &rarr; TypeScript studio, and strategy bots with backtesting (Desktop App + Self-Hosted Web PWA).</strong>
   </p>
   <p>
-    <a href="README.md"><strong>🇺🇸 English</strong></a> &nbsp;·&nbsp; <a href="README.es.md">🇪🇸 Español</a>
+    <a href="README.md"><strong>🇺🇸 English</strong></a> &nbsp;·&nbsp; <a href="README.es.md">🇪🇸 Español</a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.md"><strong>📘 User Manual (EN)</strong></a> &nbsp;·&nbsp; <a href="docs/USER_MANUAL.es.md">📘 Manual de Usuario (ES)</a>
   </p>
   <p>
     <a href="https://github.com/cl4sic/CandleTracker-trading-app/actions/workflows/ci.yml">
@@ -101,10 +101,12 @@ Every release also attaches **`SHA256SUMS.txt`** so you can verify installer int
   - **Backtest Lab & Chart Overlays**: Equity curve, Max Drawdown, Profit Factor, Sharpe/Win-Rate metrics, trade log, and interactive trade markers directly on the chart.
   - **Combinatorial H1/H2 Optimizer**: Out-of-sample split grid search executed in a Web Worker to avoid curve-fitting.
   - **Live Actions**: In-app/desktop notifications, Discord/Telegram webhooks, and optional Binance API order execution.
-- **Alerts, Bilingual UI (`EN` / `ES`) & Local-First Storage**
-  - Real-time frontend + background backend alert evaluator with desktop/in-app toasts, Web Audio chime, and optional Discord/Telegram webhooks.
-  - Instant `EN / ES` language switcher (English by default).
-  - Bidirectional Last-Write-Wins sync between browser `IndexedDB` and backend `node:sqlite`, plus full **JSON Export / Import**.
+- **Alerts, Command Palette, Offline Manual (`EN` / `ES`) & Local-First Storage**
+  - **Command Palette (`Ctrl+K`) & TradingView Shortcuts**: Jump instantaneously to symbols, timeframes (`1`–`7`), scale toggles (`L` / `A`), drawing tools, OHLC Magnet (`M`), indicators, Bots (`B`), and Help (`?`).
+  - **Live Feed Status & Window Price Title**: Real-time `LIVE` / `POLL` / `SYNC` / `OFFLINE` status pill with one-click reconnect and live price in the window/tab title.
+  - **Built-In Offline User Manual**: Complete bilingual guide & keyboard shortcuts cheatsheet accessible anytime via `?` or Desktop **`Help → User Manual (EN / ES)`**.
+  - Real-time frontend + background backend alert evaluator with desktop/in-app toasts, Web Audio chime, and optional Discord/Telegram webhooks across all alert types.
+  - Instant `EN / ES` language switcher (English by default) and bidirectional Last-Write-Wins sync between browser `IndexedDB` and backend `node:sqlite`, plus full **JSON Export / Import**.
 
 ---
 
@@ -193,7 +195,7 @@ pnpm run desktop:dist
 Push a semantic version tag (`v*`) to trigger `.github/workflows/release.yml` across `ubuntu-latest`, `windows-latest`, and `macos-latest` (before tagging, bump `"version"` in `package.json` and `desktop/package.json` if you want installer filenames to match the tag):
 
 ```bash
-git tag -a v2.0.0 -m "CandleTracker v2.0.0"
+git tag -a v2.1.0 -m "CandleTracker v2.1.0"
 git push origin main --follow-tags
 ```
 
@@ -213,6 +215,8 @@ candletracker/
 
 ## Documentation
 
+- **[User Manual — English (`docs/USER_MANUAL.md`)](docs/USER_MANUAL.md)**
+- **[Manual de Usuario — Español (`docs/USER_MANUAL.es.md`)](docs/USER_MANUAL.es.md)**
 - [Technical Specification (`docs/SPEC.md`)](docs/SPEC.md)
 - [Base Pine Script Sources (`docs/pinescript_sources/`)](docs/pinescript_sources/README.md)
 - [Documentación en Español (`README.es.md`)](README.es.md)
